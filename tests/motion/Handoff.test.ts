@@ -24,23 +24,35 @@ describe("Scroll-to-drag handoff", () => {
 
   test("hands off downward pull at scrollTop=0 to sheet drag and returns to scroll past zero", () => {
     let t = reduceScrollHandoff(initialScrollHandoffState, Ev.PointerDown())
-    t = reduceScrollHandoff(t.state, Ev.PointerDelta({ deltaY: 18, boundary: atTop }))
+    t = reduceScrollHandoff(
+      t.state,
+      Ev.PointerDelta({ deltaY: 18, boundary: atTop })
+    )
     expect(t.state.mode).toBe("drag")
     expect(t.state.dragOffsetPx).toBe(18)
     expect(t.preventDefault).toBe(true)
 
-    t = reduceScrollHandoff(t.state, Ev.PointerDelta({ deltaY: 12, boundary: atTop }))
+    t = reduceScrollHandoff(
+      t.state,
+      Ev.PointerDelta({ deltaY: 12, boundary: atTop })
+    )
     expect(t.state.dragOffsetPx).toBe(30)
     expect(t.preventDefault).toBe(true)
 
     // Pushing back past 0 hands control back to inner scroll
-    t = reduceScrollHandoff(t.state, Ev.PointerDelta({ deltaY: -35, boundary: atTop }))
+    t = reduceScrollHandoff(
+      t.state,
+      Ev.PointerDelta({ deltaY: -35, boundary: atTop })
+    )
     expect(t.state.mode).toBe("scroll")
     expect(t.state.dragOffsetPx).toBe(0)
     expect(t.preventDefault).toBe(false)
 
     // Once scrolling, reversing direction in the same touch keeps scrolling smoothly
-    t = reduceScrollHandoff(t.state, Ev.PointerDelta({ deltaY: 10, boundary: atTop }))
+    t = reduceScrollHandoff(
+      t.state,
+      Ev.PointerDelta({ deltaY: 10, boundary: atTop })
+    )
     expect(t.state.mode).toBe("scroll")
     expect(t.preventDefault).toBe(false)
   })

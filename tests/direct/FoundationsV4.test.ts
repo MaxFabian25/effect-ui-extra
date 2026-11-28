@@ -19,7 +19,11 @@ import {
   valueToRatio
 } from "../../src/direct/index.js"
 import { sectorCenterAngleDeg, sectorOf } from "../../src/motion/index.js"
-import { deltaEOK, isPerceptuallyDistinct, resolveCssNamedColor } from "../../src/theme/index.js"
+import {
+  deltaEOK,
+  isPerceptuallyDistinct,
+  resolveCssNamedColor
+} from "../../src/theme/index.js"
 
 describe("Theme compare and CSS named colors", () => {
   test("resolves CSS Color 4 names and measures Oklab deltaEOK", () => {
@@ -68,7 +72,10 @@ describe("DraftMove optimistic drag-over state machine", () => {
     expect(cancelled.active).toBe(false)
     expect(cancelled.draft).toEqual(["a", "b", "c"])
 
-    const committed = commitDraftMove(moved, (a, b) => a.join(",") === b.join(","))
+    const committed = commitDraftMove(
+      moved,
+      (a, b) => a.join(",") === b.join(",")
+    )
     expect(committed.changed).toBe(true)
     expect(committed.value).toEqual(["b", "a", "c"])
     expect(committed.source).toBe("pointer")
@@ -98,7 +105,8 @@ describe("VirtualGrid 2D windowing math", () => {
     expect(layout.startRow).toBe(9)
     expect(layout.startCol).toBe(1)
     expect(layout.cells.length).toBe(
-      (layout.endRow - layout.startRow + 1) * (layout.endCol - layout.startCol + 1)
+      (layout.endRow - layout.startRow + 1) *
+        (layout.endCol - layout.startCol + 1)
     )
     expect(layout.cells[0]).toEqual({
       row: 9,

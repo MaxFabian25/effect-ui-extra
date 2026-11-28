@@ -5,10 +5,22 @@ import { TestHost } from "@effect/ui/testing"
 import { describe, expect, it } from "bun:test"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { A11yFocus, checkAccessibleNames, checkMarkup } from "../../src/a11y/index.js"
+import {
+  A11yFocus,
+  checkAccessibleNames,
+  checkMarkup
+} from "../../src/a11y/index.js"
 import { checkServer } from "../../src/page/index.js"
 import {
   buildCustomRegistry,
@@ -40,7 +52,10 @@ import {
   writeProjectUiConfig
 } from "../../src/registry/index.js"
 import type { JsonRpcResponse } from "../../src/registry/index.js"
-import { auditThemeContrast, themeContrastPairs } from "../../src/theme/index.js"
+import {
+  auditThemeContrast,
+  themeContrastPairs
+} from "../../src/theme/index.js"
 
 const ROOT = resolve(import.meta.dir, "../..")
 
@@ -83,7 +98,9 @@ const importComponent = async <Props>(
   }
   const exported: unknown = Reflect.get(mod, exportName)
   if (!isDynamicHtmlComponent<Props>(exported)) {
-    throw new Error(`Expected Effect UI component export "${exportName}" from ${filePath}`)
+    throw new Error(
+      `Expected Effect UI component export "${exportName}" from ${filePath}`
+    )
   }
   return exported
 }
@@ -120,8 +137,19 @@ describe("Visual presets WCAG 2.1 AA audit", () => {
     }
 
     // Composable preset code round-trip and contrast audit across accents
-    for (const accent of ["blue", "emerald", "amber", "rose", "violet"] as const) {
-      const spec = { style: "luma" as const, baseColor: "slate" as const, accent, radius: "lg" as const }
+    for (const accent of [
+      "blue",
+      "emerald",
+      "amber",
+      "rose",
+      "violet"
+    ] as const) {
+      const spec = {
+        style: "luma" as const,
+        baseColor: "slate" as const,
+        accent,
+        radius: "lg" as const
+      }
       const code = encodePresetCode(spec)
       expect(decodePresetCode(code)).toEqual(spec)
       const composed = composeVisualPreset(spec)
@@ -138,28 +166,42 @@ describe("Registry catalog and CLI workflow", () => {
     expect(plan.missing).toEqual([])
     const names = plan.items.map((i) => i.name)
     expect(names.indexOf("cn")).toBeLessThan(names.indexOf("sidebar"))
-    expect(names.indexOf("sidebar")).toBeLessThan(names.indexOf("block-dashboard"))
-    expect(names.indexOf("code-block")).toBeLessThan(names.indexOf("block-ai-chat"))
+    expect(names.indexOf("sidebar")).toBeLessThan(
+      names.indexOf("block-dashboard")
+    )
+    expect(names.indexOf("code-block")).toBeLessThan(
+      names.indexOf("block-ai-chat")
+    )
     expect(listRegistryItems({ category: "ai" }).length).toBe(8)
     expect(listRegistryItems({ category: "blocks" }).length).toBe(9)
     expect(REGISTRY_ITEMS.length).toBe(82)
 
     const tmp = mkdtempSync(join(tmpdir(), "effect-ui-cli-"))
     try {
-      const initRes = runInit(tmp, { preset: "mira", dir: "src/ui", iconPack: "lucide" })
+      const initRes = runInit(tmp, {
+        preset: "mira",
+        dir: "src/ui",
+        iconPack: "lucide"
+      })
       expect(initRes.preset).toBe("mira")
       expect(initRes.iconPack).toBe("lucide")
       expect(existsSync(join(tmp, "effect-ui.json"))).toBe(true)
       expect(existsSync(join(tmp, "src/ui/theme.css"))).toBe(true)
       expect(existsSync(join(tmp, "src/ui/icons.ts"))).toBe(true)
       expect(existsSync(join(tmp, "src/ui/cn.ts"))).toBe(true)
-      expect(readFileSync(join(tmp, "src/ui/icons.ts"), "utf8")).toContain("lucide:chevron-down")
+      expect(readFileSync(join(tmp, "src/ui/icons.ts"), "utf8")).toContain(
+        "lucide:chevron-down"
+      )
 
       // Switch icon pack to tabler
       const iconSwitch = runIconPack(tmp, "tabler")
       expect(iconSwitch.iconPack).toBe("tabler")
-      expect(readFileSync(join(tmp, "src/ui/icons.ts"), "utf8")).toContain("tabler:chevron-down")
-      expect(generateIconModule("inline-svg")).toContain('ICON_PACK = "inline-svg"')
+      expect(readFileSync(join(tmp, "src/ui/icons.ts"), "utf8")).toContain(
+        "tabler:chevron-down"
+      )
+      expect(generateIconModule("inline-svg")).toContain(
+        'ICON_PACK = "inline-svg"'
+      )
 
       const addRes = runAdd(tmp, ["button", "sidebar"])
       expect(addRes.missing).toEqual([])
@@ -171,20 +213,32 @@ describe("Registry catalog and CLI workflow", () => {
 
       // Mutate local button.ts and verify diff catches it
       const btnPath = join(tmp, "src/ui/button.ts")
-      writeFileSync(btnPath, `${readFileSync(btnPath, "utf8")}\n// local tweak\n`, "utf8")
+      writeFileSync(
+        btnPath,
+        `${readFileSync(btnPath, "utf8")}\n// local tweak\n`,
+        "utf8"
+      )
       const diffs = runDiff(tmp, ["button"])
-      expect(diffs.some((d) => d.status === "modified" && d.path === "src/ui/button.ts")).toBe(true)
+      expect(
+        diffs.some(
+          (d) => d.status === "modified" && d.path === "src/ui/button.ts"
+        )
+      ).toBe(true)
 
       // Preset switch updates theme.css
       const pRes = runPreset(tmp, "lyra")
       expect(pRes.preset).toBe("lyra")
-      expect(readFileSync(join(tmp, "src/ui/theme.css"), "utf8")).toContain("preset: lyra")
+      expect(readFileSync(join(tmp, "src/ui/theme.css"), "utf8")).toContain(
+        "preset: lyra"
+      )
 
       // CLI entrypoints
       expect(runCli(["list", "--category", "ai"], tmp).exitCode).toBe(0)
       expect(runCli(["search", "chart-pie"], tmp).stdout).toContain("chart-pie")
       expect(runCli(["docs", "tabs"], tmp).stdout).toContain("styledTabs")
-      expect(runCli(["info"], tmp).stdout).toContain("Modified".toLowerCase().slice(0, 8))
+      expect(runCli(["info"], tmp).stdout).toContain(
+        "Modified".toLowerCase().slice(0, 8)
+      )
       expect(runInfo(tmp).modifiedCount).toBe(1)
 
       // apply skips locally modified button.ts unless force=true
@@ -194,13 +248,29 @@ describe("Registry catalog and CLI workflow", () => {
       expect(forceApply.updatedFiles).toContain("src/ui/button.ts")
 
       // Preset code encode/decode/apply via CLI
-      const encoded = runCli(["preset", "encode", "--style", "sera", "--base", "slate", "--accent", "emerald", "--radius", "lg"], tmp)
+      const encoded = runCli(
+        [
+          "preset",
+          "encode",
+          "--style",
+          "sera",
+          "--base",
+          "slate",
+          "--accent",
+          "emerald",
+          "--radius",
+          "lg"
+        ],
+        tmp
+      )
       expect(encoded.exitCode).toBe(0)
       const code = encoded.stdout.trim()
       expect(code).toBe("v1-sera-slate-emerald-lg")
       expect(runCli(["preset", "decode", code], tmp).exitCode).toBe(0)
       expect(runCli(["preset", "apply", code], tmp).exitCode).toBe(0)
-      expect(readFileSync(join(tmp, "src/ui/theme.css"), "utf8")).toContain(code)
+      expect(readFileSync(join(tmp, "src/ui/theme.css"), "utf8")).toContain(
+        code
+      )
 
       expect(runCli(["view", "data-table"], tmp).exitCode).toBe(0)
       expect(runCli(["add", "does-not-exist"], tmp).exitCode).toBe(1)
@@ -230,7 +300,11 @@ describe("Registry catalog and CLI workflow", () => {
 
       writeFileSync(
         join(tmp, "package.json"),
-        JSON.stringify({ name: "registry-compile-smoke", type: "module" }, null, 2)
+        JSON.stringify(
+          { name: "registry-compile-smoke", type: "module" },
+          null,
+          2
+        )
       )
       writeFileSync(
         join(tmp, "tsconfig.json"),
@@ -254,11 +328,14 @@ describe("Registry catalog and CLI workflow", () => {
         )
       )
 
-      const tsc = Bun.spawnSync([resolve(ROOT, "node_modules/.bin/tsc"), "--noEmit"], {
-        cwd: tmp,
-        stdout: "pipe",
-        stderr: "pipe"
-      })
+      const tsc = Bun.spawnSync(
+        [resolve(ROOT, "node_modules/.bin/tsc"), "--noEmit"],
+        {
+          cwd: tmp,
+          stdout: "pipe",
+          stderr: "pipe"
+        }
+      )
       if (tsc.exitCode !== 0) {
         throw new Error(
           `Materialized registry failed strict tsc:\n${tsc.stdout.toString()}\n${tsc.stderr.toString()}`
@@ -269,7 +346,10 @@ describe("Registry catalog and CLI workflow", () => {
       const DataTable = await importComponent<{
         readonly label: string
         readonly selectable: boolean
-        readonly columns: ReadonlyArray<{ readonly key: string; readonly header: string }>
+        readonly columns: ReadonlyArray<{
+          readonly key: string
+          readonly header: string
+        }>
         readonly rows: ReadonlyArray<{
           readonly id: string
           readonly cells: Readonly<Record<string, string>>
@@ -280,7 +360,10 @@ describe("Registry catalog and CLI workflow", () => {
         readonly questions: ReadonlyArray<{
           readonly id: string
           readonly title: string
-          readonly choices: ReadonlyArray<{ readonly id: string; readonly label: string }>
+          readonly choices: ReadonlyArray<{
+            readonly id: string
+            readonly label: string
+          }>
         }>
       }>(join(tmp, "src/ui/questionnaire.ts"), "Questionnaire")
       const DashboardBlock = await importComponent<Record<string, never>>(
@@ -321,7 +404,7 @@ describe("Registry catalog and CLI workflow", () => {
       )
 
       await runPlay(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           yield* checkServer(DashboardBlock, {})
           yield* checkServer(AuthBlock, {})
           yield* checkServer(AiChatBlock, {})
@@ -336,7 +419,7 @@ describe("Registry catalog and CLI workflow", () => {
 
           // Interactive DataTable sort + filter + selection
           yield* Effect.scoped(
-            Effect.gen(function*() {
+            Effect.gen(function* () {
               const play = yield* HtmlPlay.make(DataTable, {
                 label: "Invoices",
                 selectable: true,
@@ -352,14 +435,16 @@ describe("Registry catalog and CLI workflow", () => {
               yield* checkAccessibleNames(play)
               const sortBtn = HtmlLocator.role("button", { name: "Customer" })
               yield* play.click(sortBtn)
-              const selectRow = HtmlLocator.role("checkbox", { name: "Select row 1" })
+              const selectRow = HtmlLocator.role("checkbox", {
+                name: "Select row 1"
+              })
               yield* play.click(selectRow)
             })
           )
 
           // Interactive Questionnaire validation + step progression
           yield* Effect.scoped(
-            Effect.gen(function*() {
+            Effect.gen(function* () {
               const play = yield* HtmlPlay.make(Questionnaire, {
                 label: "Setup",
                 questions: [
@@ -376,7 +461,9 @@ describe("Registry catalog and CLI workflow", () => {
               yield* checkAccessibleNames(play)
               const submit = HtmlLocator.role("button", { name: "Submit" })
               yield* play.click(submit)
-              yield* play.expect(HtmlLocator.role("alert")).toHaveText("Select an option to continue.")
+              yield* play
+                .expect(HtmlLocator.role("alert"))
+                .toHaveText("Select an option to continue.")
               yield* play.click(HtmlLocator.role("radio", { name: "Nova" }))
               yield* play.click(submit)
             })
@@ -402,12 +489,18 @@ describe("Registry catalog and CLI workflow", () => {
             description: "Company announcement banner.",
             registryDependencies: ["cn"],
             dependencies: ["@effect/ui"],
-            files: [{ path: "acmeBanner.ts", content: "export const banner = 'ok'\n" }]
+            files: [
+              { path: "acmeBanner.ts", content: "export const banner = 'ok'\n" }
+            ]
           }
         ]
       }
       const manifestPath = join(tmp, "registry.json")
-      writeFileSync(manifestPath, JSON.stringify(validManifest, null, 2), "utf8")
+      writeFileSync(
+        manifestPath,
+        JSON.stringify(validManifest, null, 2),
+        "utf8"
+      )
 
       const validRes = validateCustomRegistry(tmp)
       expect(validRes.valid).toBe(true)
@@ -421,7 +514,9 @@ describe("Registry catalog and CLI workflow", () => {
       expect(existsSync(join(outDir, "items/acme-banner.json"))).toBe(true)
 
       expect(runCli(["registry", "validate"], tmp).exitCode).toBe(0)
-      expect(runCli(["registry", "build", "--out", "built"], tmp).exitCode).toBe(0)
+      expect(
+        runCli(["registry", "build", "--out", "built"], tmp).exitCode
+      ).toBe(0)
       expect(runCli(["icon-pack", "lucide"], tmp).exitCode).toBe(0)
 
       // Consume @acme/acme-banner from the local built registry
@@ -449,11 +544,18 @@ describe("Registry catalog and CLI workflow", () => {
         description: "Fetched over HTTPS.",
         registryDependencies: ["cn"],
         dependencies: ["@effect/ui"],
-        files: [{ path: "remotePill.ts", content: "export const pill = 'remote'\n" }]
+        files: [
+          { path: "remotePill.ts", content: "export const pill = 'remote'\n" }
+        ]
       }
       const remoteInstall = await runAddAsync(tmp, ["@remote/remote-pill"], {
         fetchImpl: async (url) => {
-          const urlStr = typeof url === "string" ? url : url instanceof URL ? url.href : url.url
+          const urlStr =
+            typeof url === "string"
+              ? url
+              : url instanceof URL
+                ? url.href
+                : url.url
           expect(urlStr).toBe("https://acme.example/r/remote-pill.json")
           return new Response(JSON.stringify(remoteItem), { status: 200 })
         }
@@ -483,8 +585,12 @@ describe("Registry catalog and CLI workflow", () => {
       )
       const invalid = validateCustomRegistry(badPath)
       expect(invalid.valid).toBe(false)
-      expect(invalid.errors.some((e) => e.includes("unsafe file path"))).toBe(true)
-      expect(invalid.errors.some((e) => e.includes("nonexistent-item"))).toBe(true)
+      expect(invalid.errors.some((e) => e.includes("unsafe file path"))).toBe(
+        true
+      )
+      expect(invalid.errors.some((e) => e.includes("nonexistent-item"))).toBe(
+        true
+      )
       expect(runCli(["registry", "validate", "bad.json"], tmp).exitCode).toBe(1)
     } finally {
       rmSync(tmp, { recursive: true, force: true })
@@ -492,17 +598,29 @@ describe("Registry catalog and CLI workflow", () => {
   })
 
   it("serves JSON-RPC 2.0 MCP tools for registry discovery, add commands, presets, and audit checklist", () => {
-    const init = handleMcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize" })
+    const init = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize"
+    })
     expect(init?.error).toBeUndefined()
     const initResult = Schema.decodeUnknownSync(
       Schema.Struct({ serverInfo: Schema.Struct({ name: Schema.String }) })
     )(init?.result)
     expect(initResult.serverInfo.name).toBe("effect-ui-registry")
 
-    expect(handleMcpRequest({ jsonrpc: "2.0", method: "notifications/initialized" })).toBeNull()
-    expect(handleMcpRequest({ jsonrpc: "2.0", id: 2, method: "ping" })?.result).toEqual({})
+    expect(
+      handleMcpRequest({ jsonrpc: "2.0", method: "notifications/initialized" })
+    ).toBeNull()
+    expect(
+      handleMcpRequest({ jsonrpc: "2.0", id: 2, method: "ping" })?.result
+    ).toEqual({})
 
-    const tools = handleMcpRequest({ jsonrpc: "2.0", id: 3, method: "tools/list" })
+    const tools = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/list"
+    })
     const toolsResult = Schema.decodeUnknownSync(
       Schema.Struct({ tools: Schema.Array(Schema.Unknown) })
     )(tools?.result)
@@ -514,9 +632,9 @@ describe("Registry catalog and CLI workflow", () => {
       method: "tools/call",
       params: { name: "list_items", arguments: { category: "blocks" } }
     })
-    const listPayload = Schema.decodeUnknownSync(Schema.Struct({ count: Schema.Finite }))(
-      JSON.parse(readMcpText(listCall))
-    )
+    const listPayload = Schema.decodeUnknownSync(
+      Schema.Struct({ count: Schema.Finite })
+    )(JSON.parse(readMcpText(listCall)))
     expect(listPayload.count).toBe(9)
 
     const searchCall = handleMcpRequest({
@@ -542,10 +660,16 @@ describe("Registry catalog and CLI workflow", () => {
       jsonrpc: "2.0",
       id: 7,
       method: "tools/call",
-      params: { name: "get_add_command", arguments: { names: ["block-dashboard"] } }
+      params: {
+        name: "get_add_command",
+        arguments: { names: ["block-dashboard"] }
+      }
     })
     const addPayload = Schema.decodeUnknownSync(
-      Schema.Struct({ command: Schema.String, resolvedItems: Schema.Array(Schema.String) })
+      Schema.Struct({
+        command: Schema.String,
+        resolvedItems: Schema.Array(Schema.String)
+      })
     )(JSON.parse(readMcpText(addCall)))
     expect(addPayload.command).toBe("bunx effect-ui add block-dashboard")
     expect(addPayload.resolvedItems).toContain("sidebar")
@@ -565,11 +689,19 @@ describe("Registry catalog and CLI workflow", () => {
       jsonrpc: "2.0",
       id: 81,
       method: "tools/call",
-      params: { name: "compose_preset", arguments: { style: "rhea", baseColor: "stone", accent: "violet", radius: "lg" } }
+      params: {
+        name: "compose_preset",
+        arguments: {
+          style: "rhea",
+          baseColor: "stone",
+          accent: "violet",
+          radius: "lg"
+        }
+      }
     })
-    const composePayload = Schema.decodeUnknownSync(Schema.Struct({ code: Schema.String }))(
-      JSON.parse(readMcpText(composeCall))
-    )
+    const composePayload = Schema.decodeUnknownSync(
+      Schema.Struct({ code: Schema.String })
+    )(JSON.parse(readMcpText(composeCall)))
     expect(composePayload.code).toBe("v1-rhea-stone-violet-lg")
 
     const docsCall = handleMcpRequest({
@@ -578,9 +710,9 @@ describe("Registry catalog and CLI workflow", () => {
       method: "tools/call",
       params: { name: "get_item_docs", arguments: { name: "chart-radar" } }
     })
-    const docsPayload = Schema.decodeUnknownSync(Schema.Struct({ docs: Schema.String }))(
-      JSON.parse(readMcpText(docsCall))
-    )
+    const docsPayload = Schema.decodeUnknownSync(
+      Schema.Struct({ docs: Schema.String })
+    )(JSON.parse(readMcpText(docsCall)))
     expect(docsPayload.docs).toContain("radarChart")
 
     const auditCall = handleMcpRequest({
@@ -596,12 +728,15 @@ describe("Registry catalog and CLI workflow", () => {
 
     // Parse error and unknown method
     const badLine = handleMcpLine("{not-json")
-    if (badLine === null) throw new Error("Expected JSON-RPC parse error response")
+    if (badLine === null)
+      throw new Error("Expected JSON-RPC parse error response")
     const parseErrPayload = Schema.decodeUnknownSync(
       Schema.Struct({ error: Schema.Struct({ code: Schema.Finite }) })
     )(JSON.parse(badLine))
     expect(parseErrPayload.error.code).toBe(-32700)
-    expect(handleMcpRequest({ jsonrpc: "2.0", id: 10, method: "nope" })?.error?.code).toBe(-32601)
+    expect(
+      handleMcpRequest({ jsonrpc: "2.0", id: 10, method: "nope" })?.error?.code
+    ).toBe(-32601)
   })
 
   it("rejects excess properties in project UI config, custom registry manifests, and registry items", () => {
@@ -630,7 +765,11 @@ describe("Registry catalog and CLI workflow", () => {
       )
       const manifestResult = validateCustomRegistry(manifestWithExcess)
       expect(manifestResult.valid).toBe(false)
-      expect(manifestResult.errors.some((e) => e.includes("Schema validation failed"))).toBe(true)
+      expect(
+        manifestResult.errors.some((e) =>
+          e.includes("Schema validation failed")
+        )
+      ).toBe(true)
 
       const itemsDir = join(tmp, "reg", "items")
       mkdirSync(itemsDir, { recursive: true })

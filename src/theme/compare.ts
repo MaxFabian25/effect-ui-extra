@@ -160,11 +160,14 @@ export const CSS_NAMED_COLORS: Readonly<Record<string, string>> = {
 export const resolveCssNamedColor = (name: string): string | undefined =>
   CSS_NAMED_COLORS[name.trim().toLowerCase()]
 
-const toOklab = (input: string): readonly [number, number, number] | undefined => {
+const toOklab = (
+  input: string
+): readonly [number, number, number] | undefined => {
   const normalized = resolveCssNamedColor(input) ?? input
   const parsed = parseColor(normalized)
   if (parsed === undefined) return undefined
-  const oklch = parsed.l !== undefined ? parsed : srgbToOklch(oklchToSrgb(parsed))
+  const oklch =
+    parsed.l !== undefined ? parsed : srgbToOklch(oklchToSrgb(parsed))
   const rad = (oklch.h * Math.PI) / 180
   return [oklch.l, oklch.c * Math.cos(rad), oklch.c * Math.sin(rad)]
 }

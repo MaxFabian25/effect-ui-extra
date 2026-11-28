@@ -12,7 +12,7 @@ describe("Deferred-backed Overlays and OverlayHost on TestHost", () => {
   it("Overlays.confirm renders AlertDialog and resolves true on confirm and false on cancel", () =>
     Effect.runPromise(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const play = yield* HtmlPlay.make(OverlayHost, {})
           const overlays = yield* Overlays
 
@@ -29,7 +29,9 @@ describe("Deferred-backed Overlays and OverlayHost on TestHost", () => {
           )
           yield* TestHost.settle
           yield* play
-            .expect(HtmlLocator.role("alertdialog", { name: "Delete workspace?" }))
+            .expect(
+              HtmlLocator.role("alertdialog", { name: "Delete workspace?" })
+            )
             .toExist()
           yield* play
             .expect(HtmlLocator.role("button", { name: "Delete" }))
@@ -62,7 +64,7 @@ describe("Deferred-backed Overlays and OverlayHost on TestHost", () => {
   it("Overlays.prompt renders Dialog with labelled input, submits edited text, and returns null on cancel", () =>
     Effect.runPromise(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const play = yield* HtmlPlay.make(OverlayHost, {})
           const overlays = yield* Overlays
 
@@ -101,7 +103,7 @@ describe("Deferred-backed Overlays and OverlayHost on TestHost", () => {
   it("queues concurrent overlays FIFO and cleans up automatically when an awaiting fiber is interrupted", () =>
     Effect.runPromise(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const play = yield* HtmlPlay.make(OverlayHost, {})
           const overlays = yield* Overlays
 
@@ -123,14 +125,18 @@ describe("Deferred-backed Overlays and OverlayHost on TestHost", () => {
 
           // First is shown
           yield* play
-            .expect(HtmlLocator.role("alertdialog", { name: "First confirmation" }))
+            .expect(
+              HtmlLocator.role("alertdialog", { name: "First confirmation" })
+            )
             .toExist()
 
           // Interrupt the first fiber -> automatically removes first and advances to second!
           yield* Fiber.interrupt(first)
           yield* TestHost.settle
           yield* play
-            .expect(HtmlLocator.role("alertdialog", { name: "Second confirmation" }))
+            .expect(
+              HtmlLocator.role("alertdialog", { name: "Second confirmation" })
+            )
             .toExist()
 
           yield* play.click(HtmlLocator.role("button", { name: "Confirm" }))

@@ -95,8 +95,12 @@ export const stepResizeBox = (
   width = Math.max(minW, Math.min(maxW, snap(width, options.grid)))
   height = Math.max(minH, Math.min(maxH, snap(height, options.grid)))
 
-  if (options.preserveAspectRatio === true || options.aspectRatio !== undefined) {
-    const ratio = options.aspectRatio ?? (start.height > 0 ? start.width / start.height : 1)
+  if (
+    options.preserveAspectRatio === true ||
+    options.aspectRatio !== undefined
+  ) {
+    const ratio =
+      options.aspectRatio ?? (start.height > 0 ? start.width / start.height : 1)
     if (ratio > 0) {
       if ((hasE || hasW) && !(hasN || hasS)) {
         height = Math.max(minH, Math.min(maxH, width / ratio))

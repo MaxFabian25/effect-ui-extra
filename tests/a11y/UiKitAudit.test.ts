@@ -22,8 +22,12 @@ import { TestHost } from "@effect/ui/testing"
 import { describe, it } from "bun:test"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import { A11yFocus, checkDirection, checkPattern } from '../../src/a11y/index.js';
-import type { Direction } from '../../src/a11y/index.js';
+import {
+  A11yFocus,
+  checkDirection,
+  checkPattern
+} from "../../src/a11y/index.js"
+import type { Direction } from "../../src/a11y/index.js"
 
 const testLayer = Layer.mergeAll(
   TestHost.layer(),
@@ -32,7 +36,11 @@ const testLayer = Layer.mergeAll(
 )
 
 const runPlay = <A, E>(
-  eff: Effect.Effect<A, E, TestHost.TestHost | A11yFocus.FocusTracker | Html.Host | TestClock.TestClock>
+  eff: Effect.Effect<
+    A,
+    E,
+    TestHost.TestHost | A11yFocus.FocusTracker | Html.Host | TestClock.TestClock
+  >
 ) => Effect.runPromise(eff.pipe(Effect.provide(testLayer)))
 
 // ---------------------------------------------------------------------------
@@ -52,9 +60,9 @@ const SwitchDemo = Html.component({
       onToggle: ({ checked: next }) => SwitchMsg.Toggled({ checked: next }),
       view: (sw) =>
         h.div(
-          sw.root(h.button.attr("aria-label", "Dark mode")).children(
-            sw.thumb(h.span)
-          )
+          sw
+            .root(h.button.attr("aria-label", "Dark mode"))
+            .children(sw.thumb(h.span))
         )
     })
 })
@@ -62,7 +70,9 @@ const SwitchDemo = Html.component({
 // ---------------------------------------------------------------------------
 // 2. Checkbox
 // ---------------------------------------------------------------------------
-const CheckboxMsg = UiSchema.TaggedEnum({ Toggled: { checked: Schema.Boolean } })
+const CheckboxMsg = UiSchema.TaggedEnum({
+  Toggled: { checked: Schema.Boolean }
+})
 const CheckboxDemo = Html.component({
   name: "CheckboxDemo",
   model: Schema.Boolean,
@@ -78,9 +88,9 @@ const CheckboxDemo = Html.component({
       },
       view: (cb) =>
         h.label(
-          cb.root(h.button.attr("aria-label", "Accept terms")).children(
-            cb.indicator(h.span)
-          ),
+          cb
+            .root(h.button.attr("aria-label", "Accept terms"))
+            .children(cb.indicator(h.span)),
           "Accept terms"
         )
     })
@@ -89,7 +99,9 @@ const CheckboxDemo = Html.component({
 // ---------------------------------------------------------------------------
 // 3. Collapsible (disclosure)
 // ---------------------------------------------------------------------------
-const CollapsibleMsg = UiSchema.TaggedEnum({ Toggled: { open: Schema.Boolean } })
+const CollapsibleMsg = UiSchema.TaggedEnum({
+  Toggled: { open: Schema.Boolean }
+})
 const CollapsibleDemo = Html.component({
   name: "CollapsibleDemo",
   model: Schema.Boolean,
@@ -105,10 +117,12 @@ const CollapsibleDemo = Html.component({
         Settled: () => undefined
       },
       view: (col) =>
-        col.root(h.div).children(
-          col.trigger(h.button).children("Details"),
-          col.panel(h.div)?.children("More information")
-        )
+        col
+          .root(h.div)
+          .children(
+            col.trigger(h.button).children("Details"),
+            col.panel(h.div)?.children("More information")
+          )
     })
 })
 
@@ -135,10 +149,12 @@ const AccordionDemo = Html.component({
       props: { value: openValues },
       view: (acc) =>
         acc.root(h.div).children(
-          ...([
-            ["faq-1", "Shipping", "Ships in 2 days."],
-            ["faq-2", "Returns", "30-day returns."]
-          ] as const).map(([value, title, body], index) =>
+          ...(
+            [
+              ["faq-1", "Shipping", "Ships in 2 days."],
+              ["faq-2", "Returns", "30-day returns."]
+            ] as const
+          ).map(([value, title, body], index) =>
             AccordionItem(h, {
               key: value,
               props: { value, index },
@@ -147,12 +163,14 @@ const AccordionDemo = Html.component({
                 Settled: () => undefined
               },
               view: (item) =>
-                item.root(h.div).children(
-                  item.header(h.h3).children(
-                    item.trigger(h.button).children(title)
-                  ),
-                  item.panel(h.div)?.children(body)
-                )
+                item
+                  .root(h.div)
+                  .children(
+                    item
+                      .header(h.h3)
+                      .children(item.trigger(h.button).children(title)),
+                    item.panel(h.div)?.children(body)
+                  )
             })
           )
         )
@@ -190,16 +208,32 @@ const TabsDemo = Html.component({
           },
           onEmit: { Selected: ({ value }) => TabsMsg.Selected({ value }) },
           view: (tabs) =>
-            tabs.root(h.div).children(
-              tabs.list(h.div).children(
-                tabs.tab({ element: h.button, value: "overview" }).children("Overview"),
-                tabs.tab({ element: h.button, value: "projects" }).children("Projects"),
-                tabs.tab({ element: h.button, value: "settings" }).children("Settings")
-              ),
-              tabs.panel({ element: h.div, value: "overview" })?.children("Overview body"),
-              tabs.panel({ element: h.div, value: "projects" })?.children("Projects body"),
-              tabs.panel({ element: h.div, value: "settings" })?.children("Settings body")
-            )
+            tabs
+              .root(h.div)
+              .children(
+                tabs
+                  .list(h.div)
+                  .children(
+                    tabs
+                      .tab({ element: h.button, value: "overview" })
+                      .children("Overview"),
+                    tabs
+                      .tab({ element: h.button, value: "projects" })
+                      .children("Projects"),
+                    tabs
+                      .tab({ element: h.button, value: "settings" })
+                      .children("Settings")
+                  ),
+                tabs
+                  .panel({ element: h.div, value: "overview" })
+                  ?.children("Overview body"),
+                tabs
+                  .panel({ element: h.div, value: "projects" })
+                  ?.children("Projects body"),
+                tabs
+                  .panel({ element: h.div, value: "settings" })
+                  ?.children("Settings body")
+              )
         })
     })
 })
@@ -229,12 +263,23 @@ const RadioDemo = Html.component({
               { value: "nvme" }
             ]
           },
-          onEmit: { Picked: ({ value: next }) => RadioMsg.Picked({ value: next }) },
+          onEmit: {
+            Picked: ({ value: next }) => RadioMsg.Picked({ value: next })
+          },
           view: (rg) =>
             rg.root(h.div.attr("aria-label", "Storage")).children(
-              rg.radio({ element: h.button.attr("aria-label", "SSD"), value: "ssd" }),
-              rg.radio({ element: h.button.attr("aria-label", "HDD"), value: "hdd" }),
-              rg.radio({ element: h.button.attr("aria-label", "NVMe"), value: "nvme" })
+              rg.radio({
+                element: h.button.attr("aria-label", "SSD"),
+                value: "ssd"
+              }),
+              rg.radio({
+                element: h.button.attr("aria-label", "HDD"),
+                value: "hdd"
+              }),
+              rg.radio({
+                element: h.button.attr("aria-label", "NVMe"),
+                value: "nvme"
+              })
             )
         })
     })
@@ -261,14 +306,26 @@ const ToolbarDemo = Html.component({
         Toolbar(h, {
           props: {
             orientation: h.props.orientation,
-            items: [{ value: "bold" }, { value: "italic" }, { value: "underline" }]
+            items: [
+              { value: "bold" },
+              { value: "italic" },
+              { value: "underline" }
+            ]
           },
           view: (tb) =>
-            tb.root(h.div.attr("aria-label", "Formatting")).children(
-              tb.button({ element: h.button, value: "bold" }).children("Bold"),
-              tb.button({ element: h.button, value: "italic" }).children("Italic"),
-              tb.button({ element: h.button, value: "underline" }).children("Underline")
-            )
+            tb
+              .root(h.div.attr("aria-label", "Formatting"))
+              .children(
+                tb
+                  .button({ element: h.button, value: "bold" })
+                  .children("Bold"),
+                tb
+                  .button({ element: h.button, value: "italic" })
+                  .children("Italic"),
+                tb
+                  .button({ element: h.button, value: "underline" })
+                  .children("Underline")
+              )
         })
     })
 })
@@ -303,7 +360,9 @@ const SliderDemo = Html.component({
           onEmit: {
             Moved: ({ value: next }) => {
               const first: unknown = Array.isArray(next) ? next[0] : next
-              return SliderMsg.Moved({ value: typeof first === "number" ? first : 0 })
+              return SliderMsg.Moved({
+                value: typeof first === "number" ? first : 0
+              })
             },
             Committed: () => undefined
           },
@@ -345,13 +404,19 @@ const DialogDemo = Html.component({
       view: (d) =>
         h.div(
           d.trigger(h.button).children("Open settings"),
-          d.portal(h.dialog)?.children(
-            d.popup(h.div).children(
-              d.title(h.h2).children("Workspace settings"),
-              d.description(h.p).children("Configure workspace preferences."),
-              d.close(h.button).children("Close")
+          d
+            .portal(h.dialog)
+            ?.children(
+              d
+                .popup(h.div)
+                .children(
+                  d.title(h.h2).children("Workspace settings"),
+                  d
+                    .description(h.p)
+                    .children("Configure workspace preferences."),
+                  d.close(h.button).children("Close")
+                )
             )
-          )
         )
     })
 })
@@ -377,13 +442,17 @@ const AlertDialogDemo = Html.component({
       view: (d) =>
         h.div(
           d.trigger(h.button).children("Delete project"),
-          d.portal(h.dialog)?.children(
-            d.popup(h.div).children(
-              d.title(h.h2).children("Delete project?"),
-              d.description(h.p).children("This action cannot be undone."),
-              d.close(h.button).children("Cancel")
+          d
+            .portal(h.dialog)
+            ?.children(
+              d
+                .popup(h.div)
+                .children(
+                  d.title(h.h2).children("Delete project?"),
+                  d.description(h.p).children("This action cannot be undone."),
+                  d.close(h.button).children("Cancel")
+                )
             )
-          )
         )
     })
 })
@@ -426,15 +495,19 @@ const SelectDemo = Html.component({
           sel.label(h.div).children("Theme"),
           sel.trigger(h.button).children(sel.value(h.span)),
           model.open
-            ? sel.positioner(h.div).children(
-                sel.popup(h.div).children(
-                  ...selectItems.map(({ label, value }) =>
-                    sel.item({ element: h.div, value }).children(
-                      sel.itemText(h.div).children(label)
+            ? sel
+                .positioner(h.div)
+                .children(
+                  sel
+                    .popup(h.div)
+                    .children(
+                      ...selectItems.map(({ label, value }) =>
+                        sel
+                          .item({ element: h.div, value })
+                          .children(sel.itemText(h.div).children(label))
+                      )
                     )
-                  )
                 )
-              )
             : undefined
         )
     })
@@ -483,7 +556,9 @@ const ComboboxDemo = Html.component({
         RequestedClose: () => ComboMsg.Closed(),
         Picked: ({ value }) => {
           const picked: unknown = Array.isArray(value) ? value[0] : value
-          return ComboMsg.Picked({ value: typeof picked === "string" ? picked : null })
+          return ComboMsg.Picked({
+            value: typeof picked === "string" ? picked : null
+          })
         },
         RequestedInputValue: ({ inputValue }) => ComboMsg.Typed({ inputValue }),
         Highlighted: () => undefined,
@@ -491,20 +566,30 @@ const ComboboxDemo = Html.component({
       },
       view: (cb) =>
         h.div(
-          cb.inputGroup(h.div).children(
-            cb.input(h.input.attr("aria-label", "Fruit")),
-            cb.trigger(h.button.attr("aria-label", "Open fruits")).children("v")
-          ),
+          cb
+            .inputGroup(h.div)
+            .children(
+              cb.input(h.input.attr("aria-label", "Fruit")),
+              cb
+                .trigger(h.button.attr("aria-label", "Open fruits"))
+                .children("v")
+            ),
           model.open
-            ? cb.positioner(h.div).children(
-                cb.popup(h.div).children(
-                  cb.list(h.div).children(
-                    ...cb.items.map(({ label, value }) =>
-                      cb.item({ element: h.div, value }).children(label)
+            ? cb
+                .positioner(h.div)
+                .children(
+                  cb
+                    .popup(h.div)
+                    .children(
+                      cb
+                        .list(h.div)
+                        .children(
+                          ...cb.items.map(({ label, value }) =>
+                            cb.item({ element: h.div, value }).children(label)
+                          )
+                        )
                     )
-                  )
                 )
-              )
             : undefined
         )
     })
@@ -554,13 +639,23 @@ const MenuDemo = Html.component({
         h.div(
           menu.trigger({ element: h.button }).children("Edit"),
           model.open
-            ? menu.positioner(h.div).children(
-                menu.popup(h.div).children(
-                  menu.item({ element: h.div, value: "copy" }).children("Copy"),
-                  menu.item({ element: h.div, value: "paste" }).children("Paste"),
-                  menu.checkboxItem({ element: h.div, value: "wrap" }).children("Wrap lines")
+            ? menu
+                .positioner(h.div)
+                .children(
+                  menu
+                    .popup(h.div)
+                    .children(
+                      menu
+                        .item({ element: h.div, value: "copy" })
+                        .children("Copy"),
+                      menu
+                        .item({ element: h.div, value: "paste" })
+                        .children("Paste"),
+                      menu
+                        .checkboxItem({ element: h.div, value: "wrap" })
+                        .children("Wrap lines")
+                    )
                 )
-              )
             : undefined
         )
     })
@@ -570,7 +665,7 @@ describe("@effect/ui-kit APG audit on HtmlPlay (TestHost, zero DOM)", () => {
   it("Switch passes APG switch pattern", () =>
     runPlay(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const play = yield* HtmlPlay.make(SwitchDemo, {})
           yield* checkPattern(play, "switch")
         })
@@ -580,7 +675,7 @@ describe("@effect/ui-kit APG audit on HtmlPlay (TestHost, zero DOM)", () => {
   it("Checkbox passes APG checkbox pattern (Space toggles, Enter does not)", () =>
     runPlay(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const play = yield* HtmlPlay.make(CheckboxDemo, {})
           yield* checkPattern(play, "checkbox")
         })
@@ -590,7 +685,7 @@ describe("@effect/ui-kit APG audit on HtmlPlay (TestHost, zero DOM)", () => {
   it("Collapsible passes APG disclosure pattern", () =>
     runPlay(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const play = yield* HtmlPlay.make(CollapsibleDemo, {})
           yield* checkPattern(play, "disclosure")
         })
@@ -600,7 +695,7 @@ describe("@effect/ui-kit APG audit on HtmlPlay (TestHost, zero DOM)", () => {
   it("Accordion passes APG accordion pattern", () =>
     runPlay(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const play = yield* HtmlPlay.make(AccordionDemo, {})
           yield* checkPattern(play, "accordion")
         })
@@ -609,13 +704,13 @@ describe("@effect/ui-kit APG audit on HtmlPlay (TestHost, zero DOM)", () => {
 
   it("Tabs passes APG tabs pattern in both LTR and RTL (horizontal) and vertical", () =>
     runPlay(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         yield* checkDirection(
           (direction: Direction) => HtmlPlay.make(TabsDemo, { direction }),
           "tabs"
         )
         yield* Effect.scoped(
-          Effect.gen(function*() {
+          Effect.gen(function* () {
             const play = yield* HtmlPlay.make(TabsDemo, {
               direction: "ltr",
               orientation: "vertical"
@@ -636,13 +731,13 @@ describe("@effect/ui-kit APG audit on HtmlPlay (TestHost, zero DOM)", () => {
 
   it("Toolbar passes APG toolbar pattern in both LTR and RTL and vertical", () =>
     runPlay(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         yield* checkDirection(
           (direction: Direction) => HtmlPlay.make(ToolbarDemo, { direction }),
           "toolbar"
         )
         yield* Effect.scoped(
-          Effect.gen(function*() {
+          Effect.gen(function* () {
             const play = yield* HtmlPlay.make(ToolbarDemo, {
               direction: "ltr",
               orientation: "vertical"
@@ -655,13 +750,13 @@ describe("@effect/ui-kit APG audit on HtmlPlay (TestHost, zero DOM)", () => {
 
   it("Slider passes APG slider pattern in both LTR and RTL and vertical", () =>
     runPlay(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         yield* checkDirection(
           (direction: Direction) => HtmlPlay.make(SliderDemo, { direction }),
           "slider"
         )
         yield* Effect.scoped(
-          Effect.gen(function*() {
+          Effect.gen(function* () {
             const play = yield* HtmlPlay.make(SliderDemo, {
               direction: "ltr",
               orientation: "vertical"
@@ -675,7 +770,7 @@ describe("@effect/ui-kit APG audit on HtmlPlay (TestHost, zero DOM)", () => {
   it("Dialog passes APG dialog pattern", () =>
     runPlay(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const play = yield* HtmlPlay.make(DialogDemo, {})
           yield* checkPattern(play, "dialog")
         })
@@ -685,7 +780,7 @@ describe("@effect/ui-kit APG audit on HtmlPlay (TestHost, zero DOM)", () => {
   it("AlertDialog passes APG alertdialog pattern", () =>
     runPlay(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const play = yield* HtmlPlay.make(AlertDialogDemo, {})
           yield* checkPattern(play, "alertdialog")
         })
@@ -695,7 +790,7 @@ describe("@effect/ui-kit APG audit on HtmlPlay (TestHost, zero DOM)", () => {
   it("Select passes APG combobox pattern", () =>
     runPlay(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const play = yield* HtmlPlay.make(SelectDemo, {})
           yield* checkPattern(play, "combobox")
         })
@@ -705,7 +800,7 @@ describe("@effect/ui-kit APG audit on HtmlPlay (TestHost, zero DOM)", () => {
   it("Combobox passes APG combobox pattern", () =>
     runPlay(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const play = yield* HtmlPlay.make(ComboboxDemo, {})
           yield* checkPattern(play, "combobox")
         })
@@ -715,7 +810,7 @@ describe("@effect/ui-kit APG audit on HtmlPlay (TestHost, zero DOM)", () => {
   it("Menu passes APG menu pattern", () =>
     runPlay(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const play = yield* HtmlPlay.make(MenuDemo, {})
           yield* checkPattern(play, "menu")
         })

@@ -68,7 +68,8 @@ const INTERACTIVE_CHILDREN: ReadonlySet<string> = new Set([
 
 const parseAttributes = (raw: string): ReadonlyMap<string, string> => {
   const attrs = new Map<string, string>()
-  const re = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
+  const re =
+    /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
   let m: RegExpExecArray | null
   while ((m = re.exec(raw)) !== null) {
     const rawName = m[1]
@@ -92,9 +93,16 @@ export const auditMarkup = (html: string): ReadonlyArray<MarkupViolation> => {
     .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
 
   const idCounts = new Map<string, number>()
-  const ariaRefs: Array<{ readonly tag: string; readonly attr: string; readonly refId: string }> = []
+  const ariaRefs: Array<{
+    readonly tag: string
+    readonly attr: string
+    readonly refId: string
+  }> = []
   const labelFors: Array<{ readonly refId: string }> = []
-  const openStack: Array<{ readonly tag: string; readonly interactive: boolean }> = []
+  const openStack: Array<{
+    readonly tag: string
+    readonly interactive: boolean
+  }> = []
 
   const tagRe = /<(\/)?([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^<>]*?)?)(\/)?>/g
   let m: RegExpExecArray | null
@@ -200,7 +208,9 @@ export const auditMarkup = (html: string): ReadonlyArray<MarkupViolation> => {
 }
 
 /** Effect-returning assertion gate failing with `MarkupViolationError` when `auditMarkup` finds issues. */
-export const checkMarkup = (html: string): Effect.Effect<void, MarkupViolationError> => {
+export const checkMarkup = (
+  html: string
+): Effect.Effect<void, MarkupViolationError> => {
   const violations = auditMarkup(html)
   return violations.length === 0
     ? Effect.void

@@ -14,7 +14,11 @@ export interface TransferLocation {
 }
 
 export interface TransferOptions<A extends TransferItem = TransferItem> {
-  readonly accept?: (item: A, targetContainerId: string, sourceContainerId: string) => boolean
+  readonly accept?: (
+    item: A,
+    targetContainerId: string,
+    sourceContainerId: string
+  ) => boolean
 }
 
 export interface TransferResult<A extends TransferItem = TransferItem> {
@@ -59,7 +63,11 @@ export const canTransferItem = <A extends TransferItem>(
   const target = containers.find((c) => c.id === targetContainerId)
   if (target === undefined) return false
   const sameContainer = found.location.containerId === targetContainerId
-  if (!sameContainer && target.maxItems !== undefined && target.items.length >= target.maxItems) {
+  if (
+    !sameContainer &&
+    target.maxItems !== undefined &&
+    target.items.length >= target.maxItems
+  ) {
     return false
   }
   if (
@@ -96,7 +104,9 @@ export const transferItem = <A extends TransferItem>(
     return { containers, moved: false, from, to: null }
   }
   const sameContainer = from.containerId === target.containerId
-  const maxIndex = sameContainer ? targetContainer.items.length - 1 : targetContainer.items.length
+  const maxIndex = sameContainer
+    ? targetContainer.items.length - 1
+    : targetContainer.items.length
   const clampedIndex = Math.max(0, Math.min(maxIndex, Math.floor(target.index)))
 
   if (sameContainer && clampedIndex === from.index) {
@@ -134,7 +144,11 @@ export const transferItem = <A extends TransferItem>(
   }
 }
 
-export type TransferMoveKey = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight"
+export type TransferMoveKey =
+  | "ArrowUp"
+  | "ArrowDown"
+  | "ArrowLeft"
+  | "ArrowRight"
 
 /**
  * Keyboard transfer helper for accessible Kanban and multi-list boards:
@@ -156,10 +170,20 @@ export const moveTransferItemByKey = <A extends TransferItem>(
   const colIdx = containers.findIndex((c) => c.id === containerId)
 
   if (key === "ArrowUp") {
-    return transferItem(containers, itemId, { containerId, index: index - 1 }, options)
+    return transferItem(
+      containers,
+      itemId,
+      { containerId, index: index - 1 },
+      options
+    )
   }
   if (key === "ArrowDown") {
-    return transferItem(containers, itemId, { containerId, index: index + 1 }, options)
+    return transferItem(
+      containers,
+      itemId,
+      { containerId, index: index + 1 },
+      options
+    )
   }
 
   const isRtl = options?.dir === "rtl"

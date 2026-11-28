@@ -18,25 +18,57 @@ describe("PointerKind and InputModalityTracker", () => {
     expect(modalityFromKey("k", { meta: true })).toBeUndefined()
     expect(modalityFromKey("Tab")).toBe("keyboard")
 
-    expect(modalityFromPointer({ pointerType: "mouse", detail: 1, width: 1, height: 1 })).toBe("pointer")
-    expect(modalityFromPointer({ pointerType: "", detail: 0, width: 0, height: 0 })).toBe("virtual")
+    expect(
+      modalityFromPointer({
+        pointerType: "mouse",
+        detail: 1,
+        width: 1,
+        height: 1
+      })
+    ).toBe("pointer")
+    expect(
+      modalityFromPointer({ pointerType: "", detail: 0, width: 0, height: 0 })
+    ).toBe("virtual")
   })
 
   test("InputModalityTracker updates modality and pointerKind across key and pointer events", () =>
     Effect.runPromise(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const tracker = yield* InputModalityTracker
-        expect(yield* tracker.get).toEqual({ pointerKind: "fine", modality: "pointer" })
+        expect(yield* tracker.get).toEqual({
+          pointerKind: "fine",
+          modality: "pointer"
+        })
 
-        expect(yield* tracker.recordKey("Shift")).toEqual({ pointerKind: "fine", modality: "pointer" })
-        expect(yield* tracker.recordKey("ArrowDown")).toEqual({ pointerKind: "fine", modality: "keyboard" })
+        expect(yield* tracker.recordKey("Shift")).toEqual({
+          pointerKind: "fine",
+          modality: "pointer"
+        })
+        expect(yield* tracker.recordKey("ArrowDown")).toEqual({
+          pointerKind: "fine",
+          modality: "keyboard"
+        })
 
-        expect(yield* tracker.recordPointer({ pointerType: "touch", detail: 1, width: 10, height: 10 })).toEqual({
+        expect(
+          yield* tracker.recordPointer({
+            pointerType: "touch",
+            detail: 1,
+            width: 10,
+            height: 10
+          })
+        ).toEqual({
           pointerKind: "coarse",
           modality: "pointer"
         })
 
-        expect(yield* tracker.recordPointer({ pointerType: "", detail: 0, width: 0, height: 0 })).toEqual({
+        expect(
+          yield* tracker.recordPointer({
+            pointerType: "",
+            detail: 0,
+            width: 0,
+            height: 0
+          })
+        ).toEqual({
           pointerKind: "coarse",
           modality: "virtual"
         })

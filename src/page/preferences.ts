@@ -47,23 +47,23 @@ export const makeMemoryStorage = (
   initial: Readonly<Record<string, string>> = {},
   kind: StorageKind = "local"
 ): Effect.Effect<MemoryStorageHandle> =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const store = new Map<string, string>(Object.entries(initial))
     const pubsub = yield* PubSub.unbounded<StorageChange>()
 
     const get = (key: string) => Effect.sync(() => store.get(key))
     const set = (key: string, value: string) =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         store.set(key, value)
         yield* PubSub.publish(pubsub, { key, value })
       })
     const remove = (key: string) =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         store.delete(key)
         yield* PubSub.publish(pubsub, { key, value: undefined })
       })
     const simulateExternalChange = (key: string, value: string | undefined) =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         if (value === undefined) store.delete(key)
         else store.set(key, value)
         yield* PubSub.publish(pubsub, { key, value })
@@ -118,7 +118,7 @@ export const cookieStorageLayer = (
 ): Layer.Layer<PreferenceStorage> =>
   Layer.effect(
     PreferenceStorage,
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const pubsub = yield* PubSub.unbounded<StorageChange>()
       const maxAge = options?.maxAgeSeconds ?? 31_536_000
       const path = options?.path ?? "/"
@@ -140,7 +140,7 @@ export const cookieStorageLayer = (
 
       const get = (key: string) => Effect.sync(() => readAll()[key])
       const set = (key: string, value: string) =>
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           if (serverCookies !== undefined) {
             serverCookies[key] = value
           } else if (typeof document !== "undefined") {
@@ -149,7 +149,7 @@ export const cookieStorageLayer = (
           yield* PubSub.publish(pubsub, { key, value })
         })
       const remove = (key: string) =>
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           if (serverCookies !== undefined) {
             delete serverCookies[key]
           } else if (typeof document !== "undefined") {
@@ -177,7 +177,7 @@ export const browserStorageLayer = (
 ): Layer.Layer<PreferenceStorage> =>
   Layer.effect(
     PreferenceStorage,
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const pubsub = yield* PubSub.unbounded<StorageChange>()
       const getWebStorage = (): Storage | undefined => {
         if (typeof window === "undefined") return undefined
@@ -198,7 +198,7 @@ export const browserStorageLayer = (
         })
 
       const set = (key: string, value: string) =>
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           yield* Effect.sync(() => {
             try {
               getWebStorage()?.setItem(key, value)
@@ -210,7 +210,7 @@ export const browserStorageLayer = (
         })
 
       const remove = (key: string) =>
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           yield* Effect.sync(() => {
             try {
               getWebStorage()?.removeItem(key)
@@ -234,7 +234,9 @@ export const browserStorageLayer = (
             })
           }
           window.addEventListener("storage", onStorage)
-          return Effect.sync(() => window.removeEventListener("storage", onStorage))
+          return Effect.sync(() =>
+            window.removeEventListener("storage", onStorage)
+          )
         })
       )
 
@@ -268,10 +270,14 @@ export interface PreferenceSpec<Value extends string = string> {
   readonly storageKind?: StorageKind | undefined
 }
 
-export interface Preference<Value extends string> extends PreferenceSpec<Value> {
+export interface Preference<
+  Value extends string
+> extends PreferenceSpec<Value> {
   readonly parse: (raw: string | undefined) => Value
   readonly read: Effect.Effect<Value, never, PreferenceStorage>
-  readonly write: (value: Value) => Effect.Effect<void, never, PreferenceStorage>
+  readonly write: (
+    value: Value
+  ) => Effect.Effect<void, never, PreferenceStorage>
   readonly clear: Effect.Effect<void, never, PreferenceStorage>
   /** Returns an `HtmlHead.htmlData` entry to bind this preference on `<html>`. */
   readonly headEntry: (value: Value) => HtmlHead.HtmlData
@@ -316,15 +322,20 @@ export const definePreference = <const Value extends string>(
       const root = document.documentElement
       const prev = root.getAttribute(spec.attribute)
       const suppressTransitions =
-        spec.attribute === "data-color-scheme" && prev !== null && prev !== value
+        spec.attribute === "data-color-scheme" &&
+        prev !== null &&
+        prev !== value
       if (suppressTransitions) {
         root.setAttribute("data-eui-theme-switching", "")
       }
       root.setAttribute(spec.attribute, value)
       if (spec.attribute === "data-color-scheme") {
-        const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')
+        const meta = document.querySelector<HTMLMetaElement>(
+          'meta[name="color-scheme"]'
+        )
         if (meta !== null) {
-          meta.content = value === "light" || value === "dark" ? value : "light dark"
+          meta.content =
+            value === "light" || value === "dark" ? value : "light dark"
         }
       }
       if (suppressTransitions) {

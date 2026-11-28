@@ -84,7 +84,9 @@ export const Rating = Html.component({
           tabindex: p.disabled ? "-1" : isStop ? "0" : "-1",
           "data-filled": filled ? "true" : "false",
           ...(half !== undefined ? { "data-half": half } : {}),
-          ...(p.disabled ? { "aria-disabled": "true", "data-disabled": "" } : {})
+          ...(p.disabled
+            ? { "aria-disabled": "true", "data-disabled": "" }
+            : {})
         })
         .on("click", () =>
           p.disabled ? undefined : RatingMsg.Selected({ value: score })
@@ -101,12 +103,14 @@ export const Rating = Html.component({
               return RatingMsg.Selected({ value: next })
             }
             if (key === prevKey || key === "ArrowUp") {
-              const prev = scores[(idx - 1 + scores.length) % scores.length] ?? lastScore
+              const prev =
+                scores[(idx - 1 + scores.length) % scores.length] ?? lastScore
               return RatingMsg.Selected({ value: prev })
             }
             if (key === "Home") return RatingMsg.Selected({ value: firstScore })
             if (key === "End") return RatingMsg.Selected({ value: lastScore })
-            if (key === " " || key === "Enter") return RatingMsg.Selected({ value: score })
+            if (key === " " || key === "Enter")
+              return RatingMsg.Selected({ value: score })
             return undefined
           },
           { preventDefault: true }

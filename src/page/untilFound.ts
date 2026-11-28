@@ -13,8 +13,7 @@ export interface PanelHiddenOptions {
  * parses and in SSR (`false`).
  */
 export const supportsHiddenUntilFound = (): boolean =>
-  typeof HTMLElement !== "undefined" &&
-  "onbeforematch" in HTMLElement.prototype
+  typeof HTMLElement !== "undefined" && "onbeforematch" in HTMLElement.prototype
 
 /**
  * Computes the `hidden` attribute value for collapsible, accordion, or tab

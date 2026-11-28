@@ -30,7 +30,7 @@ const SUBPATHS: ReadonlyArray<SubpathSpec> = [
     subpath: "effect-ui-extra/page",
     entry: "src/page/index.ts",
     summary:
-      "Zero-FOUC SSR preferences and color scheme, CspContext nonce helpers, iOS modal touch jitter guard, Deferred-backed overlays, LiveAnnouncer, scoped ShortcutRegistry, checkServer SSR purity guard, semantic PageObserver/PageHistory with undoAgent(), transactional history staging and observe marks, InputModalityTracker, hidden=\"until-found\" helpers, theme-color dimming, DOM tabbable walker, and Form validationMode + server-error focus helper."
+      'Zero-FOUC SSR preferences and color scheme, CspContext nonce helpers, iOS modal touch jitter guard, Deferred-backed overlays, LiveAnnouncer, scoped ShortcutRegistry, checkServer SSR purity guard, semantic PageObserver/PageHistory with undoAgent(), transactional history staging and observe marks, InputModalityTracker, hidden="until-found" helpers, theme-color dimming, DOM tabbable walker, and Form validationMode + server-error focus helper.'
   },
   {
     subpath: "effect-ui-extra/widgets",
@@ -72,9 +72,12 @@ interface ExtractedExport {
 const extractExports = (entryRel: string): ReadonlyArray<ExtractedExport> => {
   const entryPath = resolve(ROOT, entryRel)
   const sourceText = readFileSync(entryPath, "utf8")
-  const stripped = sourceText.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")
+  const stripped = sourceText
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\/.*$/gm, "")
   const items: Array<ExtractedExport> = []
-  const exportBlockPattern = /\bexport\s+(type\s+)?\{([^}]*)\}\s*(?:from\s*["'][^"']+["'])?/g
+  const exportBlockPattern =
+    /\bexport\s+(type\s+)?\{([^}]*)\}\s*(?:from\s*["'][^"']+["'])?/g
 
   for (const match of stripped.matchAll(exportBlockPattern)) {
     const blockIsTypeOnly = match[1] !== undefined
@@ -111,8 +114,12 @@ const renderLlmsTxt = (): string => {
 
   for (const spec of SUBPATHS) {
     const exports = extractExports(spec.entry)
-    const values = exports.filter((e) => e.kind === "value").map((e) => `\`${e.name}\``)
-    const types = exports.filter((e) => e.kind === "type").map((e) => `\`${e.name}\``)
+    const values = exports
+      .filter((e) => e.kind === "value")
+      .map((e) => `\`${e.name}\``)
+    const types = exports
+      .filter((e) => e.kind === "type")
+      .map((e) => `\`${e.name}\``)
 
     lines.push(`### \`${spec.subpath}\``)
     lines.push("")
@@ -128,12 +135,14 @@ const renderLlmsTxt = (): string => {
   lines.push("### `effect-ui-extra/theme/effect-ui.css`")
   lines.push("")
   lines.push(
-    "Optional `@layer effect-ui` default stylesheet with native `light-dark()` OKLCH tokens, `[data-color-scheme=\"light\"|\"dark\"]` overrides for `effect-ui-extra/page`, `prefers-reduced-motion`, `forced-colors`, and zero CSS `content:` icon hacks."
+    'Optional `@layer effect-ui` default stylesheet with native `light-dark()` OKLCH tokens, `[data-color-scheme="light"|"dark"]` overrides for `effect-ui-extra/page`, `prefers-reduced-motion`, `forced-colors`, and zero CSS `content:` icon hacks.'
   )
   lines.push("")
   lines.push("### `effect-ui-extra` (root namespace export)")
   lines.push("")
-  lines.push("Re-exports `A11y`, `Direct`, `Motion`, `Page`, `Registry`, `Theme`, and `Widgets` namespaces.")
+  lines.push(
+    "Re-exports `A11y`, `Direct`, `Motion`, `Page`, `Registry`, `Theme`, and `Widgets` namespaces."
+  )
   lines.push("")
 
   return lines.join("\n")
@@ -171,7 +180,10 @@ ${counts.join("\n")}
 }
 
 const checkMode = process.argv.includes("--check")
-const targets: ReadonlyArray<{ readonly path: string; readonly content: string }> = [
+const targets: ReadonlyArray<{
+  readonly path: string
+  readonly content: string
+}> = [
   { path: resolve(ROOT, "llms.txt"), content: renderLlmsTxt() },
   { path: resolve(ROOT, "AGENTS.md"), content: renderAgentsMd() }
 ]
@@ -186,12 +198,16 @@ for (const target of targets) {
   }
   if (checkMode) {
     if (existing !== target.content) {
-      console.error(`STALE DOC: ${target.path} is out of sync with src/. Run 'bun run gen:docs'.`)
+      console.error(
+        `STALE DOC: ${target.path} is out of sync with src/. Run 'bun run gen:docs'.`
+      )
       stale = true
     }
   } else {
     writeFileSync(target.path, target.content, "utf8")
-    console.log(`wrote ${target.path} (${Buffer.byteLength(target.content)} bytes)`)
+    console.log(
+      `wrote ${target.path} (${Buffer.byteLength(target.content)} bytes)`
+    )
   }
 }
 

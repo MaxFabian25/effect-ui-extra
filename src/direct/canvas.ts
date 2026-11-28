@@ -1,6 +1,6 @@
 import type { Point } from "./selection.js"
-import { nearestInDirection } from './spatial.js';
-import type { Rect, SpatialDirection } from './spatial.js';
+import { nearestInDirection } from "./spatial.js"
+import type { Rect, SpatialDirection } from "./spatial.js"
 
 // ---------------------------------------------------------------------------
 // Infinite Canvas Viewport (pan, cursor-pinned zoom, fitBounds)
@@ -30,7 +30,11 @@ export const canvasToScreen = (point: Point, vp: Viewport): Point => ({
   y: point.y * vp.zoom + vp.y
 })
 
-export const panViewport = (vp: Viewport, dx: number, dy: number): Viewport => ({
+export const panViewport = (
+  vp: Viewport,
+  dx: number,
+  dy: number
+): Viewport => ({
   x: vp.x + dx,
   y: vp.y + dy,
   zoom: vp.zoom
@@ -74,7 +78,10 @@ export const fitBounds = (
   const ch = Math.max(1, contentRect.bottom - contentRect.top)
   const availW = Math.max(1, surfaceWidth - padding * 2)
   const availH = Math.max(1, surfaceHeight - padding * 2)
-  const zoom = Math.max(minZoom, Math.min(maxZoom, Math.min(availW / cw, availH / ch)))
+  const zoom = Math.max(
+    minZoom,
+    Math.min(maxZoom, Math.min(availW / cw, availH / ch))
+  )
   const cx = (contentRect.left + contentRect.right) / 2
   const cy = (contentRect.top + contentRect.bottom) / 2
   return {
@@ -155,12 +162,16 @@ export const nextPortInDirection = (
   direction: SpatialDirection,
   allowSelfNode = false
 ): CanvasPort | undefined => {
-  const compatible = ports.filter((p) => canConnectPorts(from, p, allowSelfNode))
+  const compatible = ports.filter((p) =>
+    canConnectPorts(from, p, allowSelfNode)
+  )
   const nextId = nearestInDirection(
     current.rect,
     compatible.map((p) => ({ key: p.id, rect: p.rect })),
     direction,
     current.id
   )
-  return nextId === undefined ? undefined : compatible.find((p) => p.id === nextId)
+  return nextId === undefined
+    ? undefined
+    : compatible.find((p) => p.id === nextId)
 }

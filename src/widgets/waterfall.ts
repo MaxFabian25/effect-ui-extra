@@ -26,7 +26,11 @@ export interface WaterfallLayout {
   readonly maxMs: number
   readonly totalDurationMs: number
   readonly bars: ReadonlyArray<WaterfallBarLayout>
-  readonly ticks: ReadonlyArray<{ readonly ms: number; readonly pct: number; readonly label: string }>
+  readonly ticks: ReadonlyArray<{
+    readonly ms: number
+    readonly pct: number
+    readonly label: string
+  }>
 }
 
 export const formatDurationMs = (ms: number): string => {
@@ -53,7 +57,9 @@ export const computeWaterfallLayout = (
     return { minMs: 0, maxMs: 0, totalDurationMs: 0, bars: [], ticks: [] }
   }
   const derivedMin = Math.min(...spans.map((s) => s.startMs))
-  const derivedMax = Math.max(...spans.map((s) => s.startMs + Math.max(0, s.durationMs)))
+  const derivedMax = Math.max(
+    ...spans.map((s) => s.startMs + Math.max(0, s.durationMs))
+  )
   const minMs = options?.rangeStartMs ?? derivedMin
   const maxMs = Math.max(minMs, options?.rangeEndMs ?? derivedMax)
   const totalDurationMs = Math.max(0, maxMs - minMs)
@@ -62,7 +68,10 @@ export const computeWaterfallLayout = (
   const bars: Array<WaterfallBarLayout> = spans.map((span) => {
     const dur = Math.max(0, span.durationMs)
     const clampedStart = Math.max(minMs, Math.min(maxMs, span.startMs))
-    const clampedEnd = Math.max(clampedStart, Math.min(maxMs, span.startMs + dur))
+    const clampedEnd = Math.max(
+      clampedStart,
+      Math.min(maxMs, span.startMs + dur)
+    )
     const leftPct = ((clampedStart - minMs) / denom) * 100
     const widthPct = ((clampedEnd - clampedStart) / denom) * 100
     return {
@@ -147,7 +156,11 @@ export const Waterfall = Html.component({
       })
       .children(
         h.div
-          .attrs({ role: "row", "aria-rowindex": "1", "data-waterfall-header": "" })
+          .attrs({
+            role: "row",
+            "aria-rowindex": "1",
+            "data-waterfall-header": ""
+          })
           .children(
             h.div
               .key("header-label")
@@ -185,12 +198,18 @@ export const Waterfall = Html.component({
               "aria-selected": String(isSelected),
               "data-waterfall-row": "",
               "data-status": bar.span.status ?? "ok",
-              ...(bar.span.category !== undefined ? { "data-category": bar.span.category } : {})
+              ...(bar.span.category !== undefined
+                ? { "data-category": bar.span.category }
+                : {})
             })
             .children(
               h.div
                 .key(`${bar.span.id}-label`)
-                .attrs({ role: "gridcell", "aria-colindex": "1", "data-waterfall-label": "" })
+                .attrs({
+                  role: "gridcell",
+                  "aria-colindex": "1",
+                  "data-waterfall-label": ""
+                })
                 .style({ paddingInlineStart: `${bar.depth * 14}px` })
                 .children(
                   h.button
@@ -206,15 +225,18 @@ export const Waterfall = Html.component({
                       ({ key }) => {
                         if (key === "ArrowDown") {
                           const next = layout.bars[idx + 1]
-                          if (next !== undefined) return WaterfallMsg.Select({ id: next.span.id })
+                          if (next !== undefined)
+                            return WaterfallMsg.Select({ id: next.span.id })
                         }
                         if (key === "ArrowUp") {
                           const prev = layout.bars[idx - 1]
-                          if (prev !== undefined) return WaterfallMsg.Select({ id: prev.span.id })
+                          if (prev !== undefined)
+                            return WaterfallMsg.Select({ id: prev.span.id })
                         }
                         if (key === "Home") {
                           const first = layout.bars[0]
-                          if (first !== undefined) return WaterfallMsg.Select({ id: first.span.id })
+                          if (first !== undefined)
+                            return WaterfallMsg.Select({ id: first.span.id })
                         }
                         if (key === "End") {
                           const last = layout.bars[layout.bars.length - 1]
@@ -232,7 +254,11 @@ export const Waterfall = Html.component({
                 ),
               h.div
                 .key(`${bar.span.id}-track`)
-                .attrs({ role: "gridcell", "aria-colindex": "2", "data-waterfall-track": "" })
+                .attrs({
+                  role: "gridcell",
+                  "aria-colindex": "2",
+                  "data-waterfall-track": ""
+                })
                 .children(
                   h.span
                     .attrs({

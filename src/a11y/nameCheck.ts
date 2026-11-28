@@ -40,7 +40,10 @@ export const NAMABLE_ROLES: ReadonlySet<string> = new Set([
 ])
 
 export interface AccessibleNameViolation {
-  readonly rule: "missing-accessible-name" | "aria-labelledby-ref" | "aria-labelledby-empty"
+  readonly rule:
+    | "missing-accessible-name"
+    | "aria-labelledby-ref"
+    | "aria-labelledby-empty"
   readonly role: string
   readonly element: string
   readonly message: string
@@ -54,7 +57,9 @@ export class AccessibleNameError extends Error {
     const summary = violations
       .map((v) => `  - [${v.rule}] ${v.element}: ${v.message}`)
       .join("\n")
-    super(`Accessible name check failed (${violations.length} violation(s)):\n${summary}`)
+    super(
+      `Accessible name check failed (${violations.length} violation(s)):\n${summary}`
+    )
     this.name = "AccessibleNameError"
     this.violations = violations
   }
@@ -68,7 +73,8 @@ export interface CheckAccessibleNamesOptions {
 const isInteractiveNativeControl = (node: NodeLike): boolean => {
   const tag = getTag(node)
   if (tag === "button" || tag === "select" || tag === "textarea") return true
-  if (tag === "input") return (getAttr(node, "type") ?? "").toLowerCase() !== "hidden"
+  if (tag === "input")
+    return (getAttr(node, "type") ?? "").toLowerCase() !== "hidden"
   if (tag === "a") return getAttr(node, "href") !== undefined
   return false
 }
@@ -86,13 +92,17 @@ const auditRoot = (
 
     const role = getRole(root, node)
     const shouldCheck =
-      (role !== undefined && roles.has(role)) || isInteractiveNativeControl(node)
+      (role !== undefined && roles.has(role)) ||
+      isInteractiveNativeControl(node)
     if (!shouldCheck) continue
 
     const roleLabel = role ?? getTag(node)
     const labelledBy = getAttr(node, "aria-labelledby")
     if (labelledBy !== undefined) {
-      const ids = labelledBy.trim().split(/\s+/).filter((s) => s.length > 0)
+      const ids = labelledBy
+        .trim()
+        .split(/\s+/)
+        .filter((s) => s.length > 0)
       if (ids.length === 0) {
         violations.push({
           rule: "aria-labelledby-empty",
@@ -135,7 +145,7 @@ export const auditAccessibleNames = (
   target: A11yTarget,
   options: CheckAccessibleNamesOptions = {}
 ): Effect.Effect<ReadonlyArray<AccessibleNameViolation>> =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const driver = yield* resolveDriver(target)
     return auditRoot(driver.root(), options)
   })
@@ -148,7 +158,7 @@ export const checkAccessibleNames = (
   target: A11yTarget,
   options: CheckAccessibleNamesOptions = {}
 ): Effect.Effect<void, AccessibleNameError> =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const violations = yield* auditAccessibleNames(target, options)
     if (violations.length > 0) {
       return yield* Effect.fail(new AccessibleNameError(violations))

@@ -41,7 +41,10 @@ export const initialScrollHandoffState: ScrollHandoffState = {
 export const isAtScrollTop = (boundary: ScrollBoundary, epsilon = 1): boolean =>
   boundary.scrollTop <= epsilon
 
-export const isAtScrollBottom = (boundary: ScrollBoundary, epsilon = 1): boolean =>
+export const isAtScrollBottom = (
+  boundary: ScrollBoundary,
+  epsilon = 1
+): boolean =>
   boundary.scrollTop + boundary.clientHeight >= boundary.scrollHeight - epsilon
 
 /**

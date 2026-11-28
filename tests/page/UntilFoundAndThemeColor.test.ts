@@ -10,10 +10,30 @@ import {
 
 describe("hidden='until-found' and beforematch helpers", () => {
   test("computes panelHiddenAttr across open, findable, and unsupported runtimes", () => {
-    expect(panelHiddenAttr({ open: true, findable: true, untilFoundSupported: true })).toBeUndefined()
-    expect(panelHiddenAttr({ open: false, findable: true, untilFoundSupported: true })).toBe("until-found")
-    expect(panelHiddenAttr({ open: false, findable: true, untilFoundSupported: false })).toBe("")
-    expect(panelHiddenAttr({ open: false, findable: false, untilFoundSupported: true })).toBe("")
+    expect(
+      panelHiddenAttr({ open: true, findable: true, untilFoundSupported: true })
+    ).toBeUndefined()
+    expect(
+      panelHiddenAttr({
+        open: false,
+        findable: true,
+        untilFoundSupported: true
+      })
+    ).toBe("until-found")
+    expect(
+      panelHiddenAttr({
+        open: false,
+        findable: true,
+        untilFoundSupported: false
+      })
+    ).toBe("")
+    expect(
+      panelHiddenAttr({
+        open: false,
+        findable: false,
+        untilFoundSupported: true
+      })
+    ).toBe("")
   })
 
   test("chunks virtualized rows into stand-in groups and binds/unbinds beforematch", () => {
@@ -41,7 +61,9 @@ describe("dimThemeColor", () => {
   test("blends hex, rgb, and oklch theme colors toward black and re-snapshots meta tags across theme changes", async () => {
     expect(blendThemeColor("#ffffff", 1, 0.5)).toBe("#808080")
     expect(blendThemeColor("rgb(200, 100, 50)", 1, 0.5)).toBe("#643219")
-    expect(blendThemeColor("oklch(0.99 0.002 260)", 1, 0.5)).toMatch(/^#[0-9a-f]{6}$/)
+    expect(blendThemeColor("oklch(0.99 0.002 260)", 1, 0.5)).toMatch(
+      /^#[0-9a-f]{6}$/
+    )
     expect(blendThemeColor("not-a-color", 1, 0.5)).toBeUndefined()
 
     const win = new GlobalWindow({ url: "http://localhost/" })

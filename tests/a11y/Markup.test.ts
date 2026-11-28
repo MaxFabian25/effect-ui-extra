@@ -1,6 +1,10 @@
 import { describe, expect, it } from "bun:test"
 import { Effect } from "effect"
-import { auditMarkup, checkMarkup, MarkupViolationError } from "../../src/a11y/index.js"
+import {
+  auditMarkup,
+  checkMarkup,
+  MarkupViolationError
+} from "../../src/a11y/index.js"
 
 describe("checkMarkup / auditMarkup DOM integrity gate", () => {
   it("passes clean accessible HTML with zero violations", async () => {
@@ -31,13 +35,19 @@ describe("checkMarkup / auditMarkup DOM integrity gate", () => {
     ])
 
     const brokenLabel = `<label for="ghost-input">Name</label><input id="real-input" />`
-    expect(auditMarkup(brokenLabel).map((v) => v.rule)).toEqual(["broken-label-for"])
+    expect(auditMarkup(brokenLabel).map((v) => v.rule)).toEqual([
+      "broken-label-for"
+    ])
 
     const nestedButton = `<button type="button">Outer <button type="button">Inner</button></button>`
-    expect(auditMarkup(nestedButton).map((v) => v.rule)).toEqual(["nested-interactive"])
+    expect(auditMarkup(nestedButton).map((v) => v.rule)).toEqual([
+      "nested-interactive"
+    ])
 
     const nestedLink = `<button type="button"><a href="/docs">Docs</a></button>`
-    expect(auditMarkup(nestedLink).map((v) => v.rule)).toEqual(["nested-interactive"])
+    expect(auditMarkup(nestedLink).map((v) => v.rule)).toEqual([
+      "nested-interactive"
+    ])
 
     const err = await Effect.runPromise(Effect.flip(checkMarkup(nestedButton)))
     expect(err).toBeInstanceOf(MarkupViolationError)

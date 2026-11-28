@@ -18,7 +18,7 @@ describe("LiveAnnouncer and LiveRegion", () => {
   it("announces polite and assertive messages, swaps slots on repeated identical text, and records history", () =>
     Effect.runPromise(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const play = yield* HtmlPlay.make(LiveRegion, {})
           const announcer = yield* LiveAnnouncer
 
@@ -58,15 +58,23 @@ describe("LiveAnnouncer and LiveRegion", () => {
           yield* announcer.clear
           yield* TestHost.settle
           expect(
-            play.root.all(HtmlLocator.role("status")).map((n) => Locator.textOf(n))
+            play.root
+              .all(HtmlLocator.role("status"))
+              .map((n) => Locator.textOf(n))
           ).toEqual(["", ""])
           expect(
-            play.root.all(HtmlLocator.role("alert")).map((n) => Locator.textOf(n))
+            play.root
+              .all(HtmlLocator.role("alert"))
+              .map((n) => Locator.textOf(n))
           ).toEqual(["", ""])
         })
       ).pipe(
         Effect.provide(
-          Layer.mergeAll(TestHost.layer(), TestClock.layer(), liveAnnouncerLayer)
+          Layer.mergeAll(
+            TestHost.layer(),
+            TestClock.layer(),
+            liveAnnouncerLayer
+          )
         )
       )
     ))
@@ -76,8 +84,12 @@ describe("Shortcut discovery, formatting, aria-keyshortcuts, and conflict detect
   it("formats single keys, modifiers, and sequences for mac and non-mac platforms", () => {
     expect(formatShortcut({ mod: true, key: "k" }, "mac")).toBe("⌘K")
     expect(formatShortcut({ mod: true, key: "k" }, "other")).toBe("Ctrl+K")
-    expect(formatShortcut({ mod: true, shift: true, key: "Enter" }, "mac")).toBe("⇧⌘↵")
-    expect(formatShortcut({ mod: true, shift: true, key: "Enter" }, "other")).toBe("Ctrl+Shift+Enter")
+    expect(
+      formatShortcut({ mod: true, shift: true, key: "Enter" }, "mac")
+    ).toBe("⇧⌘↵")
+    expect(
+      formatShortcut({ mod: true, shift: true, key: "Enter" }, "other")
+    ).toBe("Ctrl+Shift+Enter")
     expect(formatShortcut({ keys: ["g", "d"] }, "mac")).toBe("G then D")
   })
 
@@ -90,11 +102,23 @@ describe("Shortcut discovery, formatting, aria-keyshortcuts, and conflict detect
 
   it("registers shortcuts per Scope, detects same-scope conflicts, and shares one source of truth with HtmlKeyboard", () =>
     Effect.runPromise(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const registry = yield* ShortcutRegistry
         const table = createShortcutTable([
-          { id: "palette", label: "Open command palette", mod: true, key: "k", message: "OPEN" as const },
-          { id: "save", label: "Save document", mod: true, key: "s", message: "SAVE" as const }
+          {
+            id: "palette",
+            label: "Open command palette",
+            mod: true,
+            key: "k",
+            message: "OPEN" as const
+          },
+          {
+            id: "save",
+            label: "Save document",
+            mod: true,
+            key: "s",
+            message: "SAVE" as const
+          }
         ])
 
         // Handler matches Ctrl+K
@@ -114,7 +138,7 @@ describe("Shortcut discovery, formatting, aria-keyshortcuts, and conflict detect
         ).toBe("OPEN")
 
         yield* Effect.scoped(
-          Effect.gen(function*() {
+          Effect.gen(function* () {
             for (const entry of table.metadata) {
               yield* registry.register(entry)
             }

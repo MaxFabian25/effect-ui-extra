@@ -1,5 +1,5 @@
-import { oklchToSrgb, parseColor, srgbToLinear } from './color.js';
-import type { OklchColor } from './color.js';
+import { oklchToSrgb, parseColor, srgbToLinear } from "./color.js"
+import type { OklchColor } from "./color.js"
 
 const resolve = (input: OklchColor | string): OklchColor => {
   if (typeof input !== "string") return input
@@ -93,7 +93,11 @@ export const apcaContrast = (
   const t = compositeOver(text, bg)
   const b = oklchToSrgb(resolve(bg))
 
-  const yOf = (rgb: { readonly r: number; readonly g: number; readonly b: number }) =>
+  const yOf = (rgb: {
+    readonly r: number
+    readonly g: number
+    readonly b: number
+  }) =>
     0.2126729 * Math.pow(rgb.r, 2.4) +
     0.7151522 * Math.pow(rgb.g, 2.4) +
     0.072175 * Math.pow(rgb.b, 2.4)

@@ -83,7 +83,8 @@ export const Timeline = Html.component({
       })
       .children(
         ...p.items.map((item, idx) => {
-          const status = item.status ?? (item.id === activeId ? "current" : "upcoming")
+          const status =
+            item.status ?? (item.id === activeId ? "current" : "upcoming")
           const isCurrent = item.id === activeId || status === "current"
 
           const contentNodes = [
@@ -91,12 +92,22 @@ export const Timeline = Html.component({
             h.div
               .attrs({ "data-timeline-body": "" })
               .children(
-                h.span.attrs({ "data-timeline-title": "" }).children(item.title),
+                h.span
+                  .attrs({ "data-timeline-title": "" })
+                  .children(item.title),
                 ...(item.timestamp !== undefined
-                  ? [h.time.attrs({ "data-timeline-time": "" }).children(item.timestamp)]
+                  ? [
+                      h.time
+                        .attrs({ "data-timeline-time": "" })
+                        .children(item.timestamp)
+                    ]
                   : []),
                 ...(item.description !== undefined
-                  ? [h.p.attrs({ "data-timeline-description": "" }).children(item.description)]
+                  ? [
+                      h.p
+                        .attrs({ "data-timeline-description": "" })
+                        .children(item.description)
+                    ]
                   : [])
               )
           ]
@@ -115,9 +126,10 @@ export const Timeline = Html.component({
                     .attrs({
                       type: "button",
                       tabindex: item.id === focusStopId ? "0" : "-1",
-                      "aria-label": item.timestamp !== undefined
-                        ? `${item.title} (${item.timestamp})`
-                        : item.title,
+                      "aria-label":
+                        item.timestamp !== undefined
+                          ? `${item.title} (${item.timestamp})`
+                          : item.title,
                       ...(isCurrent ? { "aria-current": "step" } : {}),
                       "data-timeline-trigger": ""
                     })
@@ -140,26 +152,32 @@ export const Timeline = Html.component({
                             : "ArrowDown"
                         if (key === nextKey) {
                           const next = p.items[idx + 1]
-                          if (next !== undefined) return TimelineMsg.Select({ id: next.id })
+                          if (next !== undefined)
+                            return TimelineMsg.Select({ id: next.id })
                         }
                         if (key === prevKey) {
                           const prev = p.items[idx - 1]
-                          if (prev !== undefined) return TimelineMsg.Select({ id: prev.id })
+                          if (prev !== undefined)
+                            return TimelineMsg.Select({ id: prev.id })
                         }
                         if (key === "Home") {
                           const first = p.items[0]
-                          if (first !== undefined) return TimelineMsg.Select({ id: first.id })
+                          if (first !== undefined)
+                            return TimelineMsg.Select({ id: first.id })
                         }
                         if (key === "End") {
                           const last = p.items[p.items.length - 1]
-                          if (last !== undefined) return TimelineMsg.Select({ id: last.id })
+                          if (last !== undefined)
+                            return TimelineMsg.Select({ id: last.id })
                         }
                         return undefined
                       },
                       { preventDefault: true }
                     )
                     .children(...contentNodes)
-                : h.div.attrs({ "data-timeline-row": "" }).children(...contentNodes)
+                : h.div
+                    .attrs({ "data-timeline-row": "" })
+                    .children(...contentNodes)
             )
         })
       )

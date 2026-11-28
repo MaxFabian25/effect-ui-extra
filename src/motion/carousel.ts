@@ -24,8 +24,16 @@ export type CarouselEvent =
   | { readonly _tag: "Previous" }
   | { readonly _tag: "GoTo"; readonly index: number }
   | { readonly _tag: "DragStart" }
-  | { readonly _tag: "DragMove"; readonly deltaPx: number; readonly viewportPx: number }
-  | { readonly _tag: "DragEnd"; readonly velocityPxPerSec: number; readonly viewportPx: number }
+  | {
+      readonly _tag: "DragMove"
+      readonly deltaPx: number
+      readonly viewportPx: number
+    }
+  | {
+      readonly _tag: "DragEnd"
+      readonly velocityPxPerSec: number
+      readonly viewportPx: number
+    }
   | { readonly _tag: "DragCancel" }
   | { readonly _tag: "SetHovered"; readonly hovered: boolean }
   | { readonly _tag: "SetFocused"; readonly focused: boolean }
@@ -134,9 +142,7 @@ export const reduceCarousel = (
         const currentPos = base.index * vp
         const rawPos = currentPos - ev.deltaPx
         const maxPos = (pageCount - 1) * vp
-        const damped = loop
-          ? rawPos
-          : rubberBand(rawPos, 0, maxPos, vp * 0.5)
+        const damped = loop ? rawPos : rubberBand(rawPos, 0, maxPos, vp * 0.5)
         return {
           ...base,
           dragOffsetPx: currentPos - damped

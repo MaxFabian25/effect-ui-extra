@@ -108,7 +108,10 @@ export const moveGridFocus = (
   current: GridCoord,
   key: GridMoveKey,
   options: GridFocusOptions,
-  modifiers: { readonly ctrl?: boolean | undefined; readonly meta?: boolean | undefined } = {}
+  modifiers: {
+    readonly ctrl?: boolean | undefined
+    readonly meta?: boolean | undefined
+  } = {}
 ): GridCoord => {
   const { cols, rows } = options
   if (rows <= 0 || cols <= 0) return current
@@ -121,7 +124,11 @@ export const moveGridFocus = (
   const clampRow = (r: number) => Math.max(0, Math.min(rows - 1, r))
   const clampCol = (c: number) => Math.max(0, Math.min(cols - 1, c))
 
-  const stepLinear = (startRow: number, startCol: number, delta: number): GridCoord => {
+  const stepLinear = (
+    startRow: number,
+    startCol: number,
+    delta: number
+  ): GridCoord => {
     const total = rows * cols
     let idx = startRow * cols + startCol
     for (let tried = 0; tried < total; tried++) {

@@ -1,5 +1,9 @@
 import * as Effect from "effect/Effect"
-import type { HistoryEntry, HistorySnapshot, PageHistoryService } from "./history.js"
+import type {
+  HistoryEntry,
+  HistorySnapshot,
+  PageHistoryService
+} from "./history.js"
 import type { ObservedChange } from "./observe.js"
 
 export interface HistoryStage {
@@ -38,7 +42,7 @@ export const createHistoryStage = (): HistoryStage => {
     },
     pending: () => [...buffer],
     commit: (history, transactionKey) =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         if (buffer.length === 0) return 0
         const batch = buffer
         buffer = []
@@ -76,11 +80,19 @@ export interface ObserveMark {
 }
 
 export interface MarkRegistry {
-  readonly mark: (name: string, snapshot: HistorySnapshot, note?: string, nowMs?: number) => ObserveMark
+  readonly mark: (
+    name: string,
+    snapshot: HistorySnapshot,
+    note?: string,
+    nowMs?: number
+  ) => ObserveMark
   readonly getMark: (name: string) => ObserveMark | undefined
   readonly listMarks: () => ReadonlyArray<ObserveMark>
   /** Returns active history entries recorded after the named mark's cursor. */
-  readonly changesSince: (name: string, snapshot: HistorySnapshot) => ReadonlyArray<HistoryEntry>
+  readonly changesSince: (
+    name: string,
+    snapshot: HistorySnapshot
+  ) => ReadonlyArray<HistoryEntry>
   readonly clear: () => void
 }
 
@@ -109,7 +121,9 @@ export const createMarkRegistry = (): MarkRegistry => {
       const m = marks.get(name)
       if (m === undefined) return []
       const start = Math.max(0, Math.min(m.cursor, snapshot.cursor))
-      return snapshot.entries.slice(start, snapshot.cursor).filter((e) => !e.reverted)
+      return snapshot.entries
+        .slice(start, snapshot.cursor)
+        .filter((e) => !e.reverted)
     },
     clear: () => {
       marks.clear()

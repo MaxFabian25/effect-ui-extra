@@ -1,8 +1,14 @@
 import * as Effect from "effect/Effect"
 import type { Scope } from "effect/Scope"
 import { auditPattern } from "./checkPattern.js"
-import { PatternViolationError } from './types.js';
-import type { A11yTarget, ApgPattern, CheckPatternOptions, Direction, PatternViolation } from './types.js';
+import { PatternViolationError } from "./types.js"
+import type {
+  A11yTarget,
+  ApgPattern,
+  CheckPatternOptions,
+  Direction,
+  PatternViolation
+} from "./types.js"
 
 export type DirectionAuditResult = {
   readonly ltr: ReadonlyArray<PatternViolation>
@@ -18,17 +24,23 @@ export const auditDirection = <E, R>(
   pattern: ApgPattern,
   options?: Omit<CheckPatternOptions, "direction">
 ): Effect.Effect<DirectionAuditResult, E, Exclude<R, Scope>> =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const ltr = yield* Effect.scoped(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const target = yield* mount("ltr")
-        return yield* auditPattern(target, pattern, { ...options, direction: "ltr" })
+        return yield* auditPattern(target, pattern, {
+          ...options,
+          direction: "ltr"
+        })
       })
     )
     const rtl = yield* Effect.scoped(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const target = yield* mount("rtl")
-        return yield* auditPattern(target, pattern, { ...options, direction: "rtl" })
+        return yield* auditPattern(target, pattern, {
+          ...options,
+          direction: "rtl"
+        })
       })
     )
     return { ltr, rtl }
@@ -44,7 +56,7 @@ export const checkDirection = <E, R>(
   pattern: ApgPattern,
   options?: Omit<CheckPatternOptions, "direction">
 ): Effect.Effect<void, E | PatternViolationError, Exclude<R, Scope>> =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const { ltr, rtl } = yield* auditDirection(mount, pattern, options)
     const tagged: Array<PatternViolation> = [
       ...ltr.map((v) => ({ ...v, rule: `ltr:${v.rule}` })),

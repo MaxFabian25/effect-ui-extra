@@ -79,9 +79,10 @@ export interface CheckPatternOptions {
   readonly settle?: Effect.Effect<void> | undefined
 }
 
-export interface AnyHtmlPlay
-  extends Pick<Play.Play<unknown, unknown, unknown>, "expectIgnored">
-{
+export interface AnyHtmlPlay extends Pick<
+  Play.Play<unknown, unknown, unknown>,
+  "expectIgnored"
+> {
   readonly root: { readonly container: NodeLike }
   click(target: string | Locator.Locator): Effect.Effect<void, Play.StepError>
   keydown(

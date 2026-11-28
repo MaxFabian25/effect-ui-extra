@@ -1,6 +1,9 @@
 import { describe, expect, it } from "bun:test"
 import { Effect } from "effect"
-import { computeSafePolygon, isPointInSafePolygon } from "../../src/motion/index.js"
+import {
+  computeSafePolygon,
+  isPointInSafePolygon
+} from "../../src/motion/index.js"
 import {
   createHistoryStage,
   createMarkRegistry,
@@ -12,14 +15,19 @@ describe("Transactional PageHistory staging and Observe marks", () => {
   it("stages mutations in isolation, discards cleanly, or commits as a batch tracked by marks", async () => {
     await Effect.runPromise(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const observer = yield* makePageObserver
           const history = yield* makePageHistory(observer, { coalesce: false })
           const stage = createHistoryStage()
           const marks = createMarkRegistry()
 
           const initialSnap = yield* history.snapshot
-          marks.mark("before-wizard", initialSnap, "Start of setup wizard", 1000)
+          marks.mark(
+            "before-wizard",
+            initialSnap,
+            "Start of setup wizard",
+            1000
+          )
 
           // Stage and discard without touching history
           const reverted: Array<string> = []
@@ -70,7 +78,9 @@ describe("Transactional PageHistory staging and Observe marks", () => {
 
           const afterSnap = yield* history.snapshot
           expect(afterSnap.entries.length).toBe(2)
-          expect(afterSnap.entries.every((e) => e.transactionKey === "wizard-save")).toBe(true)
+          expect(
+            afterSnap.entries.every((e) => e.transactionKey === "wizard-save")
+          ).toBe(true)
 
           const since = marks.changesSince("before-wizard", afterSnap)
           expect(since.map((e) => e.ref)).toEqual(["title", "owner"])

@@ -40,7 +40,10 @@ const DragState = Schema.Struct({
 
 const ResizableMsg = UiSchema.TaggedEnum({
   Adjusted: { handleIndex: Schema.Finite, delta: Schema.Finite },
-  SetEdge: { handleIndex: Schema.Finite, edge: Schema.Literals(["min", "max"]) },
+  SetEdge: {
+    handleIndex: Schema.Finite,
+    edge: Schema.Literals(["min", "max"])
+  },
   ToggledCollapse: { handleIndex: Schema.Finite },
   DragStarted: {
     handleIndex: Schema.Finite,
@@ -48,7 +51,11 @@ const ResizableMsg = UiSchema.TaggedEnum({
     startPos: Schema.Finite
   },
   Measured: { size: Schema.Finite },
-  DragMoved: { pointerId: Schema.Finite, pos: Schema.Finite, isRtl: Schema.Boolean },
+  DragMoved: {
+    pointerId: Schema.Finite,
+    pos: Schema.Finite,
+    isRtl: Schema.Boolean
+  },
   DragEnded: { pointerId: Schema.optional(Schema.Finite) }
 })
 
@@ -154,7 +161,11 @@ export const Resizable = Html.component({
     ToggledCollapse: ($, { handleIndex }) => {
       const leftSpec = $.props.panes[handleIndex]
       const rightSpec = $.props.panes[handleIndex + 1]
-      if (leftSpec === undefined || rightSpec === undefined || !leftSpec.collapsible) {
+      if (
+        leftSpec === undefined ||
+        rightSpec === undefined ||
+        !leftSpec.collapsible
+      ) {
         return $.model
       }
       const collapsedSize = leftSpec.collapsedSize ?? 0
@@ -164,7 +175,8 @@ export const Resizable = Html.component({
 
       if (isCollapsed) {
         const restoreTo =
-          $.model.restoredSizes[leftSpec.id] ?? Math.max(leftSpec.minSize ?? 15, 25)
+          $.model.restoredSizes[leftSpec.id] ??
+          Math.max(leftSpec.minSize ?? 15, 25)
         const next = resizePanes(
           $.props.sizes,
           $.props.panes,
@@ -209,12 +221,17 @@ export const Resizable = Html.component({
         : $.evolve({ drag: { ...$.model.drag, containerSize: size } }),
     DragMoved: ($, { isRtl, pointerId, pos }) => {
       const drag = $.model.drag
-      if (drag === null || drag.pointerId !== pointerId || drag.containerSize <= 0) {
+      if (
+        drag === null ||
+        drag.pointerId !== pointerId ||
+        drag.containerSize <= 0
+      ) {
         return $.model
       }
       const orientation = $.props.orientation ?? "horizontal"
       const sign = orientation === "horizontal" && isRtl ? -1 : 1
-      const deltaPercent = (((pos - drag.startPos) * sign) / drag.containerSize) * 100
+      const deltaPercent =
+        (((pos - drag.startPos) * sign) / drag.containerSize) * 100
       const next = resizePanes(
         drag.startSizes,
         $.props.panes,
@@ -327,7 +344,10 @@ export const Resizable = Html.component({
                   return ResizableMsg.Adjusted({ handleIndex: i, delta })
                 }
                 if (key === decKey) {
-                  return ResizableMsg.Adjusted({ handleIndex: i, delta: -delta })
+                  return ResizableMsg.Adjusted({
+                    handleIndex: i,
+                    delta: -delta
+                  })
                 }
                 if (key === "Home") {
                   return ResizableMsg.SetEdge({ handleIndex: i, edge: "min" })

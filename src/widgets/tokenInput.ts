@@ -8,7 +8,9 @@ export const parseTokenText = (
   delimiters: ReadonlyArray<string> = [",", "\n", "\t"]
 ): ReadonlyArray<string> => {
   if (raw.trim() === "") return []
-  const escaped = delimiters.map((d) => d.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+  const escaped = delimiters.map((d) =>
+    d.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  )
   const re = new RegExp(`[${escaped.join("")}]+`)
   return raw
     .split(re)
@@ -149,7 +151,9 @@ export const TokenInput = Html.component({
       return $.evolve({
         highlightedIndex: index,
         announcement:
-          token !== undefined ? `${token} selected, press Backspace or Delete to remove` : ""
+          token !== undefined
+            ? `${token} selected, press Backspace or Delete to remove`
+            : ""
       })
     },
     RemovedChip: ($, { index }) => {
@@ -168,7 +172,8 @@ export const TokenInput = Html.component({
     const p = h.props
     const prefix = p.idPrefix ?? "tokens"
     const activeChipId =
-      model.highlightedIndex !== null && p.tokens[model.highlightedIndex] !== undefined
+      model.highlightedIndex !== null &&
+      p.tokens[model.highlightedIndex] !== undefined
         ? `${prefix}-chip-${model.highlightedIndex}`
         : undefined
 
@@ -213,7 +218,9 @@ export const TokenInput = Html.component({
             ...(activeChipId !== undefined
               ? { "aria-activedescendant": activeChipId }
               : {}),
-            ...(p.placeholder !== undefined ? { placeholder: p.placeholder } : {})
+            ...(p.placeholder !== undefined
+              ? { placeholder: p.placeholder }
+              : {})
           })
           .value(model.draft)
           .on("input", ({ value }) => TokenInputMsg.InputChanged({ value }))
@@ -230,15 +237,29 @@ export const TokenInput = Html.component({
                   : undefined
               }
               if (key === "Delete" && model.highlightedIndex !== null) {
-                return TokenInputMsg.RemovedChip({ index: model.highlightedIndex })
+                return TokenInputMsg.RemovedChip({
+                  index: model.highlightedIndex
+                })
               }
-              if (key === "Backspace" && model.draft === "" && p.tokens.length > 0) {
+              if (
+                key === "Backspace" &&
+                model.draft === "" &&
+                p.tokens.length > 0
+              ) {
                 if (model.highlightedIndex !== null) {
-                  return TokenInputMsg.RemovedChip({ index: model.highlightedIndex })
+                  return TokenInputMsg.RemovedChip({
+                    index: model.highlightedIndex
+                  })
                 }
-                return TokenInputMsg.HighlightedChip({ index: p.tokens.length - 1 })
+                return TokenInputMsg.HighlightedChip({
+                  index: p.tokens.length - 1
+                })
               }
-              if (key === prevKey && model.draft === "" && p.tokens.length > 0) {
+              if (
+                key === prevKey &&
+                model.draft === "" &&
+                p.tokens.length > 0
+              ) {
                 const next =
                   model.highlightedIndex === null
                     ? p.tokens.length - 1

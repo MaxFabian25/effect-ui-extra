@@ -5,8 +5,13 @@ import { TestHost } from "@effect/ui/testing"
 import { describe, expect, it } from "bun:test"
 import { Effect, Exit, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import { A11yFocus, auditDirection, auditPattern, checkPattern } from '../../src/a11y/index.js';
-import type { Direction, PatternViolation } from '../../src/a11y/index.js';
+import {
+  A11yFocus,
+  auditDirection,
+  auditPattern,
+  checkPattern
+} from "../../src/a11y/index.js"
+import type { Direction, PatternViolation } from "../../src/a11y/index.js"
 
 const testLayer = Layer.mergeAll(
   TestHost.layer(),
@@ -22,8 +27,9 @@ const runPlay = <A, E>(
   >
 ) => Effect.runPromise(eff.pipe(Effect.provide(testLayer)))
 
-const rulesOf = (violations: ReadonlyArray<PatternViolation>): ReadonlyArray<string> =>
-  violations.map((v) => v.rule)
+const rulesOf = (
+  violations: ReadonlyArray<PatternViolation>
+): ReadonlyArray<string> => violations.map((v) => v.rule)
 
 // ---------------------------------------------------------------------------
 // Clean baselines + single-fault planted mutants
@@ -31,7 +37,9 @@ const rulesOf = (violations: ReadonlyArray<PatternViolation>): ReadonlyArray<str
 
 const BoolMsg = UiSchema.TaggedEnum({ Toggle: {} })
 
-const makeSwitch = (fault: "clean" | "no-name" | "bad-checked" | "div-no-space" | "triple") =>
+const makeSwitch = (
+  fault: "clean" | "no-name" | "bad-checked" | "div-no-space" | "triple"
+) =>
   Html.component({
     name: `Switch_${fault}`,
     model: Schema.Boolean,
@@ -66,7 +74,9 @@ const makeSwitch = (fault: "clean" | "no-name" | "bad-checked" | "div-no-space" 
     }
   })
 
-const makeCheckbox = (fault: "clean" | "enter-toggles" | "dangling-labelledby") =>
+const makeCheckbox = (
+  fault: "clean" | "enter-toggles" | "dangling-labelledby"
+) =>
   Html.component({
     name: `Checkbox_${fault}`,
     model: Schema.Boolean,
@@ -117,12 +127,15 @@ const CleanCheckbox = Html.component({
       .on("click", CheckboxCleanMsg.Toggle())
       .on(
         "keydown",
-        ({ key }) => (key === "Enter" ? CheckboxCleanMsg.SwallowedEnter() : undefined),
+        ({ key }) =>
+          key === "Enter" ? CheckboxCleanMsg.SwallowedEnter() : undefined,
         { preventDefault: true }
       )
 })
 
-const makeDisclosure = (fault: "clean" | "dangling-controls" | "stays-hidden") =>
+const makeDisclosure = (
+  fault: "clean" | "dangling-controls" | "stays-hidden"
+) =>
   Html.component({
     name: `Disclosure_${fault}`,
     model: Schema.Boolean,
@@ -209,10 +222,10 @@ const makeTabs = (
                   ? "0"
                   : "-1"
                 : fault === "zero-tabstops"
-                ? "-1"
-                : model.focused === i
-                ? "0"
-                : "-1"
+                  ? "-1"
+                  : model.focused === i
+                    ? "0"
+                    : "-1"
             const ref = tabRefs[i] ?? tabRefs[0]
             return h.button
               .ref(ref)
@@ -232,11 +245,15 @@ const makeTabs = (
                   if (fault === "broken-keys") return undefined
                   const next = effDir === "rtl" ? "ArrowLeft" : "ArrowRight"
                   const prev = effDir === "rtl" ? "ArrowRight" : "ArrowLeft"
-                  if (key === next) return TabMsg.Focus({ index: (i + 1) % names.length })
+                  if (key === next)
+                    return TabMsg.Focus({ index: (i + 1) % names.length })
                   if (key === prev)
-                    return TabMsg.Focus({ index: (i - 1 + names.length) % names.length })
+                    return TabMsg.Focus({
+                      index: (i - 1 + names.length) % names.length
+                    })
                   if (key === "Home") return TabMsg.Focus({ index: 0 })
-                  if (key === "End") return TabMsg.Focus({ index: names.length - 1 })
+                  if (key === "End")
+                    return TabMsg.Focus({ index: names.length - 1 })
                   return undefined
                 },
                 { preventDefault: true }
@@ -309,10 +326,12 @@ const AlertDialogNoDesc = Html.component({
   init: () => null,
   update: ($) => $.model,
   view: (h) =>
-    h.div.attrs({ role: "alertdialog", "aria-labelledby": "dlg-title" }).children(
-      h.h2.attrs({ id: "dlg-title" }).children("Delete account?"),
-      h.button.attrs({ type: "button" }).children("Cancel")
-    )
+    h.div
+      .attrs({ role: "alertdialog", "aria-labelledby": "dlg-title" })
+      .children(
+        h.h2.attrs({ id: "dlg-title" }).children("Delete account?"),
+        h.button.attrs({ type: "button" }).children("Cancel")
+      )
 })
 
 const DanglingActiveDescendantListbox = Html.component({
@@ -331,8 +350,12 @@ const DanglingActiveDescendantListbox = Html.component({
         "aria-activedescendant": "opt-deleted"
       })
       .children(
-        h.div.attrs({ id: "opt-1", role: "option", "aria-selected": "true" }).children("Red"),
-        h.div.attrs({ id: "opt-2", role: "option", "aria-selected": "false" }).children("Blue")
+        h.div
+          .attrs({ id: "opt-1", role: "option", "aria-selected": "true" })
+          .children("Red"),
+        h.div
+          .attrs({ id: "opt-2", role: "option", "aria-selected": "false" })
+          .children("Blue")
       )
 })
 
@@ -381,8 +404,10 @@ const makeTree = (fault: "clean" | "bad-expanded-and-keys") =>
               "keydown",
               ({ key }) => {
                 if (fault === "bad-expanded-and-keys") return undefined
-                if (key === "ArrowDown") return TreeMsg.Focus({ index: Math.min(2, i + 1) })
-                if (key === "ArrowUp") return TreeMsg.Focus({ index: Math.max(0, i - 1) })
+                if (key === "ArrowDown")
+                  return TreeMsg.Focus({ index: Math.min(2, i + 1) })
+                if (key === "ArrowUp")
+                  return TreeMsg.Focus({ index: Math.max(0, i - 1) })
                 if (key === "Home") return TreeMsg.Focus({ index: 0 })
                 if (key === "End") return TreeMsg.Focus({ index: 2 })
                 return undefined
@@ -397,7 +422,7 @@ const makeTree = (fault: "clean" | "bad-expanded-and-keys") =>
 describe("Planted-error verification (clean baselines pass, every planted APG fault caught)", () => {
   it("Switch: clean baseline passes; missing name, bad aria-checked, and broken Space toggle are each caught", () =>
     runPlay(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const clean = yield* Effect.scoped(
           Effect.flatMap(HtmlPlay.make(makeSwitch("clean"), {}), (p) =>
             auditPattern(p, "switch")
@@ -431,7 +456,7 @@ describe("Planted-error verification (clean baselines pass, every planted APG fa
   it("Switch: collects ALL 3 simultaneous violations into one PatternViolationError", () =>
     runPlay(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const play = yield* HtmlPlay.make(makeSwitch("triple"), {})
           const exit = yield* Effect.exit(checkPattern(play, "switch"))
           expect(Exit.isFailure(exit)).toBe(true)
@@ -452,7 +477,7 @@ describe("Planted-error verification (clean baselines pass, every planted APG fa
 
   it("Checkbox: clean baseline passes; Enter-toggles and dangling aria-labelledby are caught", () =>
     runPlay(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const clean = yield* Effect.scoped(
           Effect.flatMap(HtmlPlay.make(CleanCheckbox, {}), (p) =>
             auditPattern(p, "checkbox")
@@ -461,8 +486,9 @@ describe("Planted-error verification (clean baselines pass, every planted APG fa
         expect(clean).toEqual([])
 
         const enterToggles = yield* Effect.scoped(
-          Effect.flatMap(HtmlPlay.make(makeCheckbox("enter-toggles"), {}), (p) =>
-            auditPattern(p, "checkbox")
+          Effect.flatMap(
+            HtmlPlay.make(makeCheckbox("enter-toggles"), {}),
+            (p) => auditPattern(p, "checkbox")
           )
         )
         expect(rulesOf(enterToggles)).toContain("keyboard-enter-no-toggle")
@@ -480,7 +506,7 @@ describe("Planted-error verification (clean baselines pass, every planted APG fa
 
   it("Disclosure: clean baseline passes; dangling aria-controls and hidden controlled panel are caught", () =>
     runPlay(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const clean = yield* Effect.scoped(
           Effect.flatMap(HtmlPlay.make(makeDisclosure("clean"), {}), (p) =>
             auditPattern(p, "disclosure")
@@ -508,7 +534,7 @@ describe("Planted-error verification (clean baselines pass, every planted APG fa
 
   it("Tabs: clean baseline passes in LTR & RTL; two tabstops, zero tabstops, broken keys, missing panel aria-labelledby, and broken RTL reversal are caught", () =>
     runPlay(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const cleanDir = yield* auditDirection(
           (dir) => HtmlPlay.make(makeTabs("clean", dir), {}),
           "tabs"
@@ -565,7 +591,7 @@ describe("Planted-error verification (clean baselines pass, every planted APG fa
 
   it("RadioGroup, Slider, AlertDialog, Listbox, and Tree planted faults are each caught", () =>
     runPlay(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const doubleRadio = yield* Effect.scoped(
           Effect.flatMap(HtmlPlay.make(DoubleCheckedRadios, {}), (p) =>
             auditPattern(p, "radio-group", { staticOnly: true })
@@ -590,8 +616,9 @@ describe("Planted-error verification (clean baselines pass, every planted APG fa
         expect(rulesOf(noDescAlert)).toContain("alertdialog-describedby")
 
         const badListbox = yield* Effect.scoped(
-          Effect.flatMap(HtmlPlay.make(DanglingActiveDescendantListbox, {}), (p) =>
-            auditPattern(p, "listbox", { staticOnly: true })
+          Effect.flatMap(
+            HtmlPlay.make(DanglingActiveDescendantListbox, {}),
+            (p) => auditPattern(p, "listbox", { staticOnly: true })
           )
         )
         expect(rulesOf(badListbox)).toContain("aria-activedescendant-ref")
@@ -604,8 +631,9 @@ describe("Planted-error verification (clean baselines pass, every planted APG fa
         expect(cleanTree).toEqual([])
 
         const brokenTree = yield* Effect.scoped(
-          Effect.flatMap(HtmlPlay.make(makeTree("bad-expanded-and-keys"), {}), (p) =>
-            auditPattern(p, "tree")
+          Effect.flatMap(
+            HtmlPlay.make(makeTree("bad-expanded-and-keys"), {}),
+            (p) => auditPattern(p, "tree")
           )
         )
         expect(rulesOf(brokenTree)).toContain("treeitem-aria-expanded")

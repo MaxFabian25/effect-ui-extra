@@ -57,8 +57,9 @@ export const computeListboxRange = (
   return out
 }
 
-const enabledValues = (items: ReadonlyArray<ListboxItem>): ReadonlyArray<string> =>
-  items.filter((i) => !i.disabled).map((i) => i.value)
+const enabledValues = (
+  items: ReadonlyArray<ListboxItem>
+): ReadonlyArray<string> => items.filter((i) => !i.disabled).map((i) => i.value)
 
 const resolveTabStop = (
   items: ReadonlyArray<ListboxItem>,
@@ -120,7 +121,9 @@ export const Listbox = Html.component({
         nextSelected = [value]
         nextAnchor = value
       } else if (shift && $.model.anchor !== null) {
-        nextSelected = [...computeListboxRange($.props.items, $.model.anchor, value)]
+        nextSelected = [
+          ...computeListboxRange($.props.items, $.model.anchor, value)
+        ]
       } else {
         const has = $.props.selected.includes(value)
         nextSelected = has
@@ -134,7 +137,11 @@ export const Listbox = Html.component({
         lastOrder: [...enabledValues($.props.items)]
       })
         .emit(ListboxEvents.Selected({ values: nextSelected }))
-        .run(HtmlCommand.focus(optionRef(value), () => ListboxMsg.FocusCommandDone()))
+        .run(
+          HtmlCommand.focus(optionRef(value), () =>
+            ListboxMsg.FocusCommandDone()
+          )
+        )
     },
     MovedFocus: ($, { selectRange, value }) => {
       const mode = $.props.selectionMode ?? "single"
@@ -143,7 +150,9 @@ export const Listbox = Html.component({
         focused: value,
         anchor: selectRange ? anchor : value,
         lastOrder: [...enabledValues($.props.items)]
-      }).run(HtmlCommand.focus(optionRef(value), () => ListboxMsg.FocusCommandDone()))
+      }).run(
+        HtmlCommand.focus(optionRef(value), () => ListboxMsg.FocusCommandDone())
+      )
       if (selectRange && mode === "multiple") {
         return next.emit(
           ListboxEvents.Selected({
@@ -161,8 +170,8 @@ export const Listbox = Html.component({
         mode === "single"
           ? [value]
           : $.props.selected.includes(value)
-          ? $.props.selected.filter((v) => v !== value)
-          : [...$.props.selected, value]
+            ? $.props.selected.filter((v) => v !== value)
+            : [...$.props.selected, value]
       return $.evolve({ anchor: value }).emit(
         ListboxEvents.Selected({ values: nextSelected })
       )
@@ -212,7 +221,9 @@ export const Listbox = Html.component({
               ...(isSelected ? { "data-selected": "" } : {})
             })
             .on("focus", () =>
-              item.disabled ? undefined : ListboxMsg.FocusedOption({ value: item.value })
+              item.disabled
+                ? undefined
+                : ListboxMsg.FocusedOption({ value: item.value })
             )
             .on("click", ({ shift }) =>
               item.disabled
@@ -223,22 +234,38 @@ export const Listbox = Html.component({
               "keydown",
               ({ ctrl, key, meta, shift }) => {
                 if (item.disabled) return undefined
-                if ((ctrl || meta) && key.toLowerCase() === "a" && mode === "multiple") {
+                if (
+                  (ctrl || meta) &&
+                  key.toLowerCase() === "a" &&
+                  mode === "multiple"
+                ) {
                   return ListboxMsg.SelectedAll()
                 }
                 const idx = enabled.indexOf(item.value)
                 const firstEnabled = enabled[0]
                 const lastEnabled = enabled[enabled.length - 1]
-                if (idx === -1 || firstEnabled === undefined || lastEnabled === undefined) {
+                if (
+                  idx === -1 ||
+                  firstEnabled === undefined ||
+                  lastEnabled === undefined
+                ) {
                   return undefined
                 }
                 if (key === "ArrowDown") {
-                  const next = enabled[Math.min(enabled.length - 1, idx + 1)] ?? lastEnabled
-                  return ListboxMsg.MovedFocus({ value: next, selectRange: shift })
+                  const next =
+                    enabled[Math.min(enabled.length - 1, idx + 1)] ??
+                    lastEnabled
+                  return ListboxMsg.MovedFocus({
+                    value: next,
+                    selectRange: shift
+                  })
                 }
                 if (key === "ArrowUp") {
                   const prev = enabled[Math.max(0, idx - 1)] ?? firstEnabled
-                  return ListboxMsg.MovedFocus({ value: prev, selectRange: shift })
+                  return ListboxMsg.MovedFocus({
+                    value: prev,
+                    selectRange: shift
+                  })
                 }
                 if (key === "Home") {
                   return ListboxMsg.MovedFocus({

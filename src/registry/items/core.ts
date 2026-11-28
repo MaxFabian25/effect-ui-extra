@@ -9,7 +9,8 @@ export const CORE_REGISTRY_ITEMS: ReadonlyArray<RegistryItem> = [
     name: "cn",
     title: "Class Utilities",
     category: "primitives",
-    description: "Zero-dependency class concatenation and variant helper for Effect UI Tailwind builders.",
+    description:
+      "Zero-dependency class concatenation and variant helper for Effect UI Tailwind builders.",
     registryDependencies: [],
     dependencies: [],
     files: [
@@ -28,7 +29,8 @@ export const cn = (...inputs: ReadonlyArray<ClassInput>): string =>
     name: "button",
     title: "Button",
     category: "primitives",
-    description: "Styled button helper with variants, sizes, and accessible pending state.",
+    description:
+      "Styled button helper with variants, sizes, and accessible pending state.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -195,7 +197,8 @@ export const alertBox = <Msg>(
     name: "card",
     title: "Card",
     category: "layout",
-    description: "Structured surface container with header, title, description, content, and footer.",
+    description:
+      "Structured surface container with header, title, description, content, and footer.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -241,7 +244,8 @@ export const cardFooter = <Msg>(h: Html.H<Msg>, className?: string) =>
     name: "empty",
     title: "Empty State",
     category: "layout",
-    description: "Consistent zero-data empty state composition with title, description, and actions.",
+    description:
+      "Consistent zero-data empty state composition with title, description, and actions.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -280,7 +284,8 @@ export const emptyState = <Msg>(
     name: "item",
     title: "List Item",
     category: "layout",
-    description: "Structured horizontal list row with media, title, description, and trailing actions.",
+    description:
+      "Structured horizontal list row with media, title, description, and trailing actions.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -324,7 +329,8 @@ export const itemRow = <Msg>(
     name: "kbd",
     title: "Kbd",
     category: "primitives",
-    description: "Keyboard shortcut keycap badge designed to pair with formatShortcut from effect-ui-extra/page.",
+    description:
+      "Keyboard shortcut keycap badge designed to pair with formatShortcut from effect-ui-extra/page.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -416,7 +422,8 @@ export const spinner = <Msg>(
     name: "breadcrumb",
     title: "Breadcrumb",
     category: "layout",
-    description: "Accessible nav breadcrumb trail with aria-current=page on the active segment.",
+    description:
+      "Accessible nav breadcrumb trail with aria-current=page on the active segment.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -480,7 +487,8 @@ export const breadcrumb = <Msg>(
     name: "button-group",
     title: "Button Group",
     category: "layout",
-    description: "Joined horizontal or vertical group of related action buttons.",
+    description:
+      "Joined horizontal or vertical group of related action buttons.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -521,7 +529,8 @@ export const buttonGroup = <Msg>(
     name: "input-group",
     title: "Input Group",
     category: "layout",
-    description: "Text input framed with leading and trailing inline addons or action buttons.",
+    description:
+      "Text input framed with leading and trailing inline addons or action buttons.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [

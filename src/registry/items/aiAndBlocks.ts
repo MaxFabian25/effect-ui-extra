@@ -10,7 +10,8 @@ export const AI_AND_BLOCK_REGISTRY_ITEMS: ReadonlyArray<RegistryItem> = [
     name: "message",
     title: "Message & Bubble",
     category: "ai",
-    description: "Structured user and assistant message bubbles with avatar, metadata header, and footer.",
+    description:
+      "Structured user and assistant message bubbles with avatar, metadata header, and footer.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -65,7 +66,8 @@ export const messageBubble = <Msg>(
     name: "code-block",
     title: "Code Block",
     category: "ai",
-    description: "Copyable syntax-ready code block with language label, line numbers, and TestClock copy feedback.",
+    description:
+      "Copyable syntax-ready code block with language label, line numbers, and TestClock copy feedback.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui", "effect"],
     files: [
@@ -195,7 +197,8 @@ export const CodeBlock = Html.component({
     name: "trace",
     title: "Agent Trace",
     category: "ai",
-    description: "Collapsible agent reasoning and tool-call trace list with status indicators and durations.",
+    description:
+      "Collapsible agent reasoning and tool-call trace list with status indicators and durations.",
     registryDependencies: ["cn", "badge"],
     dependencies: ["@effect/ui", "effect"],
     files: [
@@ -303,7 +306,8 @@ export const Trace = Html.component({
     name: "attachment",
     title: "Attachment",
     category: "ai",
-    description: "Compact file and media attachment chip with filename, size metadata, and remove action.",
+    description:
+      "Compact file and media attachment chip with filename, size metadata, and remove action.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -355,7 +359,8 @@ export const attachmentCard = <Msg>(
     name: "questionnaire",
     title: "Questionnaire",
     category: "ai",
-    description: "Multi-step structured agent prompt and user decision flow with progress, choices, validation, and submit.",
+    description:
+      "Multi-step structured agent prompt and user decision flow with progress, choices, validation, and submit.",
     registryDependencies: ["cn", "button"],
     dependencies: ["@effect/ui", "effect"],
     files: [
@@ -533,7 +538,8 @@ export const Questionnaire = Html.component({
     name: "marker",
     title: "Citation Marker",
     category: "ai",
-    description: "Inline source citation marker badge linking answer claims back to references.",
+    description:
+      "Inline source citation marker badge linking answer claims back to references.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -574,7 +580,8 @@ export const citationMarker = <Msg>(
     name: "block-dashboard",
     title: "Dashboard Block",
     category: "blocks",
-    description: "Full SaaS dashboard screen composing Sidebar, KPI Cards, Chart, and DataTable.",
+    description:
+      "Full SaaS dashboard screen composing Sidebar, KPI Cards, Chart, and DataTable.",
     registryDependencies: ["sidebar", "card", "chart", "data-table"],
     dependencies: ["@effect/ui", "effect", "effect-ui-extra"],
     files: [
@@ -671,7 +678,8 @@ export const DashboardBlock = Html.component({
     name: "block-auth",
     title: "Auth Sign-In Block",
     category: "blocks",
-    description: "Accessible sign-in card with redacted PasswordInput, Alert error feedback, and styled Button.",
+    description:
+      "Accessible sign-in card with redacted PasswordInput, Alert error feedback, and styled Button.",
     registryDependencies: ["card", "button", "alert", "input"],
     dependencies: ["@effect/ui", "effect", "effect-ui-extra"],
     files: [
@@ -789,8 +797,15 @@ export const AuthBlock = Html.component({
     name: "block-ai-chat",
     title: "AI Chat Workspace Block",
     category: "blocks",
-    description: "Complete AI assistant thread combining Message bubbles, Trace, CodeBlock, Attachment, and prompt input.",
-    registryDependencies: ["message", "trace", "code-block", "attachment", "button"],
+    description:
+      "Complete AI assistant thread combining Message bubbles, Trace, CodeBlock, Attachment, and prompt input.",
+    registryDependencies: [
+      "message",
+      "trace",
+      "code-block",
+      "attachment",
+      "button"
+    ],
     dependencies: ["@effect/ui", "effect"],
     files: [
       {

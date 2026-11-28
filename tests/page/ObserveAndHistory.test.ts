@@ -15,7 +15,7 @@ describe("PageObserver and PageHistory (coalesced Undo/Redo, redaction, and undo
   it("coalesces drag steps into one committed change and drops no-op drags", () =>
     Effect.runPromise(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const observer = yield* PageObserver
 
           // Slider drag: 20 -> 35 -> 50 -> commit 65
@@ -82,11 +82,14 @@ describe("PageObserver and PageHistory (coalesced Undo/Redo, redaction, and undo
   it("supports coalesced undo/redo, checkpoints, branching after seek, and never re-records history changes", () =>
     Effect.runPromise(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const observer = yield* PageObserver
           const history = yield* PageHistory
 
-          const state: Record<string, unknown> = { title: "Draft", theme: "light" }
+          const state: Record<string, unknown> = {
+            title: "Draft",
+            theme: "light"
+          }
           yield* observer.registerTarget("doc/title", (_key, val) =>
             Effect.sync(() => {
               state.title = val
@@ -180,7 +183,7 @@ describe("PageObserver and PageHistory (coalesced Undo/Redo, redaction, and undo
   it("undoAgent() rolls back all AI agent changes in reverse order while preserving user edits and never restoring redacted secrets", () =>
     Effect.runPromise(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const observer = yield* PageObserver
           const history = yield* PageHistory
 

@@ -30,7 +30,8 @@ const parseRgbOrHex = (input: string): Rgb | undefined => {
   const match = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/.exec(s)
   if (match !== null) {
     const [, rawR, rawG, rawB] = match
-    if (rawR === undefined || rawG === undefined || rawB === undefined) return undefined
+    if (rawR === undefined || rawG === undefined || rawB === undefined)
+      return undefined
     const r = Number.parseFloat(rawR)
     const g = Number.parseFloat(rawG)
     const b = Number.parseFloat(rawB)
@@ -99,7 +100,8 @@ export const createThemeColorDimmer = (
         originals = metas.map((m) => m.content)
         active = true
       }
-      const shade = Math.round(Math.max(0, Math.min(1, dim)) * alpha * 100) / 100
+      const shade =
+        Math.round(Math.max(0, Math.min(1, dim)) * alpha * 100) / 100
       if (shade === lastShade) return
       lastShade = shade
       for (let i = 0; i < metas.length; i++) {

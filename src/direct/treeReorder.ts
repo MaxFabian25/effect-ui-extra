@@ -6,10 +6,7 @@ export interface ReorderTreeNode<A = unknown> {
 
 export type DropPlacement = "before" | "inside" | "after"
 
-const containsId = <A>(
-  node: ReorderTreeNode<A>,
-  targetId: string
-): boolean => {
+const containsId = <A>(node: ReorderTreeNode<A>, targetId: string): boolean => {
   if (node.id === targetId) return true
   if (node.children === undefined) return false
   return node.children.some((c) => containsId(c, targetId))
@@ -78,7 +75,10 @@ const insertNode = <A>(
   targetId: string,
   placement: DropPlacement,
   nodeToInsert: ReorderTreeNode<A>
-): { readonly next: ReadonlyArray<ReorderTreeNode<A>>; readonly inserted: boolean } => {
+): {
+  readonly next: ReadonlyArray<ReorderTreeNode<A>>
+  readonly inserted: boolean
+} => {
   let inserted = false
   const out: Array<ReorderTreeNode<A>> = []
   for (const n of nodes) {

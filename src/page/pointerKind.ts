@@ -35,7 +35,11 @@ const MODIFIER_ONLY_KEYS = new Set([
  */
 export const modalityFromKey = (
   key: string,
-  modifiers: { readonly ctrl?: boolean; readonly alt?: boolean; readonly meta?: boolean } = {}
+  modifiers: {
+    readonly ctrl?: boolean
+    readonly alt?: boolean
+    readonly meta?: boolean
+  } = {}
 ): InputModality | undefined => {
   if (MODIFIER_ONLY_KEYS.has(key)) return undefined
   if (modifiers.ctrl || modifiers.alt || modifiers.meta) return undefined
@@ -54,7 +58,9 @@ export const modalityFromPointer = (input: {
 }): InputModality => {
   if (
     input.pointerType === "" ||
-    (input.detail === 0 && (input.width ?? 0) === 0 && (input.height ?? 0) === 0)
+    (input.detail === 0 &&
+      (input.width ?? 0) === 0 &&
+      (input.height ?? 0) === 0)
   ) {
     return "virtual"
   }
@@ -66,7 +72,11 @@ export interface InputModalityService {
   readonly setPointerKind: (kind: PointerKind) => Effect.Effect<ModalityState>
   readonly recordKey: (
     key: string,
-    modifiers?: { readonly ctrl?: boolean; readonly alt?: boolean; readonly meta?: boolean }
+    modifiers?: {
+      readonly ctrl?: boolean
+      readonly alt?: boolean
+      readonly meta?: boolean
+    }
   ) => Effect.Effect<ModalityState>
   readonly recordPointer: (input: {
     readonly pointerType?: string | undefined
@@ -84,7 +94,7 @@ export class InputModalityTracker extends Context.Service<
 export const makeInputModality = (
   initial: ModalityState = { pointerKind: "fine", modality: "pointer" }
 ): Effect.Effect<InputModalityService> =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const ref = yield* Ref.make<ModalityState>(initial)
 
     return {
@@ -106,8 +116,8 @@ export const makeInputModality = (
           input.pointerType === "touch"
             ? "coarse"
             : input.pointerType === "mouse" || input.pointerType === "pen"
-            ? "fine"
-            : undefined
+              ? "fine"
+              : undefined
         return Ref.updateAndGet(ref, (s) => ({
           pointerKind: pointerKind ?? s.pointerKind,
           modality: next

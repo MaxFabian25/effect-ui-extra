@@ -8,7 +8,9 @@ export interface PlainDate {
 }
 
 const SUNDAY_REGIONS = new Set(
-  "AG AS BD BR BS BT BW BZ CA CO DM DO ET GT GU HK HN ID IL IN IS JM JP KE KH KR LA MH MM MO MT MX MZ NI NP PA PE PH PK PR PT PY SA SG SV TH TT TW UM US VE VI WS YE ZA ZW".split(" ")
+  "AG AS BD BR BS BT BW BZ CA CO DM DO ET GT GU HK HN ID IL IN IS JM JP KE KH KR LA MH MM MO MT MX MZ NI NP PA PE PH PK PR PT PY SA SG SV TH TT TW UM US VE VI WS YE ZA ZW".split(
+    " "
+  )
 )
 const FRIDAY_REGIONS = new Set(["MV"])
 const SATURDAY_REGIONS = new Set(
@@ -51,7 +53,8 @@ export const firstDayOfWeek = (locale: string): WeekdayIndex => {
   if (region === undefined) {
     // Common language-only defaults matching CLDR likelySubtags
     const lang = subtags[0]
-    if (lang === "en" || lang === "ja" || lang === "ko" || lang === "he") region = "US"
+    if (lang === "en" || lang === "ja" || lang === "ko" || lang === "he")
+      region = "US"
     else if (lang === "ar") region = "EG"
   }
   if (region !== undefined) {
@@ -66,7 +69,11 @@ const pad2 = (n: number): string => String(n).padStart(2, "0")
 const pad4 = (n: number): string => String(n).padStart(4, "0")
 
 export const isValidPlainDate = (d: PlainDate): boolean => {
-  if (!Number.isInteger(d.year) || !Number.isInteger(d.month) || !Number.isInteger(d.day)) {
+  if (
+    !Number.isInteger(d.year) ||
+    !Number.isInteger(d.month) ||
+    !Number.isInteger(d.day)
+  ) {
     return false
   }
   if (d.month < 1 || d.month > 12 || d.day < 1 || d.day > 31) return false
@@ -94,7 +101,9 @@ export const formatPlainDate = (d: PlainDate): string =>
   `${pad4(d.year)}-${pad2(d.month)}-${pad2(d.day)}`
 
 export const addDays = (d: PlainDate, deltaDays: number): PlainDate => {
-  const dt = new Date(Date.UTC(d.year, d.month - 1, d.day + Math.trunc(deltaDays)))
+  const dt = new Date(
+    Date.UTC(d.year, d.month - 1, d.day + Math.trunc(deltaDays))
+  )
   return {
     year: dt.getUTCFullYear(),
     month: dt.getUTCMonth() + 1,

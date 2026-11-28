@@ -36,10 +36,7 @@ export const buildPaginationRange = (
   )
 
   const siblingsStart = Math.max(
-    Math.min(
-      page - siblingCount,
-      total - boundaryCount - siblingCount * 2 - 1
-    ),
+    Math.min(page - siblingCount, total - boundaryCount - siblingCount * 2 - 1),
     boundaryCount + 2
   )
   const firstEndPage = endPages[0]

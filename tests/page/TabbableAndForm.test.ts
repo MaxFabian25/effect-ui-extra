@@ -68,7 +68,9 @@ describe("DOM tabbable walker and focus preservation", () => {
       ])
 
       const lastTabbable = list[list.length - 1] ?? null
-      const wrapped = findNextTabbable(root, lastTabbable, "next", { wrap: true })
+      const wrapped = findNextTabbable(root, lastTabbable, "next", {
+        wrap: true
+      })
       expect(wrapped?.id).toBe("bPos")
 
       // Preserve focus when a DOM node moves in the tree
@@ -124,7 +126,10 @@ describe("Form validationMode and server-error focus routing", () => {
     expect(firstInvalidFieldName(s, ["name", "email"])).toBe("name")
 
     // Editing a server-rejected field clears its stale server error immediately
-    s = reduceFormValidation(s, FormEv.Changed({ name: "name", clientError: null }))
+    s = reduceFormValidation(
+      s,
+      FormEv.Changed({ name: "name", clientError: null })
+    )
     expect(getVisibleFieldError(s, "name")).toBeNull()
     expect(firstInvalidFieldName(s, ["name", "email"])).toBe("email")
   })
@@ -132,21 +137,36 @@ describe("Form validationMode and server-error focus routing", () => {
   test("onBlur mode implements reward early, punish late via hasShownError", () => {
     let s = initialFormValidationState("onBlur")
     // Blurring while valid marks touched, not hasShownError
-    s = reduceFormValidation(s, FormEv.Blurred({ name: "username", clientError: null }))
+    s = reduceFormValidation(
+      s,
+      FormEv.Blurred({ name: "username", clientError: null })
+    )
     expect(getVisibleFieldError(s, "username")).toBeNull()
 
     // Typing an intermediate invalid value after a valid blur does not prematurely show an error
-    s = reduceFormValidation(s, FormEv.Changed({ name: "username", clientError: "Too short" }))
+    s = reduceFormValidation(
+      s,
+      FormEv.Changed({ name: "username", clientError: "Too short" })
+    )
     expect(getVisibleFieldError(s, "username")).toBeNull()
 
     // Blurring while invalid shows the error and flips hasShownError = true
-    s = reduceFormValidation(s, FormEv.Blurred({ name: "username", clientError: "Too short" }))
+    s = reduceFormValidation(
+      s,
+      FormEv.Blurred({ name: "username", clientError: "Too short" })
+    )
     expect(getVisibleFieldError(s, "username")).toBe("Too short")
 
     // Now live edits update and reward immediately when fixed
-    s = reduceFormValidation(s, FormEv.Changed({ name: "username", clientError: "Still invalid" }))
+    s = reduceFormValidation(
+      s,
+      FormEv.Changed({ name: "username", clientError: "Still invalid" })
+    )
     expect(getVisibleFieldError(s, "username")).toBe("Still invalid")
-    s = reduceFormValidation(s, FormEv.Changed({ name: "username", clientError: null }))
+    s = reduceFormValidation(
+      s,
+      FormEv.Changed({ name: "username", clientError: null })
+    )
     expect(getVisibleFieldError(s, "username")).toBeNull()
   })
 })

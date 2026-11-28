@@ -11,7 +11,8 @@ export const DISPLAY_REGISTRY_ITEMS: ReadonlyArray<RegistryItem> = [
     name: "accordion",
     title: "Accordion",
     category: "layout",
-    description: "Styled stacked disclosure sections wrapping @effect/ui-kit Accordion and AccordionItem.",
+    description:
+      "Styled stacked disclosure sections wrapping @effect/ui-kit Accordion and AccordionItem.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui", "@effect/ui-kit"],
     files: [
@@ -95,7 +96,8 @@ export const styledAccordion = <Msg>(
     name: "collapsible",
     title: "Collapsible",
     category: "layout",
-    description: "Styled collapsible trigger and content region wrapping @effect/ui-kit Collapsible.",
+    description:
+      "Styled collapsible trigger and content region wrapping @effect/ui-kit Collapsible.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui", "@effect/ui-kit"],
     files: [
@@ -148,7 +150,8 @@ export const styledCollapsible = <Msg>(
     name: "tabs",
     title: "Tabs",
     category: "layout",
-    description: "Styled tab list, sliding indicator, and panels wrapping @effect/ui-kit Tabs.",
+    description:
+      "Styled tab list, sliding indicator, and panels wrapping @effect/ui-kit Tabs.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui", "@effect/ui-kit"],
     files: [
@@ -223,7 +226,8 @@ export const styledTabs = <Msg>(
     name: "avatar",
     title: "Avatar",
     category: "primitives",
-    description: "Styled circular user avatar with image and fallback initials.",
+    description:
+      "Styled circular user avatar with image and fallback initials.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -262,7 +266,8 @@ export const styledAvatar = <Msg>(
     name: "aspect-ratio",
     title: "Aspect Ratio",
     category: "layout",
-    description: "Responsive aspect-ratio container preserving exact media proportions.",
+    description:
+      "Responsive aspect-ratio container preserving exact media proportions.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -287,7 +292,8 @@ export const aspectRatioBox = <Msg>(
     name: "progress",
     title: "Progress",
     category: "primitives",
-    description: "Accessible progress bar with semantic role=progressbar and token fill.",
+    description:
+      "Accessible progress bar with semantic role=progressbar and token fill.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -365,7 +371,8 @@ export const styledSeparator = <Msg>(
     name: "scroll-area",
     title: "Scroll Area",
     category: "layout",
-    description: "Styled scroll viewport and custom scrollbars wrapping @effect/ui-kit ScrollArea.",
+    description:
+      "Styled scroll viewport and custom scrollbars wrapping @effect/ui-kit ScrollArea.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui", "@effect/ui-kit"],
     files: [
@@ -425,7 +432,8 @@ export const styledScrollArea = <Msg>(
     name: "resizable",
     title: "Resizable Panes",
     category: "layout",
-    description: "Styled split-pane container wrapping Resizable from effect-ui-extra/widgets.",
+    description:
+      "Styled split-pane container wrapping Resizable from effect-ui-extra/widgets.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui", "effect-ui-extra"],
     files: [
@@ -471,7 +479,8 @@ export const styledResizable = <Msg>(
     name: "pagination",
     title: "Pagination",
     category: "data",
-    description: "Styled pagination bar wrapping Pagination from effect-ui-extra/widgets.",
+    description:
+      "Styled pagination bar wrapping Pagination from effect-ui-extra/widgets.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui", "effect-ui-extra"],
     files: [
@@ -524,7 +533,8 @@ export const styledPagination = <Msg>(
     name: "carousel",
     title: "Carousel",
     category: "layout",
-    description: "Styled accessible slide carousel wrapping Carousel from effect-ui-extra/widgets.",
+    description:
+      "Styled accessible slide carousel wrapping Carousel from effect-ui-extra/widgets.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui", "effect-ui-extra"],
     files: [
@@ -575,7 +585,8 @@ export const styledCarousel = <Msg>(
     name: "direction",
     title: "Direction Wrapper",
     category: "layout",
-    description: "Explicit LTR/RTL text-direction wrapper pairing with @effect/ui-kit DirectionProvider.",
+    description:
+      "Explicit LTR/RTL text-direction wrapper pairing with @effect/ui-kit DirectionProvider.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -597,7 +608,8 @@ export const directionBox = <Msg>(
     name: "message-scroller",
     title: "Message Scroller",
     category: "ai",
-    description: "Styled streaming conversation scroll container with jump-to-bottom button pairing with StickToBottom.",
+    description:
+      "Styled streaming conversation scroll container with jump-to-bottom button pairing with StickToBottom.",
     registryDependencies: ["cn", "button"],
     dependencies: ["@effect/ui", "effect-ui-extra"],
     files: [
@@ -654,7 +666,8 @@ export const messageScroller = <Msg>(
     name: "bubble",
     title: "Bubble",
     category: "ai",
-    description: "Compact chat or annotation bubble pairing with Message and Message Scroller.",
+    description:
+      "Compact chat or annotation bubble pairing with Message and Message Scroller.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -697,7 +710,8 @@ export const bubble = <Msg>(
     name: "table",
     title: "Table",
     category: "data",
-    description: "Styled semantic HTML table building blocks (table, header, body, row, head, cell, caption).",
+    description:
+      "Styled semantic HTML table building blocks (table, header, body, row, head, cell, caption).",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [

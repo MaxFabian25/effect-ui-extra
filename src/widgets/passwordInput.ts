@@ -92,12 +92,16 @@ export const PasswordInput = Html.component({
               autocorrect: "off",
               spellcheck: "false",
               ...(p.name !== undefined ? { name: p.name } : {}),
-              ...(p.placeholder !== undefined ? { placeholder: p.placeholder } : {}),
+              ...(p.placeholder !== undefined
+                ? { placeholder: p.placeholder }
+                : {}),
               ...(p.disabled ? { disabled: "" } : {}),
               ...(p.readOnly ? { readonly: "" } : {}),
               ...(p.required ? { required: "" } : {}),
               ...(p.invalid ? { "aria-invalid": "true" } : {}),
-              ...(p.describedBy !== undefined ? { "aria-describedby": p.describedBy } : {})
+              ...(p.describedBy !== undefined
+                ? { "aria-describedby": p.describedBy }
+                : {})
             })
             .value(rawValue)
             .on("input", ({ value }) => PasswordMsg.Typed({ value })),

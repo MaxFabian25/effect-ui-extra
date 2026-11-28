@@ -11,7 +11,8 @@ export const OVERLAY_REGISTRY_ITEMS: ReadonlyArray<RegistryItem> = [
     name: "alert-dialog",
     title: "Alert Dialog",
     category: "layout",
-    description: "Styled destructive confirmation modal wrapping @effect/ui-kit AlertDialog.",
+    description:
+      "Styled destructive confirmation modal wrapping @effect/ui-kit AlertDialog.",
     registryDependencies: ["cn", "button"],
     dependencies: ["@effect/ui", "@effect/ui-kit"],
     files: [
@@ -83,7 +84,8 @@ export const styledAlertDialog = <Msg>(
     name: "drawer",
     title: "Drawer",
     category: "layout",
-    description: "Styled bottom/side swipeable drawer wrapping @effect/ui-kit Drawer.",
+    description:
+      "Styled bottom/side swipeable drawer wrapping @effect/ui-kit Drawer.",
     registryDependencies: ["cn", "button"],
     dependencies: ["@effect/ui", "@effect/ui-kit"],
     files: [
@@ -163,7 +165,8 @@ export const styledDrawer = <Msg>(
     name: "popover",
     title: "Popover",
     category: "layout",
-    description: "Styled floating popover wrapping @effect/ui-kit Popover with trigger, popup, and arrow.",
+    description:
+      "Styled floating popover wrapping @effect/ui-kit Popover with trigger, popup, and arrow.",
     registryDependencies: ["cn", "button"],
     dependencies: ["@effect/ui", "@effect/ui-kit"],
     files: [
@@ -411,7 +414,8 @@ export const styledDropdownMenu = <Msg>(
     name: "context-menu",
     title: "Context Menu",
     category: "layout",
-    description: "Styled right-click context menu wrapping @effect/ui-kit ContextMenu.",
+    description:
+      "Styled right-click context menu wrapping @effect/ui-kit ContextMenu.",
     registryDependencies: ["dropdown-menu"],
     dependencies: ["@effect/ui", "@effect/ui-kit"],
     files: [
@@ -469,7 +473,8 @@ export const styledContextMenu = <Msg>(
     name: "menubar",
     title: "Menubar",
     category: "layout",
-    description: "Styled horizontal application menubar wrapping @effect/ui-kit Menubar.",
+    description:
+      "Styled horizontal application menubar wrapping @effect/ui-kit Menubar.",
     registryDependencies: ["cn", "dropdown-menu"],
     dependencies: ["@effect/ui", "@effect/ui-kit"],
     files: [
@@ -513,7 +518,8 @@ export const styledMenubar = <Msg>(
     name: "navigation-menu",
     title: "Navigation Menu",
     category: "layout",
-    description: "Styled top-level site navigation bar wrapping @effect/ui-kit NavigationMenu.",
+    description:
+      "Styled top-level site navigation bar wrapping @effect/ui-kit NavigationMenu.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui", "@effect/ui-kit"],
     files: [
@@ -596,7 +602,8 @@ export const styledNavigationMenu = <Msg>(
     name: "toast",
     title: "Toast",
     category: "layout",
-    description: "Styled top-layer toast viewport and cards wrapping @effect/ui-kit ToastProvider.",
+    description:
+      "Styled top-layer toast viewport and cards wrapping @effect/ui-kit ToastProvider.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui", "@effect/ui-kit"],
     files: [
@@ -665,7 +672,8 @@ export const styledToastProvider = <Msg>(
     name: "sonner",
     title: "Sonner Stack",
     category: "layout",
-    description: "Stacked toast deck wrapping @effect/ui-kit ToastProvider with Sonner styling.",
+    description:
+      "Stacked toast deck wrapping @effect/ui-kit ToastProvider with Sonner styling.",
     registryDependencies: ["cn", "toast"],
     dependencies: ["@effect/ui", "@effect/ui-kit"],
     files: [
@@ -733,7 +741,8 @@ export const styledSonnerToaster = <Msg>(
     name: "command",
     title: "Command Palette",
     category: "layout",
-    description: "Styled command palette wrapping Command from effect-ui-extra/widgets.",
+    description:
+      "Styled command palette wrapping Command from effect-ui-extra/widgets.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui", "effect-ui-extra"],
     files: [
@@ -790,7 +799,8 @@ export const styledCommand = <Msg>(
     name: "dialog",
     title: "Dialog",
     category: "layout",
-    description: "Styled modal dialog wrapping @effect/ui-kit Dialog with overlay backdrop and accessible title.",
+    description:
+      "Styled modal dialog wrapping @effect/ui-kit Dialog with overlay backdrop and accessible title.",
     registryDependencies: ["cn", "button"],
     dependencies: ["@effect/ui", "@effect/ui-kit"],
     files: [

@@ -127,12 +127,16 @@ export const ariaKeyshortcuts = (binding: ShortcutBinding): string => {
     binding.keys !== undefined && binding.keys.length > 0
       ? binding.keys
       : binding.key !== undefined
-      ? [binding.key]
-      : []
+        ? [binding.key]
+        : []
   if (sequence.length === 0) return ""
   if (binding.mod) {
-    const ctrl = sequence.map((k) => ariaSingleCombo(binding, k, "Control")).join(" ")
-    const meta = sequence.map((k) => ariaSingleCombo(binding, k, "Meta")).join(" ")
+    const ctrl = sequence
+      .map((k) => ariaSingleCombo(binding, k, "Control"))
+      .join(" ")
+    const meta = sequence
+      .map((k) => ariaSingleCombo(binding, k, "Meta"))
+      .join(" ")
     return `${ctrl} ${meta}`
   }
   return sequence.map((k) => ariaSingleCombo(binding, k)).join(" ")
@@ -175,7 +179,9 @@ export const makeShortcutRegistry: Effect.Effect<ShortcutRegistryService> =
   Effect.sync(() => {
     const entries = new Map<string, ShortcutMetadata>()
 
-    const register = (entry: ShortcutMetadata): Effect.Effect<void, never, Scope> =>
+    const register = (
+      entry: ShortcutMetadata
+    ): Effect.Effect<void, never, Scope> =>
       Effect.acquireRelease(
         Effect.sync(() => {
           entries.set(entry.id, entry)
@@ -188,28 +194,36 @@ export const makeShortcutRegistry: Effect.Effect<ShortcutRegistryService> =
           })
       )
 
-    const list: Effect.Effect<ReadonlyArray<ShortcutMetadata>> = Effect.sync(() =>
-      Array.from(entries.values())
+    const list: Effect.Effect<ReadonlyArray<ShortcutMetadata>> = Effect.sync(
+      () => Array.from(entries.values())
     )
 
-    const conflicts: Effect.Effect<ReadonlyArray<ShortcutConflict>> = Effect.sync(() => {
-      const grouped = new Map<string, { scope: string; signature: string; ids: Array<string> }>()
-      for (const entry of entries.values()) {
-        const scope = entry.scope ?? "global"
-        const sig = signatureOf(entry)
-        const mapKey = `${scope}::${sig}`
-        const bucket = grouped.get(mapKey) ?? { scope, signature: sig, ids: [] }
-        bucket.ids.push(entry.id)
-        grouped.set(mapKey, bucket)
-      }
-      const out: Array<ShortcutConflict> = []
-      for (const bucket of grouped.values()) {
-        if (bucket.ids.length > 1) {
-          out.push(bucket)
+    const conflicts: Effect.Effect<ReadonlyArray<ShortcutConflict>> =
+      Effect.sync(() => {
+        const grouped = new Map<
+          string,
+          { scope: string; signature: string; ids: Array<string> }
+        >()
+        for (const entry of entries.values()) {
+          const scope = entry.scope ?? "global"
+          const sig = signatureOf(entry)
+          const mapKey = `${scope}::${sig}`
+          const bucket = grouped.get(mapKey) ?? {
+            scope,
+            signature: sig,
+            ids: []
+          }
+          bucket.ids.push(entry.id)
+          grouped.set(mapKey, bucket)
         }
-      }
-      return out
-    })
+        const out: Array<ShortcutConflict> = []
+        for (const bucket of grouped.values()) {
+          if (bucket.ids.length > 1) {
+            out.push(bucket)
+          }
+        }
+        return out
+      })
 
     return { register, list, conflicts }
   })
@@ -236,7 +250,18 @@ export const createShortcutTable = <
 ) => ({
   handler: HtmlKeyboard.shortcuts(rows),
   metadata: rows.map(
-    ({ alt, ctrl, group, id, key, label, meta, mod, scope, shift }): ShortcutMetadata => ({
+    ({
+      alt,
+      ctrl,
+      group,
+      id,
+      key,
+      label,
+      meta,
+      mod,
+      scope,
+      shift
+    }): ShortcutMetadata => ({
       id,
       label,
       key,

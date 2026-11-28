@@ -10,7 +10,9 @@ export interface ParsedDateTime {
 }
 
 /** Splits an ISO local datetime string (`YYYY-MM-DDTHH:mm[:ss]`) into validated date and time parts. */
-export const parseDateTimeString = (raw: string): ParsedDateTime | undefined => {
+export const parseDateTimeString = (
+  raw: string
+): ParsedDateTime | undefined => {
   const [datePart, timePart] = raw.trim().split("T")
   if (datePart === undefined || timePart === undefined) return undefined
   if (parsePlainDate(datePart) === undefined) return undefined
@@ -57,19 +59,36 @@ export const DateTimePicker = Html.component({
   update: {
     DateChanged: ($, { date }) => {
       if ($.props.disabled) return $.model
-      const parsed = parseDateTimeString($.props.value) ?? { date: "2026-01-01", time: "09:00" }
+      const parsed = parseDateTimeString($.props.value) ?? {
+        date: "2026-01-01",
+        time: "09:00"
+      }
       if (parsePlainDate(date) === undefined) return $.model
-      return $.emit(DateTimePickerEvents.ValueChanged({ value: formatDateTimeString(date, parsed.time) }))
+      return $.emit(
+        DateTimePickerEvents.ValueChanged({
+          value: formatDateTimeString(date, parsed.time)
+        })
+      )
     },
     TimeChanged: ($, { time }) => {
       if ($.props.disabled) return $.model
-      const parsed = parseDateTimeString($.props.value) ?? { date: "2026-01-01", time: "09:00" }
-      return $.emit(DateTimePickerEvents.ValueChanged({ value: formatDateTimeString(parsed.date, time) }))
+      const parsed = parseDateTimeString($.props.value) ?? {
+        date: "2026-01-01",
+        time: "09:00"
+      }
+      return $.emit(
+        DateTimePickerEvents.ValueChanged({
+          value: formatDateTimeString(parsed.date, time)
+        })
+      )
     }
   },
   view: (h) => {
     const p = h.props
-    const parsed = parseDateTimeString(p.value) ?? { date: "2026-01-01", time: "09:00" }
+    const parsed = parseDateTimeString(p.value) ?? {
+      date: "2026-01-01",
+      time: "09:00"
+    }
     const prefix = p.idPrefix ?? "datetime"
     const weekStart = firstDayOfWeek(p.locale ?? "en-US")
 
@@ -89,7 +108,9 @@ export const DateTimePicker = Html.component({
             ...(p.disabled ? { disabled: "" } : {})
           })
           .value(parsed.date)
-          .on("input", ({ value }) => DateTimePickerMsg.DateChanged({ date: value })),
+          .on("input", ({ value }) =>
+            DateTimePickerMsg.DateChanged({ date: value })
+          ),
         TimeInput(h, {
           props: {
             label: `${p.label} time`,
@@ -100,7 +121,8 @@ export const DateTimePicker = Html.component({
             idPrefix: `${prefix}-time`
           },
           onEmit: {
-            ValueChanged: ({ value }) => DateTimePickerMsg.TimeChanged({ time: value })
+            ValueChanged: ({ value }) =>
+              DateTimePickerMsg.TimeChanged({ time: value })
           }
         })
       )

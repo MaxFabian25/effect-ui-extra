@@ -44,7 +44,8 @@ export const rubberBand = (
   if (Math.abs(distance) <= limit) return distance
   const sign = distance >= 0 ? 1 : -1
   const excess = Math.abs(distance) - limit
-  const damped = (excess * dimension * constant) / (dimension + constant * excess)
+  const damped =
+    (excess * dimension * constant) / (dimension + constant * excess)
   return sign * (limit + damped)
 }
 
@@ -87,7 +88,11 @@ export const evaluateSwipeDrag = (
   const full = allowFull && abs >= fullThreshold
 
   const x = allowFull
-    ? rubberBand(adjustedDeltaX, Math.max(1, config.rowWidth), Math.max(1, config.rowWidth))
+    ? rubberBand(
+        adjustedDeltaX,
+        Math.max(1, config.rowWidth),
+        Math.max(1, config.rowWidth)
+      )
     : rubberBand(adjustedDeltaX, width, Math.max(1, config.rowWidth))
 
   return { key, x, full, side }
@@ -96,7 +101,11 @@ export const evaluateSwipeDrag = (
 export type SwipeReleaseOutcome =
   | { readonly _tag: "Closed" }
   | { readonly _tag: "Opened"; readonly open: SwipeOpen }
-  | { readonly _tag: "TriggeredFull"; readonly key: string; readonly side: SwipeSide }
+  | {
+      readonly _tag: "TriggeredFull"
+      readonly key: string
+      readonly side: SwipeSide
+    }
 
 const SwipeReleaseOutcome = Data.taggedEnum<SwipeReleaseOutcome>()
 
@@ -111,25 +120,31 @@ export const resolveSwipeRelease = (
 ): SwipeReleaseOutcome => {
   if (draft === null || draft.side === null) return SwipeReleaseOutcome.Closed()
   if (draft.full) {
-    return SwipeReleaseOutcome.TriggeredFull({ key: draft.key, side: draft.side })
+    return SwipeReleaseOutcome.TriggeredFull({
+      key: draft.key,
+      side: draft.side
+    })
   }
   const rtl = config.direction === "rtl"
   const flick = config.flickVelocity ?? 0.3
   const width = draft.side === "start" ? config.startWidth : config.endWidth
   // Positive directional progress in the open direction of `draft.side`
-  const openSign =
-    draft.side === "start" ? (rtl ? -1 : 1) : rtl ? 1 : -1
+  const openSign = draft.side === "start" ? (rtl ? -1 : 1) : rtl ? 1 : -1
   const directedOffset = draft.x * openSign
   const directedVelocity = velocityPxPerMs * openSign
 
   if (directedVelocity >= flick) {
-    return SwipeReleaseOutcome.Opened({ open: { key: draft.key, side: draft.side } })
+    return SwipeReleaseOutcome.Opened({
+      open: { key: draft.key, side: draft.side }
+    })
   }
   if (directedVelocity <= -flick) {
     return SwipeReleaseOutcome.Closed()
   }
   if (directedOffset >= width / 2) {
-    return SwipeReleaseOutcome.Opened({ open: { key: draft.key, side: draft.side } })
+    return SwipeReleaseOutcome.Opened({
+      open: { key: draft.key, side: draft.side }
+    })
   }
   return SwipeReleaseOutcome.Closed()
 }

@@ -15,7 +15,9 @@ if (argv[0] === "add" && argv.slice(1).some((a) => a.startsWith("@"))) {
   try {
     const res = await runAddAsync(process.cwd(), names, { overwrite })
     if (res.missing.length > 0) {
-      process.stderr.write(`Unknown registry item(s): ${res.missing.join(", ")}\n`)
+      process.stderr.write(
+        `Unknown registry item(s): ${res.missing.join(", ")}\n`
+      )
       process.exit(1)
     }
     process.stdout.write(
@@ -23,7 +25,9 @@ if (argv[0] === "add" && argv.slice(1).some((a) => a.startsWith("@"))) {
     )
     process.exit(0)
   } catch (err) {
-    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`)
+    process.stderr.write(
+      `${err instanceof Error ? err.message : String(err)}\n`
+    )
     process.exit(1)
   }
 }

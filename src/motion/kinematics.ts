@@ -35,7 +35,8 @@ export const createVelocityTracker = (windowMs = 120): VelocityTracker => {
       prune(refTime)
       const oldest = samples[0]
       const newest = samples[samples.length - 1]
-      if (samples.length < 2 || oldest === undefined || newest === undefined) return 0
+      if (samples.length < 2 || oldest === undefined || newest === undefined)
+        return 0
       const dtSec = (newest.timeMs - oldest.timeMs) / 1000
       if (dtSec <= 0) return 0
       return (newest.value - oldest.value) / dtSec

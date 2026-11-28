@@ -30,7 +30,10 @@ const normalizeWithMap = (input: string): NormalizedMap => {
       i += 1
     }
     const cluster = input.slice(start, i)
-    const stripped = cluster.normalize("NFD").replace(COMBINING_RE, "").toLowerCase()
+    const stripped = cluster
+      .normalize("NFD")
+      .replace(COMBINING_RE, "")
+      .toLowerCase()
     for (let j = 0; j < stripped.length; j++) {
       text += stripped[j]
       spanMap.push({ start, end: i })
@@ -107,7 +110,10 @@ export const fuzzyMatch = (
   if (haystack.startsWith(needle)) {
     const origSpans = spanMap.slice(0, needle.length)
     return {
-      score: Math.min(0.99, 0.9 + coverageBonus(needle.length, haystack.length)),
+      score: Math.min(
+        0.99,
+        0.9 + coverageBonus(needle.length, haystack.length)
+      ),
       ranges: mergeSpans(origSpans)
     }
   }
@@ -121,7 +127,10 @@ export const fuzzyMatch = (
     if (isWordBoundary(haystack, idx)) {
       const origSpans = spanMap.slice(idx, idx + needle.length)
       return {
-        score: Math.min(0.89, 0.8 + coverageBonus(needle.length, haystack.length)),
+        score: Math.min(
+          0.89,
+          0.8 + coverageBonus(needle.length, haystack.length)
+        ),
         ranges: mergeSpans(origSpans)
       }
     }
@@ -132,7 +141,10 @@ export const fuzzyMatch = (
   if (subIdx !== -1) {
     const origSpans = spanMap.slice(subIdx, subIdx + needle.length)
     return {
-      score: Math.min(0.79, 0.7 + coverageBonus(needle.length, haystack.length)),
+      score: Math.min(
+        0.79,
+        0.7 + coverageBonus(needle.length, haystack.length)
+      ),
       ranges: mergeSpans(origSpans)
     }
   }
@@ -146,7 +158,11 @@ export const fuzzyMatch = (
     if (ch === " ") continue
     // Prefer a word-start match when available from pos
     let found = -1
-    for (let i = haystack.indexOf(ch, pos); i !== -1; i = haystack.indexOf(ch, i + 1)) {
+    for (
+      let i = haystack.indexOf(ch, pos);
+      i !== -1;
+      i = haystack.indexOf(ch, i + 1)
+    ) {
       if (found === -1) found = i
       if (isWordBoundary(haystack, i) || i === prev + 1) {
         found = i
@@ -199,7 +215,11 @@ export const fuzzyFilter = <A>(
   if (trimmed.length === 0) {
     return items.map((item) => ({ item, match: { score: 1, ranges: [] } }))
   }
-  const scored: Array<{ readonly item: A; readonly match: FuzzyMatch; readonly index: number }> = []
+  const scored: Array<{
+    readonly item: A
+    readonly match: FuzzyMatch
+    readonly index: number
+  }> = []
   for (let i = 0; i < items.length; i++) {
     const item = items[i]
     if (item === undefined) continue

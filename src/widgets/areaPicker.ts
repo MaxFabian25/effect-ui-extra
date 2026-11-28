@@ -52,7 +52,12 @@ const AreaPickerModel = Schema.Struct({
 const AreaPickerMsg = UiSchema.TaggedEnum({
   Step: { dx: Schema.Finite, dy: Schema.Finite },
   Set: { x: Schema.Finite, y: Schema.Finite },
-  PointerStart: { pointerId: Schema.Finite, x: Schema.Finite, y: Schema.Finite, isRtl: Schema.Boolean },
+  PointerStart: {
+    pointerId: Schema.Finite,
+    x: Schema.Finite,
+    y: Schema.Finite,
+    isRtl: Schema.Boolean
+  },
   AreaMeasured: {
     left: Schema.Finite,
     top: Schema.Finite,
@@ -73,7 +78,12 @@ const clampPoint = (pt: AreaPoint, p: AreaPickerProps): AreaPoint => ({
 const pointFromPointer = (
   px: number,
   py: number,
-  bounds: { readonly left: number; readonly top: number; readonly width: number; readonly height: number },
+  bounds: {
+    readonly left: number
+    readonly top: number
+    readonly width: number
+    readonly height: number
+  },
   isRtl: boolean,
   p: AreaPickerProps
 ): AreaPoint => {
@@ -267,7 +277,9 @@ export const AreaPicker = Html.component({
             "aria-valuetext": `${xName} ${pt.x}, ${yName} ${pt.y}`,
             "data-x": String(pt.x),
             "data-y": String(pt.y),
-            ...(p.disabled ? { "aria-disabled": "true", "data-disabled": "" } : {})
+            ...(p.disabled
+              ? { "aria-disabled": "true", "data-disabled": "" }
+              : {})
           })
           .style({
             insetInlineStart: `${xPct}%`,
@@ -279,12 +291,24 @@ export const AreaPicker = Html.component({
               if (p.disabled) return undefined
               const mult = shift ? 10 : 1
               const rightSign = resolveDir(p.dir) === "rtl" ? -1 : 1
-              if (key === "ArrowRight") return AreaPickerMsg.Step({ dx: stepX * mult * rightSign, dy: 0 })
-              if (key === "ArrowLeft") return AreaPickerMsg.Step({ dx: -stepX * mult * rightSign, dy: 0 })
-              if (key === "ArrowUp") return AreaPickerMsg.Step({ dx: 0, dy: stepY * mult })
-              if (key === "ArrowDown") return AreaPickerMsg.Step({ dx: 0, dy: -stepY * mult })
-              if (key === "PageUp") return AreaPickerMsg.Step({ dx: 0, dy: stepY * 10 })
-              if (key === "PageDown") return AreaPickerMsg.Step({ dx: 0, dy: -stepY * 10 })
+              if (key === "ArrowRight")
+                return AreaPickerMsg.Step({
+                  dx: stepX * mult * rightSign,
+                  dy: 0
+                })
+              if (key === "ArrowLeft")
+                return AreaPickerMsg.Step({
+                  dx: -stepX * mult * rightSign,
+                  dy: 0
+                })
+              if (key === "ArrowUp")
+                return AreaPickerMsg.Step({ dx: 0, dy: stepY * mult })
+              if (key === "ArrowDown")
+                return AreaPickerMsg.Step({ dx: 0, dy: -stepY * mult })
+              if (key === "PageUp")
+                return AreaPickerMsg.Step({ dx: 0, dy: stepY * 10 })
+              if (key === "PageDown")
+                return AreaPickerMsg.Step({ dx: 0, dy: -stepY * 10 })
               if (key === "Home") return AreaPickerMsg.Set({ x: minX, y: pt.y })
               if (key === "End") return AreaPickerMsg.Set({ x: maxX, y: pt.y })
               return undefined

@@ -55,7 +55,9 @@ export interface PageObserverService {
    * without committing a history entry yet. Holds the original `previous` value
    * from the start of the interaction until `commit()` runs.
    */
-  readonly recordStep: (input: RecordChangeInput) => Effect.Effect<ObservedChange>
+  readonly recordStep: (
+    input: RecordChangeInput
+  ) => Effect.Effect<ObservedChange>
   /**
    * Commits a semantic change. If an intermediate live step was staged for the
    * same `ref:key`, folds the entire interaction into one committed entry with
@@ -109,12 +111,14 @@ const isSecretValue = (input: RecordChangeInput): boolean =>
 const sanitize = (value: unknown, redacted: boolean): unknown =>
   redacted ? REDACTED_PLACEHOLDER : value
 
-export const makePageObserver: Effect.Effect<PageObserverService> =
-  Effect.gen(function*() {
+export const makePageObserver: Effect.Effect<PageObserverService> = Effect.gen(
+  function* () {
     let seq = 0
     const staged = new Map<string, StagedEntry>()
     const targets = new Map<string, RestoreHandler>()
-    const commitListeners = new Set<(change: ObservedChange) => Effect.Effect<void>>()
+    const commitListeners = new Set<
+      (change: ObservedChange) => Effect.Effect<void>
+    >()
     const committedLog: Array<ObservedChange> = []
     const committedPubSub = yield* PubSub.unbounded<ObservedChange>()
     const livePubSub = yield* PubSub.unbounded<ObservedChange>()
@@ -124,7 +128,7 @@ export const makePageObserver: Effect.Effect<PageObserverService> =
     const recordStep = (
       input: RecordChangeInput
     ): Effect.Effect<ObservedChange> =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const redacted = isSecretValue(input)
         const sk = stageKey(input.ref, input.key)
         const existing = staged.get(sk)
@@ -161,7 +165,7 @@ export const makePageObserver: Effect.Effect<PageObserverService> =
     const commit = (
       input: RecordChangeInput
     ): Effect.Effect<ObservedChange | undefined> =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const sk = stageKey(input.ref, input.key)
         const pending = staged.get(sk)
         staged.delete(sk)
@@ -256,7 +260,10 @@ export const makePageObserver: Effect.Effect<PageObserverService> =
         committedLog.length = 0
       })
     }
-  })
+  }
+)
 
-export const pageObserverLayer: Layer.Layer<PageObserver> =
-  Layer.effect(PageObserver, makePageObserver)
+export const pageObserverLayer: Layer.Layer<PageObserver> = Layer.effect(
+  PageObserver,
+  makePageObserver
+)

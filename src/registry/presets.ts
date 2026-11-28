@@ -33,9 +33,16 @@ export interface VisualPreset {
 const SANS_DEFAULT =
   'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
 const MONO_DEFAULT =
-  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace'
+  "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
 
-const CHART_LIGHT_DEFAULT: readonly [string, string, string, string, string, string] = [
+const CHART_LIGHT_DEFAULT: readonly [
+  string,
+  string,
+  string,
+  string,
+  string,
+  string
+] = [
   "oklch(0.5 0.17 258)",
   "oklch(0.55 0.108 170)",
   "oklch(0.6 0.134 65)",
@@ -44,7 +51,14 @@ const CHART_LIGHT_DEFAULT: readonly [string, string, string, string, string, str
   "oklch(0.52 0.094 220)"
 ]
 
-const CHART_DARK_DEFAULT: readonly [string, string, string, string, string, string] = [
+const CHART_DARK_DEFAULT: readonly [
+  string,
+  string,
+  string,
+  string,
+  string,
+  string
+] = [
   "oklch(0.72 0.14 258)",
   "oklch(0.74 0.13 170)",
   "oklch(0.78 0.15 72)",
@@ -61,7 +75,8 @@ export const VISUAL_PRESETS: Readonly<Record<PresetName, VisualPreset>> = {
   nova: {
     name: "nova",
     title: "Nova",
-    description: "Modern cobalt-indigo default with balanced radii and crisp elevation.",
+    description:
+      "Modern cobalt-indigo default with balanced radii and crisp elevation.",
     radiusSm: "0.375rem",
     radiusMd: "0.5rem",
     radiusLg: "0.75rem",
@@ -76,7 +91,8 @@ export const VISUAL_PRESETS: Readonly<Record<PresetName, VisualPreset>> = {
   vega: {
     name: "vega",
     title: "Vega",
-    description: "Neutral zinc-slate system with high-contrast charcoal actions.",
+    description:
+      "Neutral zinc-slate system with high-contrast charcoal actions.",
     radiusSm: "0.375rem",
     radiusMd: "0.5rem",
     radiusLg: "0.75rem",
@@ -173,7 +189,8 @@ export const VISUAL_PRESETS: Readonly<Record<PresetName, VisualPreset>> = {
   lyra: {
     name: "lyra",
     title: "Lyra",
-    description: "Sharp architectural monochrome with tight corners and stark ink contrast.",
+    description:
+      "Sharp architectural monochrome with tight corners and stark ink contrast.",
     radiusSm: "0.125rem",
     radiusMd: "0.25rem",
     radiusLg: "0.375rem",
@@ -218,7 +235,8 @@ export const VISUAL_PRESETS: Readonly<Record<PresetName, VisualPreset>> = {
   mira: {
     name: "mira",
     title: "Mira",
-    description: "Compact enterprise cool-slate palette designed for dense tables and ERP tools.",
+    description:
+      "Compact enterprise cool-slate palette designed for dense tables and ERP tools.",
     radiusSm: "0.25rem",
     radiusMd: "0.375rem",
     radiusLg: "0.5rem",
@@ -263,7 +281,8 @@ export const VISUAL_PRESETS: Readonly<Record<PresetName, VisualPreset>> = {
   luma: {
     name: "luma",
     title: "Luma",
-    description: "Warm ivory canvas paired with deep botanical emerald actions and airy spacing.",
+    description:
+      "Warm ivory canvas paired with deep botanical emerald actions and airy spacing.",
     radiusSm: "0.5rem",
     radiusMd: "0.75rem",
     radiusLg: "1rem",
@@ -308,7 +327,8 @@ export const VISUAL_PRESETS: Readonly<Record<PresetName, VisualPreset>> = {
   rhea: {
     name: "rhea",
     title: "Rhea",
-    description: "Editorial soft rose-ivory palette with high-contrast plum accents.",
+    description:
+      "Editorial soft rose-ivory palette with high-contrast plum accents.",
     radiusSm: "0.375rem",
     radiusMd: "0.625rem",
     radiusLg: "0.875rem",
@@ -353,7 +373,8 @@ export const VISUAL_PRESETS: Readonly<Record<PresetName, VisualPreset>> = {
   sera: {
     name: "sera",
     title: "Sera",
-    description: "Compact crisp slate and deep cyan-teal palette tuned for operational dashboards.",
+    description:
+      "Compact crisp slate and deep cyan-teal palette tuned for operational dashboards.",
     radiusSm: "0.25rem",
     radiusMd: "0.375rem",
     radiusLg: "0.5rem",
@@ -397,7 +418,12 @@ export const VISUAL_PRESETS: Readonly<Record<PresetName, VisualPreset>> = {
   }
 }
 
-const RADIUS_SCALES: Readonly<Record<RadiusScale, { readonly sm: string; readonly md: string; readonly lg: string }>> = {
+const RADIUS_SCALES: Readonly<
+  Record<
+    RadiusScale,
+    { readonly sm: string; readonly md: string; readonly lg: string }
+  >
+> = {
   none: { sm: "0px", md: "0px", lg: "0px" },
   sm: { sm: "0.125rem", md: "0.25rem", lg: "0.375rem" },
   md: { sm: "0.375rem", md: "0.5rem", lg: "0.75rem" },
@@ -409,34 +435,79 @@ const ACCENT_OVERRIDES: Readonly<
   Record<
     Exclude<AccentColor, "default">,
     {
-      readonly light: Pick<ThemeTokens, "primary" | "primaryForeground" | "ring">
+      readonly light: Pick<
+        ThemeTokens,
+        "primary" | "primaryForeground" | "ring"
+      >
       readonly dark: Pick<ThemeTokens, "primary" | "primaryForeground" | "ring">
     }
   >
 > = {
   blue: {
-    light: { primary: "oklch(0.45 0.166 258)", primaryForeground: "oklch(0.99 0.002 258)", ring: "oklch(0.48 0.17 258)" },
-    dark: { primary: "oklch(0.74 0.135 258)", primaryForeground: "oklch(0.15 0.014 258)", ring: "oklch(0.74 0.135 258)" }
+    light: {
+      primary: "oklch(0.45 0.166 258)",
+      primaryForeground: "oklch(0.99 0.002 258)",
+      ring: "oklch(0.48 0.17 258)"
+    },
+    dark: {
+      primary: "oklch(0.74 0.135 258)",
+      primaryForeground: "oklch(0.15 0.014 258)",
+      ring: "oklch(0.74 0.135 258)"
+    }
   },
   emerald: {
-    light: { primary: "oklch(0.43 0.106 155)", primaryForeground: "oklch(0.99 0.002 155)", ring: "oklch(0.46 0.113 155)" },
-    dark: { primary: "oklch(0.74 0.13 155)", primaryForeground: "oklch(0.14 0.015 155)", ring: "oklch(0.74 0.13 155)" }
+    light: {
+      primary: "oklch(0.43 0.106 155)",
+      primaryForeground: "oklch(0.99 0.002 155)",
+      ring: "oklch(0.46 0.113 155)"
+    },
+    dark: {
+      primary: "oklch(0.74 0.13 155)",
+      primaryForeground: "oklch(0.14 0.015 155)",
+      ring: "oklch(0.74 0.13 155)"
+    }
   },
   amber: {
-    light: { primary: "oklch(0.47 0.11 60)", primaryForeground: "oklch(0.99 0.003 60)", ring: "oklch(0.5 0.117 60)" },
-    dark: { primary: "oklch(0.78 0.14 72)", primaryForeground: "oklch(0.16 0.015 60)", ring: "oklch(0.78 0.14 72)" }
+    light: {
+      primary: "oklch(0.47 0.11 60)",
+      primaryForeground: "oklch(0.99 0.003 60)",
+      ring: "oklch(0.5 0.117 60)"
+    },
+    dark: {
+      primary: "oklch(0.78 0.14 72)",
+      primaryForeground: "oklch(0.16 0.015 60)",
+      ring: "oklch(0.78 0.14 72)"
+    }
   },
   rose: {
-    light: { primary: "oklch(0.46 0.18 12)", primaryForeground: "oklch(0.99 0.002 12)", ring: "oklch(0.49 0.18 12)" },
-    dark: { primary: "oklch(0.73 0.15 12)", primaryForeground: "oklch(0.15 0.015 12)", ring: "oklch(0.73 0.15 12)" }
+    light: {
+      primary: "oklch(0.46 0.18 12)",
+      primaryForeground: "oklch(0.99 0.002 12)",
+      ring: "oklch(0.49 0.18 12)"
+    },
+    dark: {
+      primary: "oklch(0.73 0.15 12)",
+      primaryForeground: "oklch(0.15 0.015 12)",
+      ring: "oklch(0.73 0.15 12)"
+    }
   },
   violet: {
-    light: { primary: "oklch(0.45 0.18 292)", primaryForeground: "oklch(0.99 0.002 292)", ring: "oklch(0.48 0.18 292)" },
-    dark: { primary: "oklch(0.74 0.146 292)", primaryForeground: "oklch(0.15 0.015 292)", ring: "oklch(0.74 0.146 292)" }
+    light: {
+      primary: "oklch(0.45 0.18 292)",
+      primaryForeground: "oklch(0.99 0.002 292)",
+      ring: "oklch(0.48 0.18 292)"
+    },
+    dark: {
+      primary: "oklch(0.74 0.146 292)",
+      primaryForeground: "oklch(0.15 0.015 292)",
+      ring: "oklch(0.74 0.146 292)"
+    }
   }
 }
 
-const BASE_COLOR_HUES: Readonly<Record<BaseColor, { readonly chroma: number; readonly hue: number }>> = {
+const BASE_COLOR_HUES: Readonly<
+  Record<BaseColor, { readonly chroma: number; readonly hue: number }>
+> = {
   neutral: { chroma: 0, hue: 0 },
   slate: { chroma: 0.012, hue: 250 },
   zinc: { chroma: 0.004, hue: 260 },
@@ -444,11 +515,7 @@ const BASE_COLOR_HUES: Readonly<Record<BaseColor, { readonly chroma: number; rea
   gray: { chroma: 0.006, hue: 245 }
 }
 
-const tintNeutralToken = (
-  raw: string,
-  chroma: number,
-  hue: number
-): string => {
+const tintNeutralToken = (raw: string, chroma: number, hue: number): string => {
   const parsed = parseColor(raw)
   if (parsed === undefined) return raw
   const clamped = clampToGamut(
@@ -466,7 +533,9 @@ export const encodePresetCode = (spec: PresetSpec): string =>
 export const decodePresetCode = (code: string): PresetSpec => {
   const parts = code.trim().toLowerCase().split("-")
   if (parts.length !== 5 || parts[0] !== "v1") {
-    throw new Error(`Invalid preset code "${code}". Expected format: v1-<style>-<baseColor>-<accent>-<radius>.`)
+    throw new Error(
+      `Invalid preset code "${code}". Expected format: v1-<style>-<baseColor>-<accent>-<radius>.`
+    )
   }
   return decodePresetSpec({
     style: parts[1],
@@ -480,17 +549,34 @@ export const decodePresetCode = (code: string): PresetSpec => {
 export const composeVisualPreset = (spec: PresetSpec): VisualPreset => {
   const base = VISUAL_PRESETS[spec.style]
   const rad = RADIUS_SCALES[spec.radius]
-  const accentOverride = spec.accent === "default" ? undefined : ACCENT_OVERRIDES[spec.accent]
+  const accentOverride =
+    spec.accent === "default" ? undefined : ACCENT_OVERRIDES[spec.accent]
   const bh = BASE_COLOR_HUES[spec.baseColor]
   const light: ThemeTokens = {
     ...base.light,
-    background: tintNeutralToken(base.light.background, bh.chroma * 0.35, bh.hue),
+    background: tintNeutralToken(
+      base.light.background,
+      bh.chroma * 0.35,
+      bh.hue
+    ),
     surface: tintNeutralToken(base.light.surface, bh.chroma * 0.65, bh.hue),
     muted: tintNeutralToken(base.light.muted, bh.chroma * 0.85, bh.hue),
     border: tintNeutralToken(base.light.border, bh.chroma, bh.hue),
-    inputBorder: tintNeutralToken(base.light.inputBorder, bh.chroma * 1.15, bh.hue),
-    foreground: tintNeutralToken(base.light.foreground, bh.chroma * 1.15, bh.hue),
-    mutedForeground: tintNeutralToken(base.light.mutedForeground, bh.chroma * 1.15, bh.hue),
+    inputBorder: tintNeutralToken(
+      base.light.inputBorder,
+      bh.chroma * 1.15,
+      bh.hue
+    ),
+    foreground: tintNeutralToken(
+      base.light.foreground,
+      bh.chroma * 1.15,
+      bh.hue
+    ),
+    mutedForeground: tintNeutralToken(
+      base.light.mutedForeground,
+      bh.chroma * 1.15,
+      bh.hue
+    ),
     ...(accentOverride !== undefined ? accentOverride.light : {})
   }
   const dark: ThemeTokens = {
@@ -499,9 +585,17 @@ export const composeVisualPreset = (spec: PresetSpec): VisualPreset => {
     surface: tintNeutralToken(base.dark.surface, bh.chroma, bh.hue),
     muted: tintNeutralToken(base.dark.muted, bh.chroma, bh.hue),
     border: tintNeutralToken(base.dark.border, bh.chroma, bh.hue),
-    inputBorder: tintNeutralToken(base.dark.inputBorder, bh.chroma * 1.15, bh.hue),
+    inputBorder: tintNeutralToken(
+      base.dark.inputBorder,
+      bh.chroma * 1.15,
+      bh.hue
+    ),
     foreground: tintNeutralToken(base.dark.foreground, bh.chroma * 0.5, bh.hue),
-    mutedForeground: tintNeutralToken(base.dark.mutedForeground, bh.chroma * 1.15, bh.hue),
+    mutedForeground: tintNeutralToken(
+      base.dark.mutedForeground,
+      bh.chroma * 1.15,
+      bh.hue
+    ),
     ...(accentOverride !== undefined ? accentOverride.dark : {})
   }
   return {
@@ -514,7 +608,8 @@ export const composeVisualPreset = (spec: PresetSpec): VisualPreset => {
   }
 }
 
-export const getVisualPreset = (name: PresetName): VisualPreset => VISUAL_PRESETS[name]
+export const getVisualPreset = (name: PresetName): VisualPreset =>
+  VISUAL_PRESETS[name]
 
 export const listVisualPresets = (): ReadonlyArray<VisualPreset> =>
   Object.values(VISUAL_PRESETS)
@@ -625,12 +720,18 @@ ${chartDarkDecls}
  */
 export const generatePresetCss = (name: PresetName): string => {
   const preset = VISUAL_PRESETS[name]
-  return renderPresetCss(preset, `${preset.name} (${preset.title}) — ${preset.description}`)
+  return renderPresetCss(
+    preset,
+    `${preset.name} (${preset.title}) — ${preset.description}`
+  )
 }
 
 /** Generates Tailwind v4 CSS for a custom composable `PresetSpec` (or shareable code). */
-export const generateCustomPresetCss = (specOrCode: PresetSpec | string): string => {
-  const spec = typeof specOrCode === "string" ? decodePresetCode(specOrCode) : specOrCode
+export const generateCustomPresetCss = (
+  specOrCode: PresetSpec | string
+): string => {
+  const spec =
+    typeof specOrCode === "string" ? decodePresetCode(specOrCode) : specOrCode
   const composed = composeVisualPreset(spec)
   return renderPresetCss(composed, encodePresetCode(spec))
 }

@@ -33,7 +33,9 @@ export const moveTimeSpan = (
   const max = constraints.max ?? Number.POSITIVE_INFINITY
   const duration = Math.max(0, span.end - span.start)
   const rawStart = snapTimeValue(span.start + delta, constraints.step)
-  const maxStart = Number.isFinite(max) ? Math.max(min, max - duration) : rawStart
+  const maxStart = Number.isFinite(max)
+    ? Math.max(min, max - duration)
+    : rawStart
   const start = Math.max(min, Math.min(maxStart, rawStart))
   return { id: span.id, start, end: start + duration }
 }

@@ -27,9 +27,17 @@ export interface IosTouchGuardState {
 }
 
 export type IosTouchGuardEvent =
-  | { readonly _tag: "TouchStart"; readonly point: TouchPoint; readonly insideModal: boolean }
+  | {
+      readonly _tag: "TouchStart"
+      readonly point: TouchPoint
+      readonly insideModal: boolean
+    }
   | { readonly _tag: "TouchMove"; readonly point: TouchPoint }
-  | { readonly _tag: "TouchEnd"; readonly nowMs: number; readonly insideModal: boolean }
+  | {
+      readonly _tag: "TouchEnd"
+      readonly nowMs: number
+      readonly insideModal: boolean
+    }
   | { readonly _tag: "TouchCancel" }
 
 const IosTouchEvent = Data.taggedEnum<IosTouchGuardEvent>()
@@ -69,7 +77,13 @@ export const reduceIosTouchGuard = (
       TouchStart: (ev) => {
         if (!ev.insideModal) {
           return {
-            state: { ...state, active: false, start: null, wobblingTap: false, moved: false },
+            state: {
+              ...state,
+              active: false,
+              start: null,
+              wobblingTap: false,
+              moved: false
+            },
             preventDefault: false,
             synthesizeClick: false
           }
@@ -121,14 +135,22 @@ export const reduceIosTouchGuard = (
             start: null,
             wobblingTap: false,
             moved: false,
-            lastSyntheticClickMs: shouldClick ? ev.nowMs : state.lastSyntheticClickMs
+            lastSyntheticClickMs: shouldClick
+              ? ev.nowMs
+              : state.lastSyntheticClickMs
           },
           preventDefault: false,
           synthesizeClick: shouldClick
         }
       },
       TouchCancel: () => ({
-        state: { ...state, active: false, start: null, wobblingTap: false, moved: false },
+        state: {
+          ...state,
+          active: false,
+          start: null,
+          wobblingTap: false,
+          moved: false
+        },
         preventDefault: false,
         synthesizeClick: false
       })
@@ -169,10 +191,13 @@ export const resolveInteractiveTapTarget = (
   const el = target instanceof Element ? target : null
   if (el === null || !modalRoot.contains(el)) return null
   const disabledAncestor = el.closest(':disabled, [aria-disabled="true"]')
-  if (disabledAncestor !== null && modalRoot.contains(disabledAncestor)) return null
+  if (disabledAncestor !== null && modalRoot.contains(disabledAncestor))
+    return null
   const match = el.closest(INTERACTIVE_SELECTOR)
   if (match === null || !modalRoot.contains(match)) return null
-  return typeof HTMLElement !== "undefined" && match instanceof HTMLElement ? match : null
+  return typeof HTMLElement !== "undefined" && match instanceof HTMLElement
+    ? match
+    : null
 }
 
 /**
@@ -190,15 +215,23 @@ export const bindIosModalTouchGuard = (
   const onTouchStart = (ev: TouchEvent) => {
     const t = ev.touches.length === 1 ? ev.touches[0] : undefined
     if (t === undefined) {
-      state = reduceIosTouchGuard(state, IosTouchEvent.TouchCancel(), config).state
+      state = reduceIosTouchGuard(
+        state,
+        IosTouchEvent.TouchCancel(),
+        config
+      ).state
       startTarget = null
       return
     }
-    const insideModal = ev.target instanceof Node && modalRoot.contains(ev.target)
+    const insideModal =
+      ev.target instanceof Node && modalRoot.contains(ev.target)
     startTarget = ev.target
     state = reduceIosTouchGuard(
       state,
-      IosTouchEvent.TouchStart({ point: { x: t.clientX, y: t.clientY }, insideModal }),
+      IosTouchEvent.TouchStart({
+        point: { x: t.clientX, y: t.clientY },
+        insideModal
+      }),
       config
     ).state
   }
@@ -219,7 +252,8 @@ export const bindIosModalTouchGuard = (
 
   const onTouchEnd = (ev: TouchEvent) => {
     if (!state.active) return
-    const insideModal = ev.target instanceof Node && modalRoot.contains(ev.target)
+    const insideModal =
+      ev.target instanceof Node && modalRoot.contains(ev.target)
     const decision = reduceIosTouchGuard(
       state,
       IosTouchEvent.TouchEnd({ nowMs: Date.now(), insideModal }),
@@ -237,7 +271,11 @@ export const bindIosModalTouchGuard = (
   }
 
   const onTouchCancel = () => {
-    state = reduceIosTouchGuard(state, IosTouchEvent.TouchCancel(), config).state
+    state = reduceIosTouchGuard(
+      state,
+      IosTouchEvent.TouchCancel(),
+      config
+    ).state
     startTarget = null
   }
 

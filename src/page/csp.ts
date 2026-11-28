@@ -2,8 +2,8 @@ import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
-import { preferencesScript } from './preferences.js';
-import type { PreferenceSpec } from './preferences.js';
+import { preferencesScript } from "./preferences.js"
+import type { PreferenceSpec } from "./preferences.js"
 
 export interface CspConfig {
   /** Nonce applied to inline `<script>` and `<style>` elements. */
@@ -34,8 +34,10 @@ const escapeAttr = (value: string): string =>
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
 
-const escapeInlineTagBody = (body: string, tagName: "script" | "style"): string =>
-  body.replace(new RegExp(`</${tagName}`, "gi"), `<\\/${tagName}`)
+const escapeInlineTagBody = (
+  body: string,
+  tagName: "script" | "style"
+): string => body.replace(new RegExp(`</${tagName}`, "gi"), `<\\/${tagName}`)
 
 const nonceAttribute = (nonce: string | undefined): string =>
   nonce !== undefined && nonce.length > 0 ? ` nonce="${escapeAttr(nonce)}"` : ""

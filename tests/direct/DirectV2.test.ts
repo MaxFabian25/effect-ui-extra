@@ -20,8 +20,14 @@ describe("computeAutoScroll", () => {
   })
 
   test("accelerates smoothly near container edges and stops at scroll limits", () => {
-    const nearLeft = computeAutoScroll({ x: 112, y: 250 }, box, { edgePx: 48, maxSpeedPx: 20 })
-    const atLeft = computeAutoScroll({ x: 100, y: 250 }, box, { edgePx: 48, maxSpeedPx: 20 })
+    const nearLeft = computeAutoScroll({ x: 112, y: 250 }, box, {
+      edgePx: 48,
+      maxSpeedPx: 20
+    })
+    const atLeft = computeAutoScroll({ x: 100, y: 250 }, box, {
+      edgePx: 48,
+      maxSpeedPx: 20
+    })
     expect(nearLeft.active).toBe(true)
     expect(nearLeft.dx).toBeLessThan(0)
     expect(atLeft.dx).toBe(-20)
@@ -30,11 +36,19 @@ describe("computeAutoScroll", () => {
     const blockedLeft = computeAutoScroll({ x: 100, y: 250 }, box, {
       edgePx: 48,
       maxSpeedPx: 20,
-      limits: { scrollLeft: 0, scrollTop: 50, maxScrollLeft: 500, maxScrollTop: 500 }
+      limits: {
+        scrollLeft: 0,
+        scrollTop: 50,
+        maxScrollLeft: 500,
+        maxScrollTop: 500
+      }
     })
     expect(blockedLeft).toEqual({ dx: 0, dy: 0, active: false })
 
-    const bottomRight = computeAutoScroll({ x: 500, y: 400 }, box, { edgePx: 40, maxSpeedPx: 16 })
+    const bottomRight = computeAutoScroll({ x: 500, y: 400 }, box, {
+      edgePx: 40,
+      maxSpeedPx: 16
+    })
     expect(bottomRight).toEqual({ dx: 16, dy: 16, active: true })
   })
 })

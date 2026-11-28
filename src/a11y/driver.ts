@@ -27,18 +27,15 @@ const isDomTarget = (target: A11yTarget): target is DomTarget =>
   typeof target === "object" &&
   target !== null &&
   "container" in target &&
-  isDomElement((target).container)
+  isDomElement(target.container)
 
 const isPlayTarget = (target: A11yTarget): target is AnyHtmlPlay =>
   typeof target === "object" &&
   target !== null &&
   "root" in target &&
-  typeof (target).keydown === "function"
+  typeof target.keydown === "function"
 
-const exactLocator = (
-  root: NodeLike,
-  node: NodeLike
-): Locator.Locator => ({
+const exactLocator = (root: NodeLike, node: NodeLike): Locator.Locator => ({
   description: describeNode(root, node),
   all: <N extends Locator.Node>(searchRoot: N): ReadonlyArray<N> =>
     Locator.elements(searchRoot).filter((el) => Object.is(el, node))
@@ -46,7 +43,11 @@ const exactLocator = (
 
 const hasPreventDefaultKeydown = (node: NodeLike): boolean => {
   if (!isTestElement(node)) return false
-  for (let at: NodeLike | undefined = node; at !== undefined; at = getParent(at)) {
+  for (
+    let at: NodeLike | undefined = node;
+    at !== undefined;
+    at = getParent(at)
+  ) {
     if (!isTestElement(at)) continue
     if (Object.hasOwn(at.handlers, "keydown")) {
       return at.eventOptions.keydown?.preventDefault === true
@@ -85,7 +86,7 @@ const makePlayDriver = (
   const runStep = (
     step: Effect.Effect<void, Play.StepError, never>
   ): Effect.Effect<{ readonly reached: boolean; readonly handled: boolean }> =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const exit = yield* Effect.exit(step)
       if (Exit.isFailure(exit)) {
         return { reached: false, handled: false }
@@ -95,7 +96,7 @@ const makePlayDriver = (
     })
 
   const click = (node: NodeLike): Effect.Effect<boolean> =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const loc = exactLocator(play.root.container, node)
       const res = yield* runStep(play.click(loc))
       if (res.reached) return res.handled
@@ -103,7 +104,7 @@ const makePlayDriver = (
     })
 
   const keyboardClick = (node: NodeLike): Effect.Effect<boolean> =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const loc = exactLocator(play.root.container, node)
       const res = yield* runStep(
         play.fire(loc, "click", {
@@ -122,7 +123,7 @@ const makePlayDriver = (
     })
 
   const focus = (node: NodeLike): Effect.Effect<boolean> =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       localActive = node
       if (tracker !== undefined && isTestElement(node)) {
         const prev = tracker.activeElement()
@@ -141,17 +142,18 @@ const makePlayDriver = (
     key: string,
     modifiers?: KeyModifiers
   ): Effect.Effect<boolean> =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const loc = exactLocator(play.root.container, node)
       const willPrevent = hasPreventDefaultKeydown(node)
-      const details = modifiers === undefined
-        ? undefined
-        : {
-            shift: modifiers.shift ?? false,
-            ctrl: modifiers.ctrl ?? false,
-            alt: modifiers.alt ?? false,
-            meta: modifiers.meta ?? false
-          }
+      const details =
+        modifiers === undefined
+          ? undefined
+          : {
+              shift: modifiers.shift ?? false,
+              ctrl: modifiers.ctrl ?? false,
+              alt: modifiers.alt ?? false,
+              meta: modifiers.meta ?? false
+            }
       const res = yield* runStep(play.keydown(loc, key, details))
       const prevented = res.handled && willPrevent
       if (!prevented) {
@@ -171,7 +173,7 @@ const makePlayDriver = (
     key: string,
     modifiers?: KeyModifiers
   ): Effect.Effect<boolean> =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const loc = exactLocator(play.root.container, node)
       const res = yield* runStep(
         play.fire(loc, "keyup", {
@@ -215,7 +217,7 @@ const makeDomDriver = (
   const doc = container.ownerDocument
 
   const click = (node: NodeLike): Effect.Effect<boolean> =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       if (!isDomElement(node) || isHardDisabled(node)) return false
       const PointerCtor =
         typeof PointerEvent !== "undefined" ? PointerEvent : MouseEvent
@@ -266,7 +268,7 @@ const makeDomDriver = (
     })
 
   const focus = (node: NodeLike): Effect.Effect<boolean> =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       if (!isDomElement(node) || isHardDisabled(node)) return false
       if (typeof HTMLElement !== "undefined" && node instanceof HTMLElement) {
         node.focus()
@@ -280,7 +282,7 @@ const makeDomDriver = (
     key: string,
     modifiers?: KeyModifiers
   ): Effect.Effect<boolean> =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       if (!isDomElement(node)) return false
       const event = new KeyboardEvent("keydown", {
         key,
@@ -329,7 +331,7 @@ const makeDomDriver = (
     key: string,
     modifiers?: KeyModifiers
   ): Effect.Effect<boolean> =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       if (!isDomElement(node)) return false
       const event = new KeyboardEvent("keyup", {
         key,
@@ -361,7 +363,7 @@ export const resolveDriver = (
   target: A11yTarget,
   settleOverride?: Effect.Effect<void>
 ): Effect.Effect<A11yDriver> =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     if (isPlayTarget(target)) {
       const tracker = Option.getOrUndefined(
         yield* Effect.serviceOption(FocusTracker)
