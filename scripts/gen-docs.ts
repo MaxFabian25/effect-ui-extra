@@ -9,6 +9,7 @@ const PackageJsonSchema = Schema.Struct({
   description: Schema.String,
   exports: Schema.Record(Schema.String, Schema.Unknown)
 })
+// oxlint-disable-next-line anti-slop/require-excess-property-error -- package.json carries standard npm fields beyond name/version/description
 const pkg = Schema.decodeUnknownSync(PackageJsonSchema)(
   JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8"))
 )
@@ -168,7 +169,7 @@ Version: \`${pkg.version}\` (generated from \`src/\` via \`bun run gen:docs\`; r
    - \`checkServer(Component, props)\` from \`effect-ui-extra/page\`
    - \`auditThemeContrast(themeContrastPairs(tokens))\` from \`effect-ui-extra/theme\`
 4. **Keep secrets redacted.** Use \`PasswordInput\` (\`Schema.Redacted\`) and \`PageObserver\`/\`PageHistory\` redaction so secrets never serialize into SSR state or undo logs.
-5. **Respect Effect 4 conventions.** \`Stream.runCollect\` returns \`Array<A>\` directly, \`Queue.offerUnsafe(queue, value)\` is a module function, and forked test fibers that must register before \`TestHost.settle\` need \`{ startImmediately: true }\`.
+5. **Respect Effect 4 conventions.** Read \`node_modules/effect/AGENTS.md\` before editing Effect code. \`Stream.runCollect\` returns \`Array<A>\` directly, \`Queue.offerUnsafe(queue, value)\` is a module function, and forked test fibers that must register before \`TestHost.settle\` need \`{ startImmediately: true }\`.
 
 ## Subpath reference
 

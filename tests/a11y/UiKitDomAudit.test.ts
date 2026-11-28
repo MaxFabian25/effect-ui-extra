@@ -144,12 +144,7 @@ afterAll(async () => {
   }
 })
 
-const tick = Effect.promise(
-  () =>
-    new Promise<void>((r) => {
-      setTimeout(r, 40)
-    })
-)
+const tick = Effect.sleep("40 millis")
 
 const mountDom = <Props, Model, Msg, Events>(
   component: Component.Members<
@@ -160,6 +155,7 @@ const mountDom = <Props, Model, Msg, Events>(
     Events,
     never,
     Html.Elements,
+    // oxlint-disable-next-line typescript/no-explicit-any -- Component.Members children type parameter is invariant across arbitrary widget mounts
     any,
     never
   >,

@@ -45,7 +45,7 @@ export interface LiveAnnouncerService {
 export class LiveAnnouncer extends Context.Service<
   LiveAnnouncer,
   LiveAnnouncerService
->()("effect-ui-page/LiveAnnouncer") {}
+>()("effect-ui-extra/page/liveAnnouncer") {}
 
 export const makeLiveAnnouncer: Effect.Effect<LiveAnnouncerService> =
   Effect.gen(function* () {

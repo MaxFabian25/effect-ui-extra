@@ -173,7 +173,7 @@ export interface ShortcutRegistryService {
 export class ShortcutRegistry extends Context.Service<
   ShortcutRegistry,
   ShortcutRegistryService
->()("effect-ui-page/ShortcutRegistry") {}
+>()("effect-ui-extra/page/shortcuts/ShortcutRegistry") {}
 
 export const makeShortcutRegistry: Effect.Effect<ShortcutRegistryService> =
   Effect.sync(() => {

@@ -89,7 +89,7 @@ export interface InputModalityService {
 export class InputModalityTracker extends Context.Service<
   InputModalityTracker,
   InputModalityService
->()("@effect-ui-page/InputModalityTracker") {}
+>()("effect-ui-extra/page/pointerKind/InputModalityTracker") {}
 
 export const makeInputModality = (
   initial: ModalityState = { pointerKind: "fine", modality: "pointer" }

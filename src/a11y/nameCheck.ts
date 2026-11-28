@@ -1,3 +1,4 @@
+import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import {
   allElements,
@@ -49,19 +50,16 @@ export interface AccessibleNameViolation {
   readonly message: string
 }
 
-export class AccessibleNameError extends Error {
-  readonly _tag = "AccessibleNameError"
+export class AccessibleNameError extends Data.TaggedError(
+  "AccessibleNameError"
+)<{
   readonly violations: ReadonlyArray<AccessibleNameViolation>
-
-  constructor(violations: ReadonlyArray<AccessibleNameViolation>) {
-    const summary = violations
+}> {
+  override get message(): string {
+    const summary = this.violations
       .map((v) => `  - [${v.rule}] ${v.element}: ${v.message}`)
       .join("\n")
-    super(
-      `Accessible name check failed (${violations.length} violation(s)):\n${summary}`
-    )
-    this.name = "AccessibleNameError"
-    this.violations = violations
+    return `Accessible name check failed (${this.violations.length} violation(s)):\n${summary}`
   }
 }
 
@@ -161,6 +159,6 @@ export const checkAccessibleNames = (
   Effect.gen(function* () {
     const violations = yield* auditAccessibleNames(target, options)
     if (violations.length > 0) {
-      return yield* Effect.fail(new AccessibleNameError(violations))
+      return yield* new AccessibleNameError({ violations })
     }
   })

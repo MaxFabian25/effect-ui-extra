@@ -203,12 +203,7 @@ const makePlayDriver = (
   }
 }
 
-const defaultDomSettle: Effect.Effect<void> = Effect.promise(
-  () =>
-    new Promise<void>((resolve) => {
-      setTimeout(resolve, 25)
-    })
-)
+const defaultDomSettle: Effect.Effect<void> = Effect.sleep("25 millis")
 
 const makeDomDriver = (
   container: globalThis.Element,

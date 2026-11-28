@@ -1,3 +1,4 @@
+import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 
 export type MarkupViolationRule =
@@ -14,17 +15,15 @@ export interface MarkupViolation {
   readonly attr?: string | undefined
 }
 
-export class MarkupViolationError extends Error {
-  readonly _tag = "MarkupViolationError"
+export class MarkupViolationError extends Data.TaggedError(
+  "MarkupViolationError"
+)<{
   readonly violations: ReadonlyArray<MarkupViolation>
-  constructor(violations: ReadonlyArray<MarkupViolation>) {
-    super(
-      `Markup audit failed with ${violations.length} violation(s):\n${violations
-        .map((v) => `  - [${v.rule}] ${v.message}`)
-        .join("\n")}`
-    )
-    this.name = "MarkupViolationError"
-    this.violations = violations
+}> {
+  override get message(): string {
+    return `Markup audit failed with ${this.violations.length} violation(s):\n${this.violations
+      .map((v) => `  - [${v.rule}] ${v.message}`)
+      .join("\n")}`
   }
 }
 
@@ -214,5 +213,5 @@ export const checkMarkup = (
   const violations = auditMarkup(html)
   return violations.length === 0
     ? Effect.void
-    : Effect.fail(new MarkupViolationError(violations))
+    : Effect.fail(new MarkupViolationError({ violations }))
 }

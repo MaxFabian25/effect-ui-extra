@@ -1,23 +1,12 @@
 {
+  "extends": "effect-config/tsconfig/ui.json",
   "compilerOptions": {
     "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "lib": ["ES2022", "DOM"],
     "types": ["bun"],
-    "strict": true,
-    "exactOptionalPropertyTypes": true,
-    "noUncheckedIndexedAccess": true,
-    "skipLibCheck": true,
-    "noEmit": true,
-    "plugins": [
-      {
-        "name": "@effect/language-service",
-        "diagnostics": false,
-        "includeSuggestionsInTsc": false,
-        "allowedExperimentalApis": ["@effect/ui", "@effect/ui-kit"]
-      }
-    ]
+    "allowImportingTsExtensions": false
   },
   "include": ["src", "tests", "scripts"]
 }

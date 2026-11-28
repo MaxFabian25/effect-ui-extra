@@ -96,7 +96,7 @@ export interface PageObserverService {
 export class PageObserver extends Context.Service<
   PageObserver,
   PageObserverService
->()("effect-ui-page/PageObserver") {}
+>()("effect-ui-extra/page/observe/PageObserver") {}
 
 interface StagedEntry {
   readonly initialPrevious: unknown

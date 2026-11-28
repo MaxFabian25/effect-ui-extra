@@ -86,7 +86,7 @@ export interface OverlaysService {
 }
 
 export class Overlays extends Context.Service<Overlays, OverlaysService>()(
-  "effect-ui-page/Overlays"
+  "effect-ui-extra/page/overlays"
 ) {}
 
 interface InternalItem {
