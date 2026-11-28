@@ -101,7 +101,10 @@ export const DEFAULT_UI_CONFIG: ProjectUiConfig = {
   installed: []
 }
 
-export const decodeProjectUiConfig = Schema.decodeUnknownSync(ProjectUiConfigSchema)
+export const decodeProjectUiConfig = Schema.decodeUnknownSync(
+  ProjectUiConfigSchema,
+  { onExcessProperty: "error" }
+)
 export const encodeProjectUiConfig = Schema.encodeSync(ProjectUiConfigSchema)
 export const decodePresetName = Schema.decodeUnknownSync(PresetNameSchema)
 export const decodeIconPack = Schema.decodeUnknownSync(IconPackSchema)
