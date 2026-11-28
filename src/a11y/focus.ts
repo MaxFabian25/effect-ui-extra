@@ -21,7 +21,7 @@ export interface FocusTrackerService {
 export class FocusTracker extends Context.Service<
   FocusTracker,
   FocusTrackerService
->()("effect-ui-extra/a11y/FocusTracker") {}
+>()("effect-ui-extra/a11y/focus/FocusTracker") {}
 
 const isTestElement = (value: unknown): value is TestHost.TestElement =>
   Predicate.isTagged(value, "Element")

@@ -84,7 +84,7 @@ export interface PageHistoryService {
 export class PageHistory extends Context.Service<
   PageHistory,
   PageHistoryService
->()("effect-ui-page/PageHistory") {}
+>()("effect-ui-extra/page/history/PageHistory") {}
 
 export const makePageHistory = (
   observer: PageObserverService,

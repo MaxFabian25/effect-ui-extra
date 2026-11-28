@@ -55,6 +55,7 @@ try {
       }
     }
 
+    // oxlint-disable-next-line anti-slop/require-excess-property-error -- package.json carries standard npm fields beyond the subset validated here
     const rawPkg = Schema.decodeUnknownSync(PackageJsonSchema)(
       JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8"))
     )
@@ -82,7 +83,8 @@ try {
       })
       const publishConfig =
         rawPkg["publishConfig"] !== undefined
-          ? Schema.decodeUnknownSync(PublishConfigSchema)(
+          ? // oxlint-disable-next-line anti-slop/require-excess-property-error -- publishConfig may carry standard registry fields alongside exports
+            Schema.decodeUnknownSync(PublishConfigSchema)(
               rawPkg["publishConfig"]
             )
           : undefined

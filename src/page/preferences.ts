@@ -29,7 +29,7 @@ export interface PreferenceStorageService {
 export class PreferenceStorage extends Context.Service<
   PreferenceStorage,
   PreferenceStorageService
->()("effect-ui-page/PreferenceStorage") {}
+>()("effect-ui-extra/page/preferences/PreferenceStorage") {}
 
 export interface MemoryStorageHandle extends PreferenceStorageService {
   /** Simulates another browser tab updating or removing a stored key. */

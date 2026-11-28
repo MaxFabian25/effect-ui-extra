@@ -106,6 +106,13 @@ export const decodeProjectUiConfig = Schema.decodeUnknownSync(
   { onExcessProperty: "error" }
 )
 export const encodeProjectUiConfig = Schema.encodeSync(ProjectUiConfigSchema)
-export const decodePresetName = Schema.decodeUnknownSync(PresetNameSchema)
-export const decodeIconPack = Schema.decodeUnknownSync(IconPackSchema)
-export const decodePresetSpec = Schema.decodeUnknownSync(PresetSpecSchema)
+const strict = { onExcessProperty: "error" } as const
+export const decodePresetName = Schema.decodeUnknownSync(
+  PresetNameSchema,
+  strict
+)
+export const decodeIconPack = Schema.decodeUnknownSync(IconPackSchema, strict)
+export const decodePresetSpec = Schema.decodeUnknownSync(
+  PresetSpecSchema,
+  strict
+)

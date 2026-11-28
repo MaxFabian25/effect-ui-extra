@@ -102,9 +102,9 @@ if (writeBudget) {
   process.exit(0)
 }
 
-const budget = Schema.decodeUnknownSync(SizeBudgetSchema)(
-  JSON.parse(readFileSync(BUDGET_PATH, "utf8"))
-)
+const budget = Schema.decodeUnknownSync(SizeBudgetSchema, {
+  onExcessProperty: "error"
+})(JSON.parse(readFileSync(BUDGET_PATH, "utf8")))
 let failed = false
 
 for (const t of TARGETS) {

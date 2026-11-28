@@ -21,7 +21,7 @@ export interface CspConfig {
  * without threading it manually through every component.
  */
 export class CspContext extends Context.Service<CspContext, CspConfig>()(
-  "effect-ui-page/CspContext"
+  "effect-ui-extra/page/csp/CspContext"
 ) {}
 
 export const cspLayer = (config: CspConfig): Layer.Layer<CspContext> =>

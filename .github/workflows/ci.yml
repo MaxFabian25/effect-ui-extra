@@ -10,11 +10,7 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.4.5"
-      - run: bun install --frozen-lockfile
-      - run: bun run verify
+    uses: MaxFabian25/effect-config/.github/workflows/effect-verify.yml@ebb7775ee8959fa2581526622fca2cb420a4f430
+    with:
+      run-faults: true
+      test-command: "bun run build && bun test && bun run check:docs && bun run check:consumer && bun run check:size"

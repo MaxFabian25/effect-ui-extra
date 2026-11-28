@@ -66,6 +66,7 @@ export const auditServer = <
   R,
   V extends View.Elements = Html.Elements
 >(
+  // oxlint-disable-next-line typescript/no-explicit-any -- Component.Members children slot is invariant across arbitrary component trees
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> &
     BrowserHost.HtmlRoot<V>,
   props: Props,
@@ -119,6 +120,7 @@ export const auditServer = <
       sleep: (duration) =>
         Effect.callback((resume) => {
           const ms = Math.max(0, Duration.toMillis(duration))
+          // oxlint-disable-next-line effecttsgo/global-timers-in-effect -- isolated Clock.Clock.sleep implementation delegates directly to setTimeout
           const timer = setTimeout(() => resume(Effect.void), ms)
           return Effect.sync(() => clearTimeout(timer))
         })
@@ -249,6 +251,7 @@ export const checkServer = <
   R,
   V extends View.Elements = Html.Elements
 >(
+  // oxlint-disable-next-line typescript/no-explicit-any -- Component.Members children slot is invariant across arbitrary component trees
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> &
     BrowserHost.HtmlRoot<V>,
   props: Props,

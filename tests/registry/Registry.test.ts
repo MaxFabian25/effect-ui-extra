@@ -109,8 +109,15 @@ const McpContentSchema = Schema.Struct({
   content: Schema.Array(Schema.Struct({ text: Schema.String }))
 })
 
+const decodePartial = <S extends Schema.Decoder<unknown>>(
+  schema: S,
+  input: unknown
+): S["Type"] =>
+  // oxlint-disable-next-line anti-slop/require-excess-property-error -- test assertions inspect selected fields from full MCP JSON-RPC responses
+  Schema.decodeUnknownSync(schema)(input)
+
 const readMcpText = (res: JsonRpcResponse | null): string => {
-  const decoded = Schema.decodeUnknownSync(McpContentSchema)(res?.result)
+  const decoded = decodePartial(McpContentSchema, res?.result)
   const first = decoded.content[0]
   if (first === undefined) throw new Error("Expected MCP text content")
   return first.text
@@ -604,9 +611,10 @@ describe("Registry catalog and CLI workflow", () => {
       method: "initialize"
     })
     expect(init?.error).toBeUndefined()
-    const initResult = Schema.decodeUnknownSync(
-      Schema.Struct({ serverInfo: Schema.Struct({ name: Schema.String }) })
-    )(init?.result)
+    const initResult = decodePartial(
+      Schema.Struct({ serverInfo: Schema.Struct({ name: Schema.String }) }),
+      init?.result
+    )
     expect(initResult.serverInfo.name).toBe("effect-ui-registry")
 
     expect(
@@ -621,9 +629,10 @@ describe("Registry catalog and CLI workflow", () => {
       id: 3,
       method: "tools/list"
     })
-    const toolsResult = Schema.decodeUnknownSync(
-      Schema.Struct({ tools: Schema.Array(Schema.Unknown) })
-    )(tools?.result)
+    const toolsResult = decodePartial(
+      Schema.Struct({ tools: Schema.Array(Schema.Unknown) }),
+      tools?.result
+    )
     expect(toolsResult.tools.length).toBe(MCP_TOOL_DEFINITIONS.length)
 
     const listCall = handleMcpRequest({
@@ -632,9 +641,10 @@ describe("Registry catalog and CLI workflow", () => {
       method: "tools/call",
       params: { name: "list_items", arguments: { category: "blocks" } }
     })
-    const listPayload = Schema.decodeUnknownSync(
-      Schema.Struct({ count: Schema.Finite })
-    )(JSON.parse(readMcpText(listCall)))
+    const listPayload = decodePartial(
+      Schema.Struct({ count: Schema.Finite }),
+      JSON.parse(readMcpText(listCall))
+    )
     expect(listPayload.count).toBe(9)
 
     const searchCall = handleMcpRequest({
@@ -651,9 +661,10 @@ describe("Registry catalog and CLI workflow", () => {
       method: "tools/call",
       params: { name: "view_items", arguments: { names: ["dialog", "bubble"] } }
     })
-    const viewPayload = Schema.decodeUnknownSync(
-      Schema.Struct({ items: Schema.Array(Schema.Unknown) })
-    )(JSON.parse(readMcpText(viewCall)))
+    const viewPayload = decodePartial(
+      Schema.Struct({ items: Schema.Array(Schema.Unknown) }),
+      JSON.parse(readMcpText(viewCall))
+    )
     expect(viewPayload.items.length).toBe(2)
 
     const addCall = handleMcpRequest({
@@ -665,12 +676,13 @@ describe("Registry catalog and CLI workflow", () => {
         arguments: { names: ["block-dashboard"] }
       }
     })
-    const addPayload = Schema.decodeUnknownSync(
+    const addPayload = decodePartial(
       Schema.Struct({
         command: Schema.String,
         resolvedItems: Schema.Array(Schema.String)
-      })
-    )(JSON.parse(readMcpText(addCall)))
+      }),
+      JSON.parse(readMcpText(addCall))
+    )
     expect(addPayload.command).toBe("bunx effect-ui add block-dashboard")
     expect(addPayload.resolvedItems).toContain("sidebar")
 
@@ -680,9 +692,10 @@ describe("Registry catalog and CLI workflow", () => {
       method: "tools/call",
       params: { name: "list_presets", arguments: {} }
     })
-    const presetsPayload = Schema.decodeUnknownSync(
-      Schema.Struct({ presets: Schema.Array(Schema.Unknown) })
-    )(JSON.parse(readMcpText(presetsCall)))
+    const presetsPayload = decodePartial(
+      Schema.Struct({ presets: Schema.Array(Schema.Unknown) }),
+      JSON.parse(readMcpText(presetsCall))
+    )
     expect(presetsPayload.presets.length).toBe(8)
 
     const composeCall = handleMcpRequest({
@@ -699,9 +712,10 @@ describe("Registry catalog and CLI workflow", () => {
         }
       }
     })
-    const composePayload = Schema.decodeUnknownSync(
-      Schema.Struct({ code: Schema.String })
-    )(JSON.parse(readMcpText(composeCall)))
+    const composePayload = decodePartial(
+      Schema.Struct({ code: Schema.String }),
+      JSON.parse(readMcpText(composeCall))
+    )
     expect(composePayload.code).toBe("v1-rhea-stone-violet-lg")
 
     const docsCall = handleMcpRequest({
@@ -710,9 +724,10 @@ describe("Registry catalog and CLI workflow", () => {
       method: "tools/call",
       params: { name: "get_item_docs", arguments: { name: "chart-radar" } }
     })
-    const docsPayload = Schema.decodeUnknownSync(
-      Schema.Struct({ docs: Schema.String })
-    )(JSON.parse(readMcpText(docsCall)))
+    const docsPayload = decodePartial(
+      Schema.Struct({ docs: Schema.String }),
+      JSON.parse(readMcpText(docsCall))
+    )
     expect(docsPayload.docs).toContain("radarChart")
 
     const auditCall = handleMcpRequest({
@@ -721,18 +736,20 @@ describe("Registry catalog and CLI workflow", () => {
       method: "tools/call",
       params: { name: "get_audit_checklist", arguments: {} }
     })
-    const auditPayload = Schema.decodeUnknownSync(
-      Schema.Struct({ gates: Schema.Array(Schema.Unknown) })
-    )(JSON.parse(readMcpText(auditCall)))
+    const auditPayload = decodePartial(
+      Schema.Struct({ gates: Schema.Array(Schema.Unknown) }),
+      JSON.parse(readMcpText(auditCall))
+    )
     expect(auditPayload.gates.length).toBe(4)
 
     // Parse error and unknown method
     const badLine = handleMcpLine("{not-json")
     if (badLine === null)
       throw new Error("Expected JSON-RPC parse error response")
-    const parseErrPayload = Schema.decodeUnknownSync(
-      Schema.Struct({ error: Schema.Struct({ code: Schema.Finite }) })
-    )(JSON.parse(badLine))
+    const parseErrPayload = decodePartial(
+      Schema.Struct({ error: Schema.Struct({ code: Schema.Finite }) }),
+      JSON.parse(badLine)
+    )
     expect(parseErrPayload.error.code).toBe(-32700)
     expect(
       handleMcpRequest({ jsonrpc: "2.0", id: 10, method: "nope" })?.error?.code
