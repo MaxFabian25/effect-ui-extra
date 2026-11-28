@@ -14,6 +14,7 @@ import {
   buildCustomRegistry,
   composeVisualPreset,
   decodePresetCode,
+  decodeProjectUiConfig,
   encodePresetCode,
   generateCustomPresetCss,
   generateIconModule,
@@ -22,6 +23,7 @@ import {
   handleMcpRequest,
   listRegistryItems,
   listVisualPresets,
+  loadNamespacedItemSync,
   MCP_TOOL_DEFINITIONS,
   REGISTRY_ITEMS,
   resolveRegistryTree,
@@ -600,5 +602,57 @@ describe("Registry catalog and CLI workflow", () => {
     )(JSON.parse(badLine))
     expect(parseErrPayload.error.code).toBe(-32700)
     expect(handleMcpRequest({ jsonrpc: "2.0", id: 10, method: "nope" })?.error?.code).toBe(-32601)
+  })
+
+  it("rejects excess properties in project UI config, custom registry manifests, and registry items", () => {
+    expect(() =>
+      decodeProjectUiConfig({
+        preset: "nova",
+        dir: "src/ui",
+        cssPath: "src/ui/theme.css",
+        iconPack: "inline-svg",
+        installed: [],
+        unexpectedKey: true
+      })
+    ).toThrow()
+
+    const tmp = mkdtempSync(join(tmpdir(), "effect-ui-excess-prop-"))
+    try {
+      const manifestWithExcess = join(tmp, "manifest-excess.json")
+      writeFileSync(
+        manifestWithExcess,
+        JSON.stringify({
+          name: "acme-ui",
+          extraManifestKey: "nope",
+          items: []
+        }),
+        "utf8"
+      )
+      const manifestResult = validateCustomRegistry(manifestWithExcess)
+      expect(manifestResult.valid).toBe(false)
+      expect(manifestResult.errors.some((e) => e.includes("Schema validation failed"))).toBe(true)
+
+      const itemsDir = join(tmp, "reg", "items")
+      mkdirSync(itemsDir, { recursive: true })
+      writeFileSync(
+        join(itemsDir, "extra-item.json"),
+        JSON.stringify({
+          name: "extra-item",
+          title: "Extra Item",
+          category: "primitives",
+          description: "Has unknown property.",
+          registryDependencies: [],
+          dependencies: [],
+          files: [{ path: "extraItem.ts", content: "export const x = 1\n" }],
+          unexpectedItemKey: 123
+        }),
+        "utf8"
+      )
+      expect(() =>
+        loadNamespacedItemSync(tmp, { "@acme": "./reg" }, "@acme/extra-item")
+      ).toThrow()
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
   })
 })

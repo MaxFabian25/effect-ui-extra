@@ -9,7 +9,14 @@
     "exactOptionalPropertyTypes": true,
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "includeSuggestionsInTsc": false,
+        "allowedExperimentalApis": ["@effect/ui", "@effect/ui-kit"]
+      }
+    ]
   },
   "include": ["src", "tests", "scripts"]
 }

@@ -12,7 +12,10 @@ export const CustomRegistryManifestSchema = Schema.Struct({
 })
 export type CustomRegistryManifest = typeof CustomRegistryManifestSchema.Type
 
-const decodeCustomRegistryManifest = Schema.decodeUnknownSync(CustomRegistryManifestSchema)
+const decodeCustomRegistryManifest = Schema.decodeUnknownSync(
+  CustomRegistryManifestSchema,
+  { onExcessProperty: "error" }
+)
 
 export interface RegistryValidationResult {
   readonly valid: boolean
@@ -166,7 +169,9 @@ export const buildCustomRegistry = (
   }
 }
 
-const decodeRegistryItem = Schema.decodeUnknownSync(RegistryItemSchema)
+const decodeRegistryItem = Schema.decodeUnknownSync(RegistryItemSchema, {
+  onExcessProperty: "error"
+})
 
 export interface NamespacedRef {
   readonly namespace: string

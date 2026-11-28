@@ -104,7 +104,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "check": "tsc --noEmit",
+    "check": "effect-tsgo tsc --noEmit",
     "lint": "effect-tsgo oxlint --type-aware",
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "test": "bun test",
