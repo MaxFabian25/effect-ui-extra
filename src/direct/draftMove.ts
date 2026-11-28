@@ -16,7 +16,9 @@ export interface DraftCommitResult<Value> {
 }
 
 /** Creates an idle draft-move state wrapping the authoritative committed value. */
-export const initialDraftMove = <Value>(committed: Value): DraftMoveState<Value> => ({
+export const initialDraftMove = <Value>(
+  committed: Value
+): DraftMoveState<Value> => ({
   active: false,
   itemKey: null,
   source: null,
@@ -41,7 +43,8 @@ export const startDraftMove = <Value>(
 export const updateDraftMove = <Value>(
   state: DraftMoveState<Value>,
   nextDraft: Value
-): DraftMoveState<Value> => (state.active ? { ...state, draft: nextDraft } : state)
+): DraftMoveState<Value> =>
+  state.active ? { ...state, draft: nextDraft } : state
 
 /** Commits the preview draft as the new authoritative value and ends the move session. */
 export const commitDraftMove = <Value>(

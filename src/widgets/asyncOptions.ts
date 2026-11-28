@@ -36,7 +36,7 @@ export interface AsyncOptionsConfig<A, E> {
 export const makeAsyncOptionsLoader = <A, E = never>(
   config: AsyncOptionsConfig<A, E>
 ): Effect.Effect<AsyncOptionsLoader<A, E>> =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const debounceMs = Math.max(0, config.debounceMs ?? 150)
     const minQueryLength = Math.max(0, config.minQueryLength ?? 0)
 
@@ -47,14 +47,16 @@ export const makeAsyncOptionsLoader = <A, E = never>(
       error: undefined,
       requestId: 0
     })
-    const activeFiberRef = yield* Ref.make<Fiber.Fiber<void, never> | undefined>(undefined)
+    const activeFiberRef = yield* Ref.make<
+      Fiber.Fiber<void, never> | undefined
+    >(undefined)
 
     const setState = (next: AsyncOptionsState<A, E>) =>
       Ref.set(stateRef, next).pipe(
         Effect.tap(() => Effect.sync(() => config.onChange?.(next)))
       )
 
-    const interruptActive = Effect.gen(function*() {
+    const interruptActive = Effect.gen(function* () {
       const current = yield* Ref.getAndSet(activeFiberRef, undefined)
       if (current !== undefined) {
         yield* Fiber.interrupt(current)
@@ -62,7 +64,7 @@ export const makeAsyncOptionsLoader = <A, E = never>(
     })
 
     const search = (query: string): Effect.Effect<void> =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         yield* interruptActive
         const prev = yield* Ref.get(stateRef)
         const requestId = prev.requestId + 1
@@ -87,7 +89,7 @@ export const makeAsyncOptionsLoader = <A, E = never>(
         })
 
         const fiber = yield* Effect.forkDetach(
-          Effect.gen(function*() {
+          Effect.gen(function* () {
             if (debounceMs > 0) {
               yield* Effect.sleep(Duration.millis(debounceMs))
             }
@@ -119,7 +121,7 @@ export const makeAsyncOptionsLoader = <A, E = never>(
         yield* Ref.set(activeFiberRef, fiber)
       })
 
-    const cancel: Effect.Effect<void> = Effect.gen(function*() {
+    const cancel: Effect.Effect<void> = Effect.gen(function* () {
       yield* interruptActive
       const prev = yield* Ref.get(stateRef)
       if (prev.status === "loading") {

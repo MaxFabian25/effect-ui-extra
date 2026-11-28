@@ -62,15 +62,23 @@ const TimeHost = Html.component({
 describe("TimeInput", () => {
   it("parses, formats, steps segments, handles 12h period flip, and passes a11y + SSR", () =>
     runPlay(
-      Effect.gen(function*() {
-        expect(parseTimeString("09:05:15")).toEqual({ hours: 9, minutes: 5, seconds: 15 })
+      Effect.gen(function* () {
+        expect(parseTimeString("09:05:15")).toEqual({
+          hours: 9,
+          minutes: 5,
+          seconds: 15
+        })
         expect(parseTimeString("25:00")).toBeUndefined()
-        expect(formatTimeString(stepTimeSegment({ hours: 23, minutes: 59, seconds: 0 }, "hour", 1))).toBe("00:59")
+        expect(
+          formatTimeString(
+            stepTimeSegment({ hours: 23, minutes: 59, seconds: 0 }, "hour", 1)
+          )
+        ).toBe("00:59")
 
         yield* checkServer(TimeHost, {})
 
         yield* Effect.scoped(
-          Effect.gen(function*() {
+          Effect.gen(function* () {
             const play = yield* HtmlPlay.make(TimeHost, {})
             yield* checkAccessibleNames(play)
 
@@ -150,7 +158,9 @@ describe("InputHistory and inputHints", () => {
 const RatingHostMsg = UiSchema.TaggedEnum({ Set: { value: Schema.Finite } })
 const RatingHost = Html.component({
   name: "RatingHost",
-  props: Schema.Struct({ dir: Schema.optional(Schema.Literals(["ltr", "rtl"])) }),
+  props: Schema.Struct({
+    dir: Schema.optional(Schema.Literals(["ltr", "rtl"]))
+  }),
   model: Schema.Struct({ value: Schema.Finite }),
   message: RatingHostMsg
 }).make({
@@ -158,7 +168,12 @@ const RatingHost = Html.component({
   update: { Set: (_, { value }) => ({ value }) },
   view: (h, model) =>
     Rating(h, {
-      props: { label: "Satisfaction", value: model.value, max: 5, dir: h.props.dir },
+      props: {
+        label: "Satisfaction",
+        value: model.value,
+        max: 5,
+        dir: h.props.dir
+      },
       onEmit: { ValueChanged: ({ value }) => RatingHostMsg.Set({ value }) }
     })
 })
@@ -166,15 +181,18 @@ const RatingHost = Html.component({
 describe("Rating", () => {
   it("passes effect-ui-a11y radio-group, checkDirection (LTR/RTL), and checkAccessibleNames", () =>
     runPlay(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         yield* Effect.scoped(
-          Effect.gen(function*() {
+          Effect.gen(function* () {
             const play = yield* HtmlPlay.make(RatingHost, {})
             yield* checkPattern(play, "radio-group")
             yield* checkAccessibleNames(play)
           })
         )
-        yield* checkDirection((dir) => HtmlPlay.make(RatingHost, { dir }), "radio-group")
+        yield* checkDirection(
+          (dir) => HtmlPlay.make(RatingHost, { dir }),
+          "radio-group"
+        )
       })
     ))
 })
@@ -203,22 +221,30 @@ const ColorHost = Html.component({
 describe("ColorPicker (dogfooding effect-ui-theme)", () => {
   it("clamps OKLCH sliders to sRGB gamut, updates hex, computes WCAG contrast, and passes a11y + SSR", () =>
     runPlay(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         yield* checkServer(ColorHost, {})
 
         yield* Effect.scoped(
-          Effect.gen(function*() {
+          Effect.gen(function* () {
             const play = yield* HtmlPlay.make(ColorHost, {})
             yield* checkAccessibleNames(play)
 
-            const lightness = HtmlLocator.role("slider", { name: "Brand color Lightness" })
-            const hexInput = HtmlLocator.role("textbox", { name: "Brand color hex value" })
+            const lightness = HtmlLocator.role("slider", {
+              name: "Brand color Lightness"
+            })
+            const hexInput = HtmlLocator.role("textbox", {
+              name: "Brand color hex value"
+            })
 
             yield* play.keydown(lightness, "ArrowRight")
-            yield* play.expect(lightness).toHaveAttribute("aria-valuenow", "0.51")
+            yield* play
+              .expect(lightness)
+              .toHaveAttribute("aria-valuenow", "0.51")
 
             yield* play.type(lightness, "0.65")
-            yield* play.expect(lightness).toHaveAttribute("aria-valuenow", "0.65")
+            yield* play
+              .expect(lightness)
+              .toHaveAttribute("aria-valuenow", "0.65")
 
             yield* play.type(hexInput, "#000000")
             yield* play.expect(hexInput).toHaveValue("#000000")
@@ -238,7 +264,7 @@ describe("ColorPicker (dogfooding effect-ui-theme)", () => {
 describe("IME-safe Enter handling across text-input widgets", () => {
   it("ignores Enter while composing in InlineEdit, TokenInput, Command, and TriggerMenu", () =>
     runPlay(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         // 1. InlineEdit
         let inlineCommitted: string | undefined
         const InlineHost = Html.component({
@@ -263,9 +289,11 @@ describe("IME-safe Enter handling across text-input widgets", () => {
             })
         })
         yield* Effect.scoped(
-          Effect.gen(function*() {
+          Effect.gen(function* () {
             const play = yield* HtmlPlay.make(InlineHost, {})
-            yield* play.click(HtmlLocator.role("button", { name: "Title: Initial" }))
+            yield* play.click(
+              HtmlLocator.role("button", { name: "Title: Initial" })
+            )
             const input = HtmlLocator.role("textbox", { name: "Title" })
             yield* play.type(input, "東京")
             yield* play.keydown(input, "Enter", { composing: true })
@@ -281,7 +309,9 @@ describe("IME-safe Enter handling across text-input widgets", () => {
         const TokenHost = Html.component({
           name: "TokenImeHost",
           model: Schema.Struct({ tokens: Schema.Array(Schema.String) }),
-          message: UiSchema.TaggedEnum({ Set: { tokens: Schema.Array(Schema.String) } })
+          message: UiSchema.TaggedEnum({
+            Set: { tokens: Schema.Array(Schema.String) }
+          })
         }).make({
           init: () => ({ tokens: [] }),
           update: {
@@ -294,12 +324,15 @@ describe("IME-safe Enter handling across text-input widgets", () => {
             TokenInput(h, {
               props: { label: "Tags", tokens: [...model.tokens] },
               onEmit: {
-                TokensChanged: ({ tokens: next }) => ({ _tag: "Set" as const, tokens: [...next] })
+                TokensChanged: ({ tokens: next }) => ({
+                  _tag: "Set" as const,
+                  tokens: [...next]
+                })
               }
             })
         })
         yield* Effect.scoped(
-          Effect.gen(function*() {
+          Effect.gen(function* () {
             const play = yield* HtmlPlay.make(TokenHost, {})
             const input = HtmlLocator.role("textbox", { name: "Tags" })
             yield* play.type(input, "設計")
@@ -340,7 +373,7 @@ describe("IME-safe Enter handling across text-input widgets", () => {
             })
         })
         yield* Effect.scoped(
-          Effect.gen(function*() {
+          Effect.gen(function* () {
             const play = yield* HtmlPlay.make(CommandHost, {})
             const combobox = HtmlLocator.role("combobox", { name: "Commands" })
             yield* play.keydown(combobox, "Enter", { composing: true })
@@ -358,7 +391,11 @@ describe("IME-safe Enter handling across text-input widgets", () => {
           model: Schema.Struct({ text: Schema.String, caret: Schema.Finite }),
           message: UiSchema.TaggedEnum({
             Edited: { text: Schema.String, caret: Schema.Finite },
-            Applied: { value: Schema.String, text: Schema.String, caret: Schema.Finite }
+            Applied: {
+              value: Schema.String,
+              text: Schema.String,
+              caret: Schema.Finite
+            }
           })
         }).make({
           init: () => ({ text: "@al", caret: 3 }),
@@ -378,7 +415,11 @@ describe("IME-safe Enter handling across text-input widgets", () => {
                 suggestions: [{ value: "alice", label: "Alice" }]
               },
               onEmit: {
-                TextChanged: ({ text, caret }) => ({ _tag: "Edited" as const, text, caret }),
+                TextChanged: ({ text, caret }) => ({
+                  _tag: "Edited" as const,
+                  text,
+                  caret
+                }),
                 SuggestionApplied: ({ value, text, caret }) => ({
                   _tag: "Applied" as const,
                   value,
@@ -389,7 +430,7 @@ describe("IME-safe Enter handling across text-input widgets", () => {
             })
         })
         yield* Effect.scoped(
-          Effect.gen(function*() {
+          Effect.gen(function* () {
             const play = yield* HtmlPlay.make(TriggerHost, {})
             const combobox = HtmlLocator.role("combobox", { name: "Message" })
             yield* play.keydown(combobox, "Enter", { composing: true })

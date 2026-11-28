@@ -1,5 +1,5 @@
-import { UiSchema } from '@effect/ui';
-import type { Component } from '@effect/ui';
+import { UiSchema } from "@effect/ui"
+import type { Component } from "@effect/ui"
 import {
   Accordion,
   AccordionItem,
@@ -19,8 +19,8 @@ import { BrowserHost, Html } from "@effect/ui/html"
 import { afterAll, beforeAll, describe, it } from "bun:test"
 import { Effect, Schema } from "effect"
 import { GlobalWindow } from "happy-dom"
-import { checkDirection, checkPattern } from '../../src/a11y/index.js';
-import type { Direction } from '../../src/a11y/index.js';
+import { checkDirection, checkPattern } from "../../src/a11y/index.js"
+import type { Direction } from "../../src/a11y/index.js"
 
 let win: GlobalWindow | undefined
 const savedGlobals = new Map<string, PropertyDescriptor | undefined>()
@@ -80,26 +80,44 @@ beforeAll(() => {
   // Minimal popover shim for happy-dom (matching @effect/ui-kit test utils)
   const showing = new Set<Element>()
   const origMatches: unknown = Reflect.get(win.Element.prototype, "matches")
-  Reflect.set(win.HTMLElement.prototype, "showPopover", function(this: HTMLElement) {
-    this.dispatchEvent(Object.assign(new Event("beforetoggle"), { newState: "open" }))
-    showing.add(this)
-    const field = this.localName === "dialog"
-      ? ",input,button,select,textarea,a[href],[tabindex]:not([tabindex^='-'])"
-      : ""
-    this.querySelector<HTMLElement>("[autofocus]" + field)?.focus()
-  })
-  Reflect.set(win.HTMLElement.prototype, "hidePopover", function(this: HTMLElement) {
-    showing.delete(this)
-  })
-  Reflect.set(win.Element.prototype, "matches", function(this: Element, selector: string) {
-    return selector === ":popover-open"
-      ? showing.has(this)
-      : typeof origMatches === "function" && Boolean(Reflect.apply(origMatches, this, [selector]))
-  })
+  Reflect.set(
+    win.HTMLElement.prototype,
+    "showPopover",
+    function (this: HTMLElement) {
+      this.dispatchEvent(
+        Object.assign(new Event("beforetoggle"), { newState: "open" })
+      )
+      showing.add(this)
+      const field =
+        this.localName === "dialog"
+          ? ",input,button,select,textarea,a[href],[tabindex]:not([tabindex^='-'])"
+          : ""
+      this.querySelector<HTMLElement>("[autofocus]" + field)?.focus()
+    }
+  )
+  Reflect.set(
+    win.HTMLElement.prototype,
+    "hidePopover",
+    function (this: HTMLElement) {
+      showing.delete(this)
+    }
+  )
+  Reflect.set(
+    win.Element.prototype,
+    "matches",
+    function (this: Element, selector: string) {
+      return selector === ":popover-open"
+        ? showing.has(this)
+        : typeof origMatches === "function" &&
+            Boolean(Reflect.apply(origMatches, this, [selector]))
+    }
+  )
   // Suppress WebKit false positive from happy-dom CSS.supports while preserving CSS.escape
   const origCss: unknown = Reflect.get(win, "CSS")
   const escapeFn: unknown =
-    typeof origCss === "object" && origCss !== null ? Reflect.get(origCss, "escape") : undefined
+    typeof origCss === "object" && origCss !== null
+      ? Reflect.get(origCss, "escape")
+      : undefined
   Object.defineProperty(globalThis, "CSS", {
     configurable: true,
     writable: true,
@@ -147,7 +165,7 @@ const mountDom = <Props, Model, Msg, Events>(
   >,
   props: Props
 ) =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const container = yield* Effect.acquireRelease(
       Effect.sync(() => {
         const div = document.createElement("div")
@@ -180,16 +198,24 @@ const DialogDomDemo = Html.component({
       view: (d) =>
         h.div(
           d.trigger(h.button).children("Open dialog"),
-          d.portal(h.dialog)?.children(
-            d.backdrop(h.div),
-            d.viewport(h.div).children(
-              d.popup(h.div).children(
-                d.title(h.h2).children("Workspace settings"),
-                d.description(h.p).children("Manage project preferences."),
-                d.close(h.button).children("Close")
-              )
+          d
+            .portal(h.dialog)
+            ?.children(
+              d.backdrop(h.div),
+              d
+                .viewport(h.div)
+                .children(
+                  d
+                    .popup(h.div)
+                    .children(
+                      d.title(h.h2).children("Workspace settings"),
+                      d
+                        .description(h.p)
+                        .children("Manage project preferences."),
+                      d.close(h.button).children("Close")
+                    )
+                )
             )
-          )
         )
     })
 })
@@ -212,16 +238,22 @@ const AlertDialogDomDemo = Html.component({
       view: (d) =>
         h.div(
           d.trigger(h.button).children("Delete item"),
-          d.portal(h.dialog)?.children(
-            d.backdrop(h.div),
-            d.viewport(h.div).children(
-              d.popup(h.div).children(
-                d.title(h.h2).children("Delete item?"),
-                d.description(h.p).children("This cannot be undone."),
-                d.close(h.button).children("Cancel")
-              )
+          d
+            .portal(h.dialog)
+            ?.children(
+              d.backdrop(h.div),
+              d
+                .viewport(h.div)
+                .children(
+                  d
+                    .popup(h.div)
+                    .children(
+                      d.title(h.h2).children("Delete item?"),
+                      d.description(h.p).children("This cannot be undone."),
+                      d.close(h.button).children("Cancel")
+                    )
+                )
             )
-          )
         )
     })
 })
@@ -246,16 +278,26 @@ const TabsDomDemo = Html.component({
           },
           onEmit: { Selected: ({ value }) => TabsMsg.Selected({ value }) },
           view: (tabs) =>
-            tabs.root(h.div).children(
-              tabs.list(h.div).children(
-                tabs.tab({ element: h.button, value: "a" }).children("Alpha"),
-                tabs.tab({ element: h.button, value: "b" }).children("Beta"),
-                tabs.tab({ element: h.button, value: "c" }).children("Gamma")
-              ),
-              tabs.panel({ element: h.div, value: "a" })?.children("A"),
-              tabs.panel({ element: h.div, value: "b" })?.children("B"),
-              tabs.panel({ element: h.div, value: "c" })?.children("C")
-            )
+            tabs
+              .root(h.div)
+              .children(
+                tabs
+                  .list(h.div)
+                  .children(
+                    tabs
+                      .tab({ element: h.button, value: "a" })
+                      .children("Alpha"),
+                    tabs
+                      .tab({ element: h.button, value: "b" })
+                      .children("Beta"),
+                    tabs
+                      .tab({ element: h.button, value: "c" })
+                      .children("Gamma")
+                  ),
+                tabs.panel({ element: h.div, value: "a" })?.children("A"),
+                tabs.panel({ element: h.div, value: "b" })?.children("B"),
+                tabs.panel({ element: h.div, value: "c" })?.children("C")
+              )
         })
     })
 })
@@ -278,12 +320,23 @@ const RadioDomDemo = Html.component({
             value,
             items: [{ value: "a" }, { value: "b" }, { value: "c" }]
           },
-          onEmit: { Picked: ({ value: next }) => RadioMsg.Picked({ value: next }) },
+          onEmit: {
+            Picked: ({ value: next }) => RadioMsg.Picked({ value: next })
+          },
           view: (rg) =>
             rg.root(h.div.attr("aria-label", "Size")).children(
-              rg.radio({ element: h.button.attr("aria-label", "Small"), value: "a" }),
-              rg.radio({ element: h.button.attr("aria-label", "Medium"), value: "b" }),
-              rg.radio({ element: h.button.attr("aria-label", "Large"), value: "c" })
+              rg.radio({
+                element: h.button.attr("aria-label", "Small"),
+                value: "a"
+              }),
+              rg.radio({
+                element: h.button.attr("aria-label", "Medium"),
+                value: "b"
+              }),
+              rg.radio({
+                element: h.button.attr("aria-label", "Large"),
+                value: "c"
+              })
             )
         })
     })
@@ -302,13 +355,21 @@ const ToolbarDomDemo = Html.component({
       props: { direction: h.props.direction },
       view: () =>
         Toolbar(h, {
-          props: { items: [{ value: "cut" }, { value: "copy" }, { value: "paste" }] },
+          props: {
+            items: [{ value: "cut" }, { value: "copy" }, { value: "paste" }]
+          },
           view: (tb) =>
-            tb.root(h.div.attr("aria-label", "Clipboard")).children(
-              tb.button({ element: h.button, value: "cut" }).children("Cut"),
-              tb.button({ element: h.button, value: "copy" }).children("Copy"),
-              tb.button({ element: h.button, value: "paste" }).children("Paste")
-            )
+            tb
+              .root(h.div.attr("aria-label", "Clipboard"))
+              .children(
+                tb.button({ element: h.button, value: "cut" }).children("Cut"),
+                tb
+                  .button({ element: h.button, value: "copy" })
+                  .children("Copy"),
+                tb
+                  .button({ element: h.button, value: "paste" })
+                  .children("Paste")
+              )
         })
     })
 })
@@ -331,7 +392,9 @@ const SliderDomDemo = Html.component({
           onEmit: {
             Moved: ({ value: next }) => {
               const first: unknown = Array.isArray(next) ? next[0] : next
-              return SliderMsg.Moved({ value: typeof first === "number" ? first : 0 })
+              return SliderMsg.Moved({
+                value: typeof first === "number" ? first : 0
+              })
             },
             Committed: () => undefined
           },
@@ -374,11 +437,25 @@ const MenubarDomDemo = Html.component({
           props: { orientation: "horizontal" },
           view: (bar) =>
             bar.root(h.div).children(
-              ...([
-                ["file", [{ value: "new", label: "New" }, { value: "open", label: "Open" }]],
-                ["edit", [{ value: "copy", label: "Copy" }, { value: "paste", label: "Paste" }]],
-                ["view", [{ value: "zoom", label: "Zoom" }]]
-              ] as const).map(([name, items]) =>
+              ...(
+                [
+                  [
+                    "file",
+                    [
+                      { value: "new", label: "New" },
+                      { value: "open", label: "Open" }
+                    ]
+                  ],
+                  [
+                    "edit",
+                    [
+                      { value: "copy", label: "Copy" },
+                      { value: "paste", label: "Paste" }
+                    ]
+                  ],
+                  ["view", [{ value: "zoom", label: "Zoom" }]]
+                ] as const
+              ).map(([name, items]) =>
                 Menu(h, {
                   key: name,
                   props: { open: openMenu === name, items: [...items] },
@@ -393,13 +470,19 @@ const MenubarDomDemo = Html.component({
                   view: (menu) =>
                     h.div(
                       menu.trigger({ element: h.button }).children(name),
-                      menu.positioner(h.div).children(
-                        menu.popup(h.div).children(
-                          ...items.map((item) =>
-                            menu.item({ element: h.div, value: item.value }).children(item.label)
-                          )
+                      menu
+                        .positioner(h.div)
+                        .children(
+                          menu
+                            .popup(h.div)
+                            .children(
+                              ...items.map((item) =>
+                                menu
+                                  .item({ element: h.div, value: item.value })
+                                  .children(item.label)
+                              )
+                            )
                         )
-                      )
                     )
                 })
               )
@@ -442,15 +525,19 @@ const SelectDomDemo = Html.component({
         h.div(
           sel.label(h.div).children("Theme"),
           sel.trigger(h.button).children(sel.value(h.span)),
-          sel.positioner(h.div).children(
-            sel.popup(h.div).children(
-              ...selectDomItems.map(({ label, value }) =>
-                sel.item({ element: h.div, value }).children(
-                  sel.itemText(h.div).children(label)
+          sel
+            .positioner(h.div)
+            .children(
+              sel
+                .popup(h.div)
+                .children(
+                  ...selectDomItems.map(({ label, value }) =>
+                    sel
+                      .item({ element: h.div, value })
+                      .children(sel.itemText(h.div).children(label))
+                  )
                 )
-              )
             )
-          )
         )
     })
 })
@@ -495,27 +582,40 @@ const ComboboxDomDemo = Html.component({
         RequestedClose: () => ComboDomMsg.Closed(),
         Picked: ({ value }) => {
           const picked: unknown = Array.isArray(value) ? value[0] : value
-          return ComboDomMsg.Picked({ value: typeof picked === "string" ? picked : null })
+          return ComboDomMsg.Picked({
+            value: typeof picked === "string" ? picked : null
+          })
         },
-        RequestedInputValue: ({ inputValue }) => ComboDomMsg.Typed({ inputValue }),
+        RequestedInputValue: ({ inputValue }) =>
+          ComboDomMsg.Typed({ inputValue }),
         Highlighted: () => undefined,
         Settled: () => undefined
       },
       view: (cb) =>
         h.div(
-          cb.inputGroup(h.div).children(
-            cb.input(h.input.attr("aria-label", "Fruit")),
-            cb.trigger(h.button.attr("aria-label", "Open fruits")).children("v")
-          ),
-          cb.positioner(h.div).children(
-            cb.popup(h.div).children(
-              cb.list(h.div).children(
-                ...cb.items.map(({ label, value }) =>
-                  cb.item({ element: h.div, value }).children(label)
+          cb
+            .inputGroup(h.div)
+            .children(
+              cb.input(h.input.attr("aria-label", "Fruit")),
+              cb
+                .trigger(h.button.attr("aria-label", "Open fruits"))
+                .children("v")
+            ),
+          cb
+            .positioner(h.div)
+            .children(
+              cb
+                .popup(h.div)
+                .children(
+                  cb
+                    .list(h.div)
+                    .children(
+                      ...cb.items.map(({ label, value }) =>
+                        cb.item({ element: h.div, value }).children(label)
+                      )
+                    )
                 )
-              )
             )
-          )
         )
     })
 })
@@ -549,13 +649,21 @@ const MenuDomDemo = Html.component({
       view: (menu) =>
         h.div(
           menu.trigger({ element: h.button }).children("Edit"),
-          menu.positioner(h.div).children(
-            menu.popup(h.div).children(
-              menu.item({ element: h.div, value: "copy" }).children("Copy"),
-              menu.item({ element: h.div, value: "paste" }).children("Paste"),
-              menu.checkboxItem({ element: h.div, value: "wrap" }).children("Wrap lines")
+          menu
+            .positioner(h.div)
+            .children(
+              menu
+                .popup(h.div)
+                .children(
+                  menu.item({ element: h.div, value: "copy" }).children("Copy"),
+                  menu
+                    .item({ element: h.div, value: "paste" })
+                    .children("Paste"),
+                  menu
+                    .checkboxItem({ element: h.div, value: "wrap" })
+                    .children("Wrap lines")
+                )
             )
-          )
         )
     })
 })
@@ -576,20 +684,24 @@ const AccordionDomDemo = Html.component({
       onEmit: { Toggled: ({ value }) => AccordionDomMsg.Toggled({ value }) },
       view: (acc) =>
         acc.root(h.div).children(
-          ...([
-            ["a", "First", "First answer"],
-            ["b", "Second", "Second answer"]
-          ] as const).map(([value, title, body]) =>
+          ...(
+            [
+              ["a", "First", "First answer"],
+              ["b", "Second", "Second answer"]
+            ] as const
+          ).map(([value, title, body]) =>
             AccordionItem(h, {
               key: value,
               props: { value },
               view: (item) =>
-                item.root(h.div).children(
-                  item.header(h.h3).children(
-                    item.trigger(h.button).children(title)
-                  ),
-                  item.panel(h.div)?.children(body)
-                )
+                item
+                  .root(h.div)
+                  .children(
+                    item
+                      .header(h.h3)
+                      .children(item.trigger(h.button).children(title)),
+                    item.panel(h.div)?.children(body)
+                  )
             })
           )
         )
@@ -600,7 +712,7 @@ describe("@effect/ui-kit APG audit on BrowserHost (happy-dom, full onMount + act
   it("Dialog passes APG dialog pattern including Escape dismissal", () =>
     Effect.runPromise(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const target = yield* mountDom(DialogDomDemo, {})
           yield* checkPattern(target, "dialog")
         })
@@ -610,7 +722,7 @@ describe("@effect/ui-kit APG audit on BrowserHost (happy-dom, full onMount + act
   it("AlertDialog passes APG alertdialog pattern including Escape dismissal", () =>
     Effect.runPromise(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const target = yield* mountDom(AlertDialogDomDemo, {})
           yield* checkPattern(target, "alertdialog")
         })
@@ -660,7 +772,7 @@ describe("@effect/ui-kit APG audit on BrowserHost (happy-dom, full onMount + act
   it("Select passes APG combobox pattern in real DOM", () =>
     Effect.runPromise(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const target = yield* mountDom(SelectDomDemo, {})
           yield* checkPattern(target, "combobox")
         })
@@ -670,7 +782,7 @@ describe("@effect/ui-kit APG audit on BrowserHost (happy-dom, full onMount + act
   it("Combobox passes APG combobox pattern in real DOM", () =>
     Effect.runPromise(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const target = yield* mountDom(ComboboxDomDemo, {})
           yield* checkPattern(target, "combobox")
         })
@@ -680,7 +792,7 @@ describe("@effect/ui-kit APG audit on BrowserHost (happy-dom, full onMount + act
   it("Menu passes APG menu pattern in real DOM", () =>
     Effect.runPromise(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const target = yield* mountDom(MenuDomDemo, {})
           yield* checkPattern(target, "menu")
         })
@@ -690,7 +802,7 @@ describe("@effect/ui-kit APG audit on BrowserHost (happy-dom, full onMount + act
   it("Accordion passes APG accordion pattern in real DOM", () =>
     Effect.runPromise(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const target = yield* mountDom(AccordionDomDemo, {})
           yield* checkPattern(target, "accordion")
         })

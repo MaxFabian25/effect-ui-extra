@@ -50,7 +50,10 @@ export const PromptOverlayEntry = Schema.TaggedStruct("Prompt", {
   cancelLabel: Schema.String
 })
 
-export const OverlayEntry = Schema.Union([ConfirmOverlayEntry, PromptOverlayEntry])
+export const OverlayEntry = Schema.Union([
+  ConfirmOverlayEntry,
+  PromptOverlayEntry
+])
 export type OverlayEntry = typeof OverlayEntry.Type
 
 export type OverlayResult =
@@ -82,10 +85,9 @@ export interface OverlaysService {
   readonly dismiss: (id: string) => Effect.Effect<void>
 }
 
-export class Overlays extends Context.Service<
-  Overlays,
-  OverlaysService
->()("effect-ui-page/Overlays") {}
+export class Overlays extends Context.Service<Overlays, OverlaysService>()(
+  "effect-ui-page/Overlays"
+) {}
 
 interface InternalItem {
   readonly entry: OverlayEntry
@@ -93,8 +95,8 @@ interface InternalItem {
   readonly cancel: Effect.Effect<void>
 }
 
-export const makeOverlays: Effect.Effect<OverlaysService> =
-  Effect.gen(function*() {
+export const makeOverlays: Effect.Effect<OverlaysService> = Effect.gen(
+  function* () {
     let seq = 0
     let items: Array<InternalItem> = []
     const pubsub = yield* PubSub.unbounded<ReadonlyArray<OverlayEntry>>()
@@ -117,17 +119,18 @@ export const makeOverlays: Effect.Effect<OverlaysService> =
       decode: (result: OverlayResult) => A,
       cancelValue: A
     ): Effect.Effect<A> =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const item: InternalItem = {
           entry,
-          complete: (result) => Deferred.succeed(deferred, decode(result)).pipe(Effect.asVoid),
+          complete: (result) =>
+            Deferred.succeed(deferred, decode(result)).pipe(Effect.asVoid),
           cancel: Deferred.succeed(deferred, cancelValue).pipe(Effect.asVoid)
         }
         items.push(item)
         yield* notify()
         return yield* Deferred.await(deferred).pipe(
           Effect.onInterrupt(() =>
-            Effect.gen(function*() {
+            Effect.gen(function* () {
               const removed = removeById(entry.id)
               if (removed !== undefined) {
                 yield* notify()
@@ -138,7 +141,7 @@ export const makeOverlays: Effect.Effect<OverlaysService> =
       })
 
     const confirm = (options: ConfirmOptions): Effect.Effect<boolean> =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const id = `overlay-${++seq}`
         const deferred = yield* Deferred.make<boolean>()
         const entry: OverlayEntry = ConfirmOverlayEntry.make({
@@ -161,7 +164,7 @@ export const makeOverlays: Effect.Effect<OverlaysService> =
       })
 
     const prompt = (options: PromptOptions): Effect.Effect<string | null> =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const id = `overlay-${++seq}`
         const deferred = yield* Deferred.make<string | null>()
         const entry: OverlayEntry = PromptOverlayEntry.make({
@@ -186,7 +189,7 @@ export const makeOverlays: Effect.Effect<OverlaysService> =
       })
 
     const resolve = (id: string, result: OverlayResult): Effect.Effect<void> =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const removed = removeById(id)
         if (removed === undefined) return
         yield* removed.complete(result)
@@ -194,7 +197,7 @@ export const makeOverlays: Effect.Effect<OverlaysService> =
       })
 
     const dismiss = (id: string): Effect.Effect<void> =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const removed = removeById(id)
         if (removed === undefined) return
         yield* removed.cancel
@@ -209,7 +212,8 @@ export const makeOverlays: Effect.Effect<OverlaysService> =
       resolve,
       dismiss
     }
-  })
+  }
+)
 
 export class ResolveOverlay extends Command.Service<ResolveOverlay>()(
   "effect-ui-page/ResolveOverlay",
@@ -225,7 +229,7 @@ export class ResolveOverlay extends Command.Service<ResolveOverlay>()(
 ) {
   static readonly layer: Layer.Layer<ResolveOverlay, never, Overlays> =
     this.toLayer(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const overlays = yield* Overlays
         return ({ accepted, id, kind, value }) => {
           if (kind === "confirm") {
@@ -287,7 +291,9 @@ export const OverlayHost = Html.component({
         Overlays.use((overlays) =>
           Effect.map(overlays.queue, (initial) =>
             Stream.concat(Stream.make(initial), overlays.changes).pipe(
-              Stream.map((entries) => HostMsg.QueueUpdated({ entries: [...entries] }))
+              Stream.map((entries) =>
+                HostMsg.QueueUpdated({ entries: [...entries] })
+              )
             )
           )
         )
@@ -300,7 +306,10 @@ export const OverlayHost = Html.component({
       if (active === undefined) {
         return $.set({ entries, draft: "", draftForId: null })
       }
-      if (Predicate.isTagged(active, "Prompt") && $.model.draftForId !== active.id) {
+      if (
+        Predicate.isTagged(active, "Prompt") &&
+        $.model.draftForId !== active.id
+      ) {
         return $.set({
           entries,
           draft: active.defaultValue,
@@ -326,9 +335,8 @@ export const OverlayHost = Html.component({
       ),
     Cancelled: ($, { id }) =>
       $.run(
-        Command.map(
-          ResolveOverlay.make({ id, kind: "dismiss" }),
-          () => HostMsg.Resolved()
+        Command.map(ResolveOverlay.make({ id, kind: "dismiss" }), () =>
+          HostMsg.Resolved()
         )
       ),
     Resolved: ($) => $.model
@@ -351,28 +359,41 @@ export const OverlayHost = Html.component({
             h.div(
               d.portal(h.dialog)?.children(
                 d.backdrop(h.div.attrs({ "data-overlay-backdrop": "" })),
-                d.viewport(h.div.attrs({ "data-overlay-viewport": "" })).children(
-                  d.popup(
-                    h.div.attrs({
-                      "data-overlay-popup": "",
-                      ...(active.destructive ? { "data-destructive": "" } : {})
-                    })
-                  ).children(
-                    d.title(h.h2).children(active.title),
-                    d.description(h.p).children(active.description),
-                    h.div.attrs({ "data-overlay-actions": "" }).children(
-                      d.initialFocus(d.close(h.button)).children(active.cancelLabel),
-                      h.button
-                        .attrs({
-                          type: "button",
-                          "data-overlay-confirm": "",
-                          "data-variant": active.destructive ? "destructive" : "primary"
+                d
+                  .viewport(h.div.attrs({ "data-overlay-viewport": "" }))
+                  .children(
+                    d
+                      .popup(
+                        h.div.attrs({
+                          "data-overlay-popup": "",
+                          ...(active.destructive
+                            ? { "data-destructive": "" }
+                            : {})
                         })
-                        .on("click", HostMsg.AcceptedConfirm({ id: active.id }))
-                        .children(active.confirmLabel)
-                    )
+                      )
+                      .children(
+                        d.title(h.h2).children(active.title),
+                        d.description(h.p).children(active.description),
+                        h.div.attrs({ "data-overlay-actions": "" }).children(
+                          d
+                            .initialFocus(d.close(h.button))
+                            .children(active.cancelLabel),
+                          h.button
+                            .attrs({
+                              type: "button",
+                              "data-overlay-confirm": "",
+                              "data-variant": active.destructive
+                                ? "destructive"
+                                : "primary"
+                            })
+                            .on(
+                              "click",
+                              HostMsg.AcceptedConfirm({ id: active.id })
+                            )
+                            .children(active.confirmLabel)
+                        )
+                      )
                   )
-                )
               )
             )
         })
@@ -420,7 +441,9 @@ export const OverlayHost = Html.component({
                     })
                     .children(
                       h.label.attrs({ for: inputId }).children(active.label),
-                      isCoarsePointer ? promptInput : d.initialFocus(promptInput),
+                      isCoarsePointer
+                        ? promptInput
+                        : d.initialFocus(promptInput),
                       h.div.attrs({ "data-overlay-actions": "" }).children(
                         d.close(h.button).children(active.cancelLabel),
                         h.button

@@ -12,7 +12,8 @@ export const CHARTS_AND_EXTRA_BLOCKS: ReadonlyArray<RegistryItem> = [
     name: "chart-area",
     title: "Area Chart",
     category: "data",
-    description: "Accessible responsive SVG area chart with gradient fill, gridlines, and token series colors.",
+    description:
+      "Accessible responsive SVG area chart with gradient fill, gridlines, and token series colors.",
     registryDependencies: ["cn", "chart"],
     dependencies: ["@effect/ui"],
     files: [
@@ -128,7 +129,8 @@ export const areaChart = <Msg>(
     name: "chart-bar",
     title: "Bar Chart",
     category: "data",
-    description: "Accessible responsive SVG grouped vertical bar chart with theme chart tokens.",
+    description:
+      "Accessible responsive SVG grouped vertical bar chart with theme chart tokens.",
     registryDependencies: ["cn", "chart"],
     dependencies: ["@effect/ui"],
     files: [
@@ -226,7 +228,8 @@ export const svgBarChart = <Msg>(
     name: "chart-line",
     title: "Line Chart",
     category: "data",
-    description: "Accessible responsive SVG multi-series line chart with data point markers.",
+    description:
+      "Accessible responsive SVG multi-series line chart with data point markers.",
     registryDependencies: ["cn", "chart"],
     dependencies: ["@effect/ui"],
     files: [
@@ -317,7 +320,8 @@ export const lineChart = <Msg>(
     name: "chart-pie",
     title: "Pie and Donut Chart",
     category: "data",
-    description: "Accessible responsive SVG pie and donut chart using stroke-dasharray segments.",
+    description:
+      "Accessible responsive SVG pie and donut chart using stroke-dasharray segments.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -401,7 +405,8 @@ export const pieChart = <Msg>(
     name: "chart-radar",
     title: "Radar Chart",
     category: "data",
-    description: "Accessible responsive SVG radar polygon chart comparing multi-axis metrics.",
+    description:
+      "Accessible responsive SVG radar polygon chart comparing multi-axis metrics.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -471,7 +476,8 @@ export const radarChart = <Msg>(
     name: "chart-radial",
     title: "Radial Gauge Chart",
     category: "data",
-    description: "Accessible responsive SVG radial progress gauge chart with centered KPI readout.",
+    description:
+      "Accessible responsive SVG radial progress gauge chart with centered KPI readout.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -532,7 +538,8 @@ export const radialChart = <Msg>(
     name: "block-settings",
     title: "Settings Page Block",
     category: "blocks",
-    description: "Complete workspace settings page block with profile inputs, notification switches, and save bar.",
+    description:
+      "Complete workspace settings page block with profile inputs, notification switches, and save bar.",
     registryDependencies: ["cn", "button", "card", "input", "switch"],
     dependencies: ["effect", "@effect/ui"],
     files: [
@@ -611,7 +618,8 @@ export const SettingsBlock = Html.component({
     name: "block-signup",
     title: "Sign-Up Page Block",
     category: "blocks",
-    description: "Accessible account registration block with name, email, and Redacted PasswordInput.",
+    description:
+      "Accessible account registration block with name, email, and Redacted PasswordInput.",
     registryDependencies: ["cn", "button", "card", "input"],
     dependencies: ["effect", "@effect/ui", "effect-ui-extra"],
     files: [
@@ -715,7 +723,8 @@ export const SignupBlock = Html.component({
     name: "block-otp",
     title: "OTP Verification Block",
     category: "blocks",
-    description: "Two-factor verification page block combining Card, Input OTP (Redacted), and resend action.",
+    description:
+      "Two-factor verification page block combining Card, Input OTP (Redacted), and resend action.",
     registryDependencies: ["cn", "button", "card", "input-otp"],
     dependencies: ["effect", "@effect/ui", "@effect/ui-kit"],
     files: [
@@ -802,7 +811,8 @@ export const OtpBlock = Html.component({
     name: "block-sidebar-inset",
     title: "Inset Sidebar Shell Block",
     category: "blocks",
-    description: "Application shell with recessed inset main canvas and collapsible navigation rail.",
+    description:
+      "Application shell with recessed inset main canvas and collapsible navigation rail.",
     registryDependencies: ["cn", "sidebar"],
     dependencies: ["effect", "@effect/ui"],
     files: [
@@ -866,7 +876,8 @@ export const SidebarInsetBlock = Html.component({
     name: "block-sidebar-icons",
     title: "Icon-Rail Sidebar Block",
     category: "blocks",
-    description: "Compact icon-first collapsible sidebar shell matching shadcn sidebar-07.",
+    description:
+      "Compact icon-first collapsible sidebar shell matching shadcn sidebar-07.",
     registryDependencies: ["cn", "sidebar"],
     dependencies: ["effect", "@effect/ui"],
     files: [
@@ -928,7 +939,8 @@ export const SidebarIconsBlock = Html.component({
     name: "block-calendar-presets",
     title: "Calendar With Presets Block",
     category: "blocks",
-    description: "Date picker card combining Calendar with quick relative-day preset buttons.",
+    description:
+      "Date picker card combining Calendar with quick relative-day preset buttons.",
     registryDependencies: ["cn", "button", "card", "calendar"],
     dependencies: ["effect", "@effect/ui", "@effect/ui-kit"],
     files: [

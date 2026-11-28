@@ -60,11 +60,7 @@ export {
   type ScrollHandoffTransition
 } from "./handoff.js"
 
-export {
-  sectorCenterAngleDeg,
-  sectorOf,
-  type SectorOptions
-} from "./sector.js"
+export { sectorCenterAngleDeg, sectorOf, type SectorOptions } from "./sector.js"
 
 export {
   computeSafePolygon,

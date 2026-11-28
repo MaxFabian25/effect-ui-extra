@@ -152,7 +152,8 @@ export const TriggerMenu = Html.component({
       filtered.length === 0
         ? -1
         : Math.min(filtered.length - 1, Math.max(0, model.activeIndex))
-    const activeItem = clampedIndex >= 0 ? filtered[clampedIndex]?.item : undefined
+    const activeItem =
+      clampedIndex >= 0 ? filtered[clampedIndex]?.item : undefined
     const listId = `${prefix}-listbox`
 
     const showList = isOpen && filtered.length > 0
@@ -167,12 +168,17 @@ export const TriggerMenu = Html.component({
           "aria-expanded": String(showList),
           ...(showList ? { "aria-controls": listId } : {}),
           ...(showList && activeItem !== undefined
-            ? { "aria-activedescendant": `${prefix}-opt-${safeIdToken(activeItem.value)}` }
+            ? {
+                "aria-activedescendant": `${prefix}-opt-${safeIdToken(activeItem.value)}`
+              }
             : {})
         })
         .value(p.text)
         .on("input", ({ selectionStart, value }) =>
-          TriggerMenuMsg.InputEdited({ value, caret: selectionStart ?? value.length })
+          TriggerMenuMsg.InputEdited({
+            value,
+            caret: selectionStart ?? value.length
+          })
         )
         .on(
           "keydown",
@@ -190,7 +196,9 @@ export const TriggerMenu = Html.component({
               })
             }
             if (key === "Enter" && activeItem !== undefined) {
-              return TriggerMenuMsg.PickedSuggestion({ value: activeItem.value })
+              return TriggerMenuMsg.PickedSuggestion({
+                value: activeItem.value
+              })
             }
             if (key === "Escape") {
               return TriggerMenuMsg.Dismissed()
@@ -201,7 +209,11 @@ export const TriggerMenu = Html.component({
         ),
       showList
         ? h.ul
-            .attrs({ id: listId, role: "listbox", "aria-label": `${p.label} suggestions` })
+            .attrs({
+              id: listId,
+              role: "listbox",
+              "aria-label": `${p.label} suggestions`
+            })
             .children(
               ...filtered.map(({ item }, idx) =>
                 h.li

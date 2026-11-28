@@ -43,7 +43,9 @@ export const generateIconModule = (iconPack: IconPack): string => {
     .map(([k, d]) => `  ${k}: "${d}"`)
     .join(",\n")
 
-  const packTokenMap: Readonly<Record<IconPack, Readonly<Record<UiIconName, string>>>> = {
+  const packTokenMap: Readonly<
+    Record<IconPack, Readonly<Record<UiIconName, string>>>
+  > = {
     "inline-svg": {
       chevronDown: "chevron-down",
       chevronRight: "chevron-right",

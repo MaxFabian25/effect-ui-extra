@@ -32,7 +32,9 @@ export interface CheckServerOptions {
   /** Also flag `Math.random()` and `crypto.randomUUID()` reads during SSR. Defaults to `true`. */
   readonly forbidRandom?: boolean | undefined
   /** Forwarded to `HtmlServer.renderToHtml`. */
-  readonly renderOptions?: Parameters<typeof HtmlServer.renderToHtml>[2] | undefined
+  readonly renderOptions?:
+    | Parameters<typeof HtmlServer.renderToHtml>[2]
+    | undefined
 }
 
 const BROWSER_GLOBALS = [
@@ -64,18 +66,8 @@ export const auditServer = <
   R,
   V extends View.Elements = Html.Elements
 >(
-  component:
-    & Component.Members<
-      Name,
-      Props,
-      Model,
-      Msg,
-      Events,
-      R,
-      V,
-      any
-    >
-    & BrowserHost.HtmlRoot<V>,
+  component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> &
+    BrowserHost.HtmlRoot<V>,
   props: Props,
   options: CheckServerOptions = {}
 ): Effect.Effect<
@@ -203,7 +195,7 @@ export const auditServer = <
     return Effect.acquireUseRelease(
       install,
       () =>
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const rendered = yield* HtmlServer.renderToHtml(
             component,
             props,
@@ -228,7 +220,8 @@ export const auditServer = <
               record({
                 kind: "serialization",
                 symbol: "serializeState",
-                message: "Serialized SSR state contains an unescaped </script> sequence."
+                message:
+                  "Serialized SSR state contains an unescaped </script> sequence."
               })
             }
           }
@@ -256,31 +249,27 @@ export const checkServer = <
   R,
   V extends View.Elements = Html.Elements
 >(
-  component:
-    & Component.Members<
-      Name,
-      Props,
-      Model,
-      Msg,
-      Events,
-      R,
-      V,
-      any
-    >
-    & BrowserHost.HtmlRoot<V>,
+  component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> &
+    BrowserHost.HtmlRoot<V>,
   props: Props,
   options: CheckServerOptions = {}
-): Effect.Effect<HtmlServer.Rendered<Model>, ServerPurityError, Exclude<R, Html.Host>> =>
-  Effect.flatMap(auditServer(component, props, options), ({ rendered, violations }) =>
-    violations.length === 0 && rendered !== undefined
-      ? Effect.succeed(rendered)
-      : Effect.fail(
-          new ServerPurityError({
-            componentName:
-              "name" in component && typeof component.name === "string"
-                ? component.name
-                : "Component",
-            violations
-          })
-        )
+): Effect.Effect<
+  HtmlServer.Rendered<Model>,
+  ServerPurityError,
+  Exclude<R, Html.Host>
+> =>
+  Effect.flatMap(
+    auditServer(component, props, options),
+    ({ rendered, violations }) =>
+      violations.length === 0 && rendered !== undefined
+        ? Effect.succeed(rendered)
+        : Effect.fail(
+            new ServerPurityError({
+              componentName:
+                "name" in component && typeof component.name === "string"
+                  ? component.name
+                  : "Component",
+              violations
+            })
+          )
   )

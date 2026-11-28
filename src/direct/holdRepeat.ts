@@ -39,14 +39,27 @@ export interface RepeatOptions {
 export const repeatStream = (
   options: RepeatOptions = {}
 ): Stream.Stream<number> => {
-  const initialDelayMs = Math.max(0, Duration.toMillis(options.initialDelay ?? "400 millis"))
-  const startIntervalMs = Math.max(1, Duration.toMillis(options.interval ?? "100 millis"))
-  const minIntervalMs = Math.max(1, Duration.toMillis(options.minInterval ?? "30 millis"))
+  const initialDelayMs = Math.max(
+    0,
+    Duration.toMillis(options.initialDelay ?? "400 millis")
+  )
+  const startIntervalMs = Math.max(
+    1,
+    Duration.toMillis(options.interval ?? "100 millis")
+  )
+  const minIntervalMs = Math.max(
+    1,
+    Duration.toMillis(options.minInterval ?? "30 millis")
+  )
   const accel = Math.max(0.1, Math.min(1, options.acceleration ?? 0.9))
   const emitImmediate = options.emitImmediate ?? true
 
   const repeating = Stream.unfold(
-    { tick: emitImmediate ? 1 : 0, waitMs: initialDelayMs, nextIntervalMs: startIntervalMs },
+    {
+      tick: emitImmediate ? 1 : 0,
+      waitMs: initialDelayMs,
+      nextIntervalMs: startIntervalMs
+    },
     ({ nextIntervalMs, tick, waitMs }) =>
       Effect.sleep(`${Math.round(waitMs)} millis`).pipe(
         Effect.as([

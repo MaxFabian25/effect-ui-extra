@@ -1,7 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { Schema } from "effect"
-import { diffRegistryContent, getRegistryItem, listRegistryItems, resolveRegistryTree } from "./catalog.js"
+import {
+  diffRegistryContent,
+  getRegistryItem,
+  listRegistryItems,
+  resolveRegistryTree
+} from "./catalog.js"
 import type { FileDiffSummary } from "./catalog.js"
 import {
   buildCustomRegistry,
@@ -27,7 +32,14 @@ import {
   encodeProjectUiConfig,
   RegistryCategorySchema
 } from "./schema.js"
-import type { IconPack, PresetName, PresetSpec, ProjectUiConfig, RegistryCategory, RegistryItem } from "./schema.js"
+import type {
+  IconPack,
+  PresetName,
+  PresetSpec,
+  ProjectUiConfig,
+  RegistryCategory,
+  RegistryItem
+} from "./schema.js"
 
 const isRegistryCategory = Schema.is(RegistryCategorySchema)
 
@@ -40,7 +52,10 @@ export const readProjectUiConfig = (cwd: string): ProjectUiConfig => {
   return decodeProjectUiConfig(raw)
 }
 
-export const writeProjectUiConfig = (cwd: string, config: ProjectUiConfig): void => {
+export const writeProjectUiConfig = (
+  cwd: string,
+  config: ProjectUiConfig
+): void => {
   const configPath = resolve(cwd, CONFIG_FILENAME)
   writeFileSync(
     configPath,
@@ -200,7 +215,13 @@ export const runAdd = (
   for (const item of customItems) {
     for (const d of item.dependencies) deps.add(d)
   }
-  return writeResolvedItems(cwd, config, [...plan.items, ...customItems], [...deps].sort(), options)
+  return writeResolvedItems(
+    cwd,
+    config,
+    [...plan.items, ...customItems],
+    [...deps].sort(),
+    options
+  )
 }
 
 /** Async variant of `runAdd` supporting remote HTTPS `@namespace/item` registries. */
@@ -209,7 +230,12 @@ export const runAddAsync = async (
   names: ReadonlyArray<string>,
   options?: {
     readonly overwrite?: boolean | undefined
-    readonly fetchImpl?: ((input: string | URL | Request, init?: RequestInit) => Promise<Response>) | undefined
+    readonly fetchImpl?:
+      | ((
+          input: string | URL | Request,
+          init?: RequestInit
+        ) => Promise<Response>)
+      | undefined
   }
 ): Promise<AddResult> => {
   const config = readProjectUiConfig(cwd)
@@ -219,7 +245,12 @@ export const runAddAsync = async (
 
   for (const spec of names) {
     if (parseNamespacedItem(spec) !== undefined) {
-      const loaded = await loadNamespacedItemAsync(cwd, config.registries, spec, options?.fetchImpl)
+      const loaded = await loadNamespacedItemAsync(
+        cwd,
+        config.registries,
+        spec,
+        options?.fetchImpl
+      )
       if (loaded === undefined) {
         missingCustom.push(spec)
       } else {
@@ -247,7 +278,13 @@ export const runAddAsync = async (
   for (const item of customItems) {
     for (const d of item.dependencies) deps.add(d)
   }
-  return writeResolvedItems(cwd, config, [...plan.items, ...customItems], [...deps].sort(), options)
+  return writeResolvedItems(
+    cwd,
+    config,
+    [...plan.items, ...customItems],
+    [...deps].sort(),
+    options
+  )
 }
 
 export interface ApplyResult {
@@ -315,7 +352,9 @@ export const runInfo = (cwd: string): ProjectInfoSummary => {
   const diffs = runDiff(cwd)
   return {
     preset: config.preset,
-    ...(config.presetCode !== undefined ? { presetCode: config.presetCode } : {}),
+    ...(config.presetCode !== undefined
+      ? { presetCode: config.presetCode }
+      : {}),
     iconPack: config.iconPack,
     dir: config.dir,
     cssPath: config.cssPath,
@@ -331,9 +370,9 @@ export const formatItemDocs = (name: string): string | undefined => {
   const plan = resolveRegistryTree([name])
   const exportsList = item.files
     .flatMap((f) =>
-      [...f.content.matchAll(/export (?:const|function|type|interface) (\w+)/g)].flatMap((m) =>
-        m[1] !== undefined ? [m[1]] : []
-      )
+      [
+        ...f.content.matchAll(/export (?:const|function|type|interface) (\w+)/g)
+      ].flatMap((m) => (m[1] !== undefined ? [m[1]] : []))
     )
     .filter((v, idx, arr) => arr.indexOf(v) === idx)
   return [
@@ -353,7 +392,8 @@ export const runDiff = (
   names?: ReadonlyArray<string>
 ): ReadonlyArray<FileDiffSummary> => {
   const config = readProjectUiConfig(cwd)
-  const targets = names !== undefined && names.length > 0 ? names : config.installed
+  const targets =
+    names !== undefined && names.length > 0 ? names : config.installed
   const plan = resolveRegistryTree(targets)
   const out: Array<FileDiffSummary> = []
 
@@ -361,7 +401,9 @@ export const runDiff = (
     for (const file of item.files) {
       const rel = `${config.dir}/${file.path}`
       const abs = resolve(cwd, rel)
-      const localContent = existsSync(abs) ? readFileSync(abs, "utf8") : undefined
+      const localContent = existsSync(abs)
+        ? readFileSync(abs, "utf8")
+        : undefined
       out.push(diffRegistryContent(rel, localContent, file.content))
     }
   }
@@ -371,7 +413,11 @@ export const runDiff = (
 export const runPreset = (
   cwd: string,
   presetNameOrCode: string
-): { readonly preset: PresetName; readonly cssPath: string; readonly presetCode?: string | undefined } => {
+): {
+  readonly preset: PresetName
+  readonly cssPath: string
+  readonly presetCode?: string | undefined
+} => {
   const config = readProjectUiConfig(cwd)
   const absCss = resolve(cwd, config.cssPath)
   mkdirSync(dirname(absCss), { recursive: true })
@@ -379,7 +425,11 @@ export const runPreset = (
     const spec: PresetSpec = decodePresetCode(presetNameOrCode)
     const code = encodePresetCode(spec)
     writeFileSync(absCss, generateCustomPresetCss(spec), "utf8")
-    writeProjectUiConfig(cwd, { ...config, preset: spec.style, presetCode: code })
+    writeProjectUiConfig(cwd, {
+      ...config,
+      preset: spec.style,
+      presetCode: code
+    })
     return { preset: spec.style, cssPath: config.cssPath, presetCode: code }
   }
   const presetName = decodePresetName(presetNameOrCode)
@@ -408,7 +458,10 @@ export interface CliResult {
   readonly stderr: string
 }
 
-const getFlag = (args: ReadonlyArray<string>, flag: string): string | undefined => {
+const getFlag = (
+  args: ReadonlyArray<string>,
+  flag: string
+): string | undefined => {
   const idx = args.indexOf(flag)
   if (idx === -1) return undefined
   return args[idx + 1]
@@ -442,9 +495,11 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
     switch (cmd) {
       case "init": {
         const presetRaw = getFlag(rest, "--preset")
-        const preset = presetRaw !== undefined ? decodePresetName(presetRaw) : undefined
+        const preset =
+          presetRaw !== undefined ? decodePresetName(presetRaw) : undefined
         const iconPackRaw = getFlag(rest, "--icon-pack")
-        const iconPack = iconPackRaw !== undefined ? decodeIconPack(iconPackRaw) : undefined
+        const iconPack =
+          iconPackRaw !== undefined ? decodeIconPack(iconPackRaw) : undefined
         const dir = getFlag(rest, "--dir")
         const res = runInit(cwd, { preset, dir, iconPack })
         return {
@@ -456,31 +511,60 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
       case "list": {
         const rawCategory = getFlag(rest, "--category")
         if (rawCategory !== undefined && !isRegistryCategory(rawCategory)) {
-          return { exitCode: 1, stdout: "", stderr: `Unknown category: ${rawCategory}\n` }
+          return {
+            exitCode: 1,
+            stdout: "",
+            stderr: `Unknown category: ${rawCategory}\n`
+          }
         }
         const category: RegistryCategory | undefined = rawCategory
         const search = getFlag(rest, "--search")
         const items = listRegistryItems({ category, search })
-        const lines = items.map((i) => `${i.name.padEnd(22)} [${i.category.padEnd(10)}] ${i.description}`)
+        const lines = items.map(
+          (i) =>
+            `${i.name.padEnd(22)} [${i.category.padEnd(10)}] ${i.description}`
+        )
         return { exitCode: 0, stdout: `${lines.join("\n")}\n`, stderr: "" }
       }
       case "search": {
         const query = rest.join(" ").trim()
         if (query.length === 0) {
-          return { exitCode: 1, stdout: "", stderr: "Usage: effect-ui search <query>\n" }
+          return {
+            exitCode: 1,
+            stdout: "",
+            stderr: "Usage: effect-ui search <query>\n"
+          }
         }
         const items = listRegistryItems({ search: query })
-        const lines = items.map((i) => `${i.name.padEnd(22)} [${i.category.padEnd(10)}] ${i.description}`)
-        return { exitCode: 0, stdout: items.length > 0 ? `${lines.join("\n")}\n` : `No items matching "${query}".\n`, stderr: "" }
+        const lines = items.map(
+          (i) =>
+            `${i.name.padEnd(22)} [${i.category.padEnd(10)}] ${i.description}`
+        )
+        return {
+          exitCode: 0,
+          stdout:
+            items.length > 0
+              ? `${lines.join("\n")}\n`
+              : `No items matching "${query}".\n`,
+          stderr: ""
+        }
       }
       case "docs": {
         const name = rest[0]
         if (name === undefined) {
-          return { exitCode: 1, stdout: "", stderr: "Usage: effect-ui docs <name>\n" }
+          return {
+            exitCode: 1,
+            stdout: "",
+            stderr: "Usage: effect-ui docs <name>\n"
+          }
         }
         const doc = formatItemDocs(name)
         if (doc === undefined) {
-          return { exitCode: 1, stdout: "", stderr: `Unknown registry item: ${name}\n` }
+          return {
+            exitCode: 1,
+            stdout: "",
+            stderr: `Unknown registry item: ${name}\n`
+          }
         }
         return { exitCode: 0, stdout: `${doc}\n`, stderr: "" }
       }
@@ -488,20 +572,24 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
         const info = runInfo(cwd)
         return {
           exitCode: 0,
-          stdout: [
-            `Preset: ${info.preset}${info.presetCode !== undefined ? ` (${info.presetCode})` : ""}`,
-            `Icon pack: ${info.iconPack}`,
-            `Directory: ${info.dir} (CSS: ${info.cssPath})`,
-            `Installed: ${info.installedCount} item(s) (${info.modifiedCount} modified locally)`,
-            `Custom registries: ${info.registries.join(", ") || "none"}`
-          ].join("\n") + "\n",
+          stdout:
+            [
+              `Preset: ${info.preset}${info.presetCode !== undefined ? ` (${info.presetCode})` : ""}`,
+              `Icon pack: ${info.iconPack}`,
+              `Directory: ${info.dir} (CSS: ${info.cssPath})`,
+              `Installed: ${info.installedCount} item(s) (${info.modifiedCount} modified locally)`,
+              `Custom registries: ${info.registries.join(", ") || "none"}`
+            ].join("\n") + "\n",
           stderr: ""
         }
       }
       case "apply": {
         const force = rest.includes("--force")
         const names = rest.filter((a) => !a.startsWith("--"))
-        const res = runApply(cwd, { names: names.length > 0 ? names : undefined, force })
+        const res = runApply(cwd, {
+          names: names.length > 0 ? names : undefined,
+          force
+        })
         return {
           exitCode: 0,
           stdout: `Applied registry updates (updated ${res.updatedFiles.length}, skipped modified ${res.skippedModified.length}, unchanged ${res.unchangedFiles.length})\n`,
@@ -511,11 +599,19 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
       case "view": {
         const name = rest[0]
         if (name === undefined) {
-          return { exitCode: 1, stdout: "", stderr: "Usage: effect-ui view <name>\n" }
+          return {
+            exitCode: 1,
+            stdout: "",
+            stderr: "Usage: effect-ui view <name>\n"
+          }
         }
         const item = getRegistryItem(name)
         if (item === undefined) {
-          return { exitCode: 1, stdout: "", stderr: `Unknown registry item: ${name}\n` }
+          return {
+            exitCode: 1,
+            stdout: "",
+            stderr: `Unknown registry item: ${name}\n`
+          }
         }
         return {
           exitCode: 0,
@@ -527,7 +623,11 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
         const overwrite = rest.includes("--overwrite")
         const names = rest.filter((a) => !a.startsWith("--"))
         if (names.length === 0) {
-          return { exitCode: 1, stdout: "", stderr: "Usage: effect-ui add <name...> [--overwrite]\n" }
+          return {
+            exitCode: 1,
+            stdout: "",
+            stderr: "Usage: effect-ui add <name...> [--overwrite]\n"
+          }
         }
         const res = runAdd(cwd, names, { overwrite })
         if (res.missing.length > 0) {
@@ -548,7 +648,11 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
         const diffs = runDiff(cwd, names.length > 0 ? names : undefined)
         const changed = diffs.filter((d) => d.status !== "same")
         if (changed.length === 0) {
-          return { exitCode: 0, stdout: "All installed components match the registry.\n", stderr: "" }
+          return {
+            exitCode: 0,
+            stdout: "All installed components match the registry.\n",
+            stderr: ""
+          }
         }
         const out = changed.map((d) => d.patch).join("\n\n")
         return { exitCode: 0, stdout: `${out}\n`, stderr: "" }
@@ -557,7 +661,8 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
         const [sub, target] = rest
         if (sub === "list" || sub === undefined) {
           const lines = listVisualPresets().map(
-            (p) => `${p.name.padEnd(8)} (${p.density.padEnd(11)}) ${p.description}`
+            (p) =>
+              `${p.name.padEnd(8)} (${p.density.padEnd(11)}) ${p.description}`
           )
           return { exitCode: 0, stdout: `${lines.join("\n")}\n`, stderr: "" }
         }
@@ -576,18 +681,35 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
             accent: getFlag(rest, "--accent") ?? "default",
             radius: getFlag(rest, "--radius") ?? "md"
           })
-          return { exitCode: 0, stdout: `${encodePresetCode(spec)}\n`, stderr: "" }
+          return {
+            exitCode: 0,
+            stdout: `${encodePresetCode(spec)}\n`,
+            stderr: ""
+          }
         }
         if (sub === "decode" && target !== undefined) {
           const spec = decodePresetCode(target)
-          return { exitCode: 0, stdout: `${JSON.stringify(spec)}\n`, stderr: "" }
+          return {
+            exitCode: 0,
+            stdout: `${JSON.stringify(spec)}\n`,
+            stderr: ""
+          }
         }
-        return { exitCode: 1, stdout: "", stderr: "Usage: effect-ui preset list | apply <style|code> | encode | decode <code>\n" }
+        return {
+          exitCode: 1,
+          stdout: "",
+          stderr:
+            "Usage: effect-ui preset list | apply <style|code> | encode | decode <code>\n"
+        }
       }
       case "icon-pack": {
         const target = rest[0]
         if (target === undefined) {
-          return { exitCode: 1, stdout: "", stderr: "Usage: effect-ui icon-pack <inline-svg|lucide|tabler>\n" }
+          return {
+            exitCode: 1,
+            stdout: "",
+            stderr: "Usage: effect-ui icon-pack <inline-svg|lucide|tabler>\n"
+          }
         }
         const pack = decodeIconPack(target)
         const res = runIconPack(cwd, pack)
@@ -599,12 +721,19 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
       }
       case "registry": {
         const [sub, ...subRest] = rest
-        const positional = subRest.filter((a, i) => !a.startsWith("--") && (i === 0 || subRest[i - 1] !== "--out"))
+        const positional = subRest.filter(
+          (a, i) =>
+            !a.startsWith("--") && (i === 0 || subRest[i - 1] !== "--out")
+        )
         const sourcePath = resolve(cwd, positional[0] ?? "registry.json")
         if (sub === "validate") {
           const res = validateCustomRegistry(sourcePath)
           if (!res.valid) {
-            return { exitCode: 1, stdout: "", stderr: `${res.errors.join("\n")}\n` }
+            return {
+              exitCode: 1,
+              stdout: "",
+              stderr: `${res.errors.join("\n")}\n`
+            }
           }
           return {
             exitCode: 0,
@@ -616,7 +745,11 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
           const outFlag = getFlag(subRest, "--out") ?? "dist/registry"
           const res = buildCustomRegistry(sourcePath, resolve(cwd, outFlag))
           if (!res.ok) {
-            return { exitCode: 1, stdout: "", stderr: `${res.errors.join("\n")}\n` }
+            return {
+              exitCode: 1,
+              stdout: "",
+              stderr: `${res.errors.join("\n")}\n`
+            }
           }
           return {
             exitCode: 0,
@@ -627,18 +760,24 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
         return {
           exitCode: 1,
           stdout: "",
-          stderr: "Usage: effect-ui registry validate [path] | build [path] [--out dist/registry]\n"
+          stderr:
+            "Usage: effect-ui registry validate [path] | build [path] [--out dist/registry]\n"
         }
       }
       case "mcp": {
         return {
           exitCode: 0,
-          stdout: "Run `effect-ui mcp` via the CLI entrypoint to serve JSON-RPC 2.0 over stdio.\n",
+          stdout:
+            "Run `effect-ui mcp` via the CLI entrypoint to serve JSON-RPC 2.0 over stdio.\n",
           stderr: ""
         }
       }
       default:
-        return { exitCode: 1, stdout: "", stderr: `Unknown command: ${cmd}\n${HELP_TEXT}` }
+        return {
+          exitCode: 1,
+          stdout: "",
+          stderr: `Unknown command: ${cmd}\n${HELP_TEXT}`
+        }
     }
   } catch (err) {
     return {

@@ -19,7 +19,10 @@ const isDisabledByFieldset = (el: HTMLElement): boolean => {
   if (!FORM_CONTROL_TAGS.has(el.tagName.toLowerCase())) return false
   let cur: HTMLElement | null = el.parentElement
   while (cur !== null) {
-    if (cur.tagName.toLowerCase() === "fieldset" && cur.hasAttribute("disabled")) {
+    if (
+      cur.tagName.toLowerCase() === "fieldset" &&
+      cur.hasAttribute("disabled")
+    ) {
       const firstLegend = Array.from(cur.children).find(
         (child) => child.tagName.toLowerCase() === "legend"
       )
@@ -47,7 +50,11 @@ const isHiddenOrInert = (el: HTMLElement): boolean => {
     ) {
       return true
     }
-    if (view !== null && view !== undefined && typeof view.getComputedStyle === "function") {
+    if (
+      view !== null &&
+      view !== undefined &&
+      typeof view.getComputedStyle === "function"
+    ) {
       const computed = view.getComputedStyle(cur)
       if (
         computed.display === "none" ||
@@ -65,7 +72,10 @@ const isHiddenOrInert = (el: HTMLElement): boolean => {
       const firstSummary = Array.from(cur.children).find(
         (child) => child.tagName.toLowerCase() === "summary"
       )
-      if (firstSummary === undefined || (prev !== firstSummary && !firstSummary.contains(el))) {
+      if (
+        firstSummary === undefined ||
+        (prev !== firstSummary && !firstSummary.contains(el))
+      ) {
         return true
       }
     }
@@ -78,7 +88,8 @@ const isHiddenOrInert = (el: HTMLElement): boolean => {
 /** Returns `true` when `el` is keyboard-reachable via Tab in its current DOM state. */
 export const isTabbable = (el: HTMLElement): boolean => {
   if (isHiddenOrInert(el)) return false
-  if (("disabled" in el && el.disabled === true) || isDisabledByFieldset(el)) return false
+  if (("disabled" in el && el.disabled === true) || isDisabledByFieldset(el))
+    return false
   const tabIndexAttr = el.getAttribute("tabindex")
   if (tabIndexAttr !== null) {
     const parsed = Number.parseInt(tabIndexAttr, 10)
@@ -87,10 +98,21 @@ export const isTabbable = (el: HTMLElement): boolean => {
   }
   const tag = el.tagName.toLowerCase()
   if (tag === "a" || tag === "area") return el.hasAttribute("href")
-  if (tag === "input") return el.getAttribute("type")?.toLowerCase() !== "hidden"
-  if (tag === "button" || tag === "select" || tag === "textarea" || tag === "iframe") return true
-  if (tag === "summary") return el.parentElement?.tagName.toLowerCase() === "details"
-  return el.getAttribute("contenteditable") !== null && el.getAttribute("contenteditable") !== "false"
+  if (tag === "input")
+    return el.getAttribute("type")?.toLowerCase() !== "hidden"
+  if (
+    tag === "button" ||
+    tag === "select" ||
+    tag === "textarea" ||
+    tag === "iframe"
+  )
+    return true
+  if (tag === "summary")
+    return el.parentElement?.tagName.toLowerCase() === "details"
+  return (
+    el.getAttribute("contenteditable") !== null &&
+    el.getAttribute("contenteditable") !== "false"
+  )
 }
 
 /**
@@ -99,9 +121,15 @@ export const isTabbable = (el: HTMLElement): boolean => {
  * tabbable elements).
  */
 export const getTabbables = (root: ParentNode): ReadonlyArray<HTMLElement> => {
-  const candidates = Array.from(root.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR))
+  const candidates = Array.from(
+    root.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)
+  )
   const valid = candidates.filter(isTabbable)
-  const positive: Array<{ readonly el: HTMLElement; readonly idx: number; readonly order: number }> = []
+  const positive: Array<{
+    readonly el: HTMLElement
+    readonly idx: number
+    readonly order: number
+  }> = []
   const regular: Array<HTMLElement> = []
 
   valid.forEach((el, order) => {
@@ -152,7 +180,8 @@ export const preserveFocusAcrossUpdate = (
   resolveTarget?: () => HTMLElement | null
 ): boolean => {
   const prev =
-    typeof HTMLElement !== "undefined" && doc.activeElement instanceof HTMLElement
+    typeof HTMLElement !== "undefined" &&
+    doc.activeElement instanceof HTMLElement
       ? doc.activeElement
       : null
   mutate()

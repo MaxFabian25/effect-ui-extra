@@ -42,7 +42,13 @@ try {
     mkdirSync(pkgDir, { recursive: true })
 
     // Share peer/dev deps from repo node_modules so no network access is needed
-    for (const dep of ["effect", "@effect", "typescript", "@types", "happy-dom"]) {
+    for (const dep of [
+      "effect",
+      "@effect",
+      "typescript",
+      "@types",
+      "happy-dom"
+    ]) {
       const src = resolve(ROOT, "node_modules", dep)
       if (existsSync(src)) {
         symlinkSync(src, join(nm, dep))
@@ -56,24 +62,38 @@ try {
     if (mode === "git-source") {
       // Simulate github: install where dist/ is absent
       cpSync(resolve(ROOT, "src"), join(pkgDir, "src"), { recursive: true })
-      cpSync(resolve(ROOT, "styles"), join(pkgDir, "styles"), { recursive: true })
-      writeFileSync(join(pkgDir, "package.json"), JSON.stringify(rawPkg, null, 2))
+      cpSync(resolve(ROOT, "styles"), join(pkgDir, "styles"), {
+        recursive: true
+      })
+      writeFileSync(
+        join(pkgDir, "package.json"),
+        JSON.stringify(rawPkg, null, 2)
+      )
     } else {
       // Simulate npm publish where publishConfig.exports replaces exports and only dist/ + styles/ ship
       if (!existsSync(resolve(ROOT, "dist/index.js"))) {
-        throw new Error("dist/ is missing. Run 'bun run build' before check:consumer.")
+        throw new Error(
+          "dist/ is missing. Run 'bun run build' before check:consumer."
+        )
       }
       cpSync(resolve(ROOT, "dist"), join(pkgDir, "dist"), { recursive: true })
-      cpSync(resolve(ROOT, "styles"), join(pkgDir, "styles"), { recursive: true })
+      cpSync(resolve(ROOT, "styles"), join(pkgDir, "styles"), {
+        recursive: true
+      })
       const publishConfig =
         rawPkg["publishConfig"] !== undefined
-          ? Schema.decodeUnknownSync(PublishConfigSchema)(rawPkg["publishConfig"])
+          ? Schema.decodeUnknownSync(PublishConfigSchema)(
+              rawPkg["publishConfig"]
+            )
           : undefined
       const publishedPkg = {
         ...rawPkg,
         exports: publishConfig?.exports ?? rawPkg["exports"]
       }
-      writeFileSync(join(pkgDir, "package.json"), JSON.stringify(publishedPkg, null, 2))
+      writeFileSync(
+        join(pkgDir, "package.json"),
+        JSON.stringify(publishedPkg, null, 2)
+      )
     }
 
     writeFileSync(

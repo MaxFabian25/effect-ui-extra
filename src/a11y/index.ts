@@ -1,6 +1,10 @@
 export * as A11yFocus from "./focus.js"
 export { auditPattern, checkPattern } from "./checkPattern.js"
-export { auditDirection, checkDirection, type DirectionAuditResult } from "./checkDirection.js"
+export {
+  auditDirection,
+  checkDirection,
+  type DirectionAuditResult
+} from "./checkDirection.js"
 export {
   auditMarkup,
   checkMarkup,

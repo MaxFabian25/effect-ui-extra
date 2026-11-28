@@ -36,7 +36,14 @@ const stylesheet = readFileSync(cssPath, "utf8")
 
 describe("OKLCH / sRGB / Display-P3 color engine", () => {
   test("hex <-> OKLCH round-trip preserves exact sRGB hex", () => {
-    for (const hex of ["#000000", "#ffffff", "#2563eb", "#dc2626", "#16a34a", "#f59e0b"]) {
+    for (const hex of [
+      "#000000",
+      "#ffffff",
+      "#2563eb",
+      "#dc2626",
+      "#16a34a",
+      "#f59e0b"
+    ]) {
       const parsed = parseColor(hex)
       expect(parsed).toBeDefined()
       if (parsed !== undefined) {
@@ -103,8 +110,14 @@ describe("WCAG 2.1 and APCA contrast math", () => {
     expect(meetsWcagAAA("#000000", "#ffffff")).toBe(true)
     expect(meetsUiControlContrast("#767676", "#ffffff")).toBe(true)
 
-    const opaque = wcagContrast("oklch(0.18 0.014 260)", "oklch(0.99 0.002 260)")
-    const translucent = wcagContrast("oklch(0.18 0.014 260 / 0.35)", "oklch(0.99 0.002 260)")
+    const opaque = wcagContrast(
+      "oklch(0.18 0.014 260)",
+      "oklch(0.99 0.002 260)"
+    )
+    const translucent = wcagContrast(
+      "oklch(0.18 0.014 260 / 0.35)",
+      "oklch(0.99 0.002 260)"
+    )
     expect(translucent).toBeLessThan(opaque)
     expect(translucent).toBeGreaterThan(1)
   })
@@ -127,10 +140,38 @@ describe("WCAG 2.1 and APCA contrast math", () => {
   })
 
   test("DEFAULT_DARK_TOKENS meet APCA >= Lc 60 for mutedForeground and destructive controls", () => {
-    expect(Math.abs(apcaContrast(DEFAULT_DARK_TOKENS.mutedForeground, DEFAULT_DARK_TOKENS.background))).toBeGreaterThanOrEqual(60)
-    expect(Math.abs(apcaContrast(DEFAULT_DARK_TOKENS.mutedForeground, DEFAULT_DARK_TOKENS.muted))).toBeGreaterThanOrEqual(60)
-    expect(Math.abs(apcaContrast(DEFAULT_DARK_TOKENS.destructiveForeground, DEFAULT_DARK_TOKENS.destructive))).toBeGreaterThanOrEqual(60)
-    expect(Math.abs(apcaContrast(DEFAULT_DARK_TOKENS.destructive, DEFAULT_DARK_TOKENS.background))).toBeGreaterThanOrEqual(60)
+    expect(
+      Math.abs(
+        apcaContrast(
+          DEFAULT_DARK_TOKENS.mutedForeground,
+          DEFAULT_DARK_TOKENS.background
+        )
+      )
+    ).toBeGreaterThanOrEqual(60)
+    expect(
+      Math.abs(
+        apcaContrast(
+          DEFAULT_DARK_TOKENS.mutedForeground,
+          DEFAULT_DARK_TOKENS.muted
+        )
+      )
+    ).toBeGreaterThanOrEqual(60)
+    expect(
+      Math.abs(
+        apcaContrast(
+          DEFAULT_DARK_TOKENS.destructiveForeground,
+          DEFAULT_DARK_TOKENS.destructive
+        )
+      )
+    ).toBeGreaterThanOrEqual(60)
+    expect(
+      Math.abs(
+        apcaContrast(
+          DEFAULT_DARK_TOKENS.destructive,
+          DEFAULT_DARK_TOKENS.background
+        )
+      )
+    ).toBeGreaterThanOrEqual(60)
   })
 })
 
@@ -145,17 +186,22 @@ describe("Default OKLCH theme tokens and @layer effect-ui stylesheet", () => {
         const parsed = parseColor(value)
         expect(parsed, `${mode}.${name} should parse`).toBeDefined()
         if (parsed !== undefined) {
-          expect(isInSrgbGamut(parsed), `${mode}.${name} (${value}) should be in sRGB gamut`).toBe(
-            true
-          )
+          expect(
+            isInSrgbGamut(parsed),
+            `${mode}.${name} (${value}) should be in sRGB gamut`
+          ).toBe(true)
         }
       }
     }
   })
 
   test("DEFAULT_LIGHT_TOKENS and DEFAULT_DARK_TOKENS pass 100% of WCAG AA and UI contrast pairs", () => {
-    const lightFailures = auditThemeContrast(themeContrastPairs(DEFAULT_LIGHT_TOKENS))
-    const darkFailures = auditThemeContrast(themeContrastPairs(DEFAULT_DARK_TOKENS))
+    const lightFailures = auditThemeContrast(
+      themeContrastPairs(DEFAULT_LIGHT_TOKENS)
+    )
+    const darkFailures = auditThemeContrast(
+      themeContrastPairs(DEFAULT_DARK_TOKENS)
+    )
     expect(lightFailures).toEqual([])
     expect(darkFailures).toEqual([])
   })
@@ -189,7 +235,9 @@ describe("Default OKLCH theme tokens and @layer effect-ui stylesheet", () => {
     expect(stylesheet).toContain("@media (prefers-reduced-motion: reduce)")
     expect(stylesheet).not.toContain("0.01ms !important")
     expect(stylesheet).toContain("@media (prefers-color-scheme: dark)")
-    expect(stylesheet).toContain("@supports not (color: light-dark(white, black))")
+    expect(stylesheet).toContain(
+      "@supports not (color: light-dark(white, black))"
+    )
     expect(stylesheet).toContain("@supports (color: light-dark(white, black))")
     expect(stylesheet).toContain("@media (hover: hover) and (pointer: fine)")
     expect(stylesheet).toContain("@media (pointer: coarse)")
@@ -231,20 +279,76 @@ describe("Default OKLCH theme tokens and @layer effect-ui stylesheet", () => {
     expect(stylesheet).not.toMatch(/(?<![\w-])content\s*:/)
 
     const tokenPairs: ReadonlyArray<readonly [string, string, string]> = [
-      [TOKEN_CSS_NAMES.background, DEFAULT_LIGHT_TOKENS.background, DEFAULT_DARK_TOKENS.background],
-      [TOKEN_CSS_NAMES.surface, DEFAULT_LIGHT_TOKENS.surface, DEFAULT_DARK_TOKENS.surface],
-      [TOKEN_CSS_NAMES.muted, DEFAULT_LIGHT_TOKENS.muted, DEFAULT_DARK_TOKENS.muted],
-      [TOKEN_CSS_NAMES.foreground, DEFAULT_LIGHT_TOKENS.foreground, DEFAULT_DARK_TOKENS.foreground],
-      [TOKEN_CSS_NAMES.mutedForeground, DEFAULT_LIGHT_TOKENS.mutedForeground, DEFAULT_DARK_TOKENS.mutedForeground],
-      [TOKEN_CSS_NAMES.border, DEFAULT_LIGHT_TOKENS.border, DEFAULT_DARK_TOKENS.border],
-      [TOKEN_CSS_NAMES.inputBorder, DEFAULT_LIGHT_TOKENS.inputBorder, DEFAULT_DARK_TOKENS.inputBorder],
-      [TOKEN_CSS_NAMES.primary, DEFAULT_LIGHT_TOKENS.primary, DEFAULT_DARK_TOKENS.primary],
-      [TOKEN_CSS_NAMES.primaryForeground, DEFAULT_LIGHT_TOKENS.primaryForeground, DEFAULT_DARK_TOKENS.primaryForeground],
-      [TOKEN_CSS_NAMES.accent, DEFAULT_LIGHT_TOKENS.accent, DEFAULT_DARK_TOKENS.accent],
-      [TOKEN_CSS_NAMES.accentForeground, DEFAULT_LIGHT_TOKENS.accentForeground, DEFAULT_DARK_TOKENS.accentForeground],
-      [TOKEN_CSS_NAMES.destructive, DEFAULT_LIGHT_TOKENS.destructive, DEFAULT_DARK_TOKENS.destructive],
-      [TOKEN_CSS_NAMES.destructiveForeground, DEFAULT_LIGHT_TOKENS.destructiveForeground, DEFAULT_DARK_TOKENS.destructiveForeground],
-      [TOKEN_CSS_NAMES.ring, DEFAULT_LIGHT_TOKENS.ring, DEFAULT_DARK_TOKENS.ring]
+      [
+        TOKEN_CSS_NAMES.background,
+        DEFAULT_LIGHT_TOKENS.background,
+        DEFAULT_DARK_TOKENS.background
+      ],
+      [
+        TOKEN_CSS_NAMES.surface,
+        DEFAULT_LIGHT_TOKENS.surface,
+        DEFAULT_DARK_TOKENS.surface
+      ],
+      [
+        TOKEN_CSS_NAMES.muted,
+        DEFAULT_LIGHT_TOKENS.muted,
+        DEFAULT_DARK_TOKENS.muted
+      ],
+      [
+        TOKEN_CSS_NAMES.foreground,
+        DEFAULT_LIGHT_TOKENS.foreground,
+        DEFAULT_DARK_TOKENS.foreground
+      ],
+      [
+        TOKEN_CSS_NAMES.mutedForeground,
+        DEFAULT_LIGHT_TOKENS.mutedForeground,
+        DEFAULT_DARK_TOKENS.mutedForeground
+      ],
+      [
+        TOKEN_CSS_NAMES.border,
+        DEFAULT_LIGHT_TOKENS.border,
+        DEFAULT_DARK_TOKENS.border
+      ],
+      [
+        TOKEN_CSS_NAMES.inputBorder,
+        DEFAULT_LIGHT_TOKENS.inputBorder,
+        DEFAULT_DARK_TOKENS.inputBorder
+      ],
+      [
+        TOKEN_CSS_NAMES.primary,
+        DEFAULT_LIGHT_TOKENS.primary,
+        DEFAULT_DARK_TOKENS.primary
+      ],
+      [
+        TOKEN_CSS_NAMES.primaryForeground,
+        DEFAULT_LIGHT_TOKENS.primaryForeground,
+        DEFAULT_DARK_TOKENS.primaryForeground
+      ],
+      [
+        TOKEN_CSS_NAMES.accent,
+        DEFAULT_LIGHT_TOKENS.accent,
+        DEFAULT_DARK_TOKENS.accent
+      ],
+      [
+        TOKEN_CSS_NAMES.accentForeground,
+        DEFAULT_LIGHT_TOKENS.accentForeground,
+        DEFAULT_DARK_TOKENS.accentForeground
+      ],
+      [
+        TOKEN_CSS_NAMES.destructive,
+        DEFAULT_LIGHT_TOKENS.destructive,
+        DEFAULT_DARK_TOKENS.destructive
+      ],
+      [
+        TOKEN_CSS_NAMES.destructiveForeground,
+        DEFAULT_LIGHT_TOKENS.destructiveForeground,
+        DEFAULT_DARK_TOKENS.destructiveForeground
+      ],
+      [
+        TOKEN_CSS_NAMES.ring,
+        DEFAULT_LIGHT_TOKENS.ring,
+        DEFAULT_DARK_TOKENS.ring
+      ]
     ]
     for (const [cssVar, lightVal, darkVal] of tokenPairs) {
       const expected = `${cssVar}: light-dark(${lightVal}, ${darkVal});`
@@ -262,7 +366,9 @@ describe("Default OKLCH theme tokens and @layer effect-ui stylesheet", () => {
     expect(css).toContain("@supports (color: light-dark(white, black))")
     expect(css).toContain(`--eui-primary: ${DEFAULT_LIGHT_TOKENS.primary};`)
     expect(css).toContain(`--eui-primary: ${DEFAULT_DARK_TOKENS.primary};`)
-    expect(css).toContain(`--eui-primary: light-dark(${DEFAULT_LIGHT_TOKENS.primary}, ${DEFAULT_DARK_TOKENS.primary});`)
+    expect(css).toContain(
+      `--eui-primary: light-dark(${DEFAULT_LIGHT_TOKENS.primary}, ${DEFAULT_DARK_TOKENS.primary});`
+    )
   })
 
   test("all 8 visual presets, chart palettes, and 240 composed combos stay inside sRGB gamut and pass WCAG AA", () => {
@@ -273,7 +379,9 @@ describe("Default OKLCH theme tokens and @layer effect-ui stylesheet", () => {
     const maiaPrimary = parseColor(VISUAL_PRESETS.maia.light.primary)
     const maiaDest = parseColor(VISUAL_PRESETS.maia.light.destructive)
     if (maiaPrimary === undefined || maiaDest === undefined) {
-      throw new Error("Expected Maia light primary and destructive colors to parse")
+      throw new Error(
+        "Expected Maia light primary and destructive colors to parse"
+      )
     }
     expect(maiaPrimary.h).toBeGreaterThanOrEqual(42)
     expect(maiaDest.h).toBeLessThanOrEqual(22)
@@ -282,7 +390,10 @@ describe("Default OKLCH theme tokens and @layer effect-ui stylesheet", () => {
     for (const preset of presets) {
       for (const chart of [...preset.chartLight, ...preset.chartDark]) {
         const parsed = parseColor(chart)
-        expect(parsed !== undefined && isInSrgbGamut(parsed), `${preset.name} chart ${chart}`).toBe(true)
+        expect(
+          parsed !== undefined && isInSrgbGamut(parsed),
+          `${preset.name} chart ${chart}`
+        ).toBe(true)
       }
       const css = generatePresetCss(preset.name)
       expect(css).toContain("@media (prefers-reduced-motion: reduce)")
@@ -293,15 +404,37 @@ describe("Default OKLCH theme tokens and @layer effect-ui stylesheet", () => {
       expect(css).toContain("--z-dropdown: 100")
     }
 
-    const styles = ["nova", "vega", "maia", "lyra", "mira", "luma", "rhea", "sera"] as const
+    const styles = [
+      "nova",
+      "vega",
+      "maia",
+      "lyra",
+      "mira",
+      "luma",
+      "rhea",
+      "sera"
+    ] as const
     const bases = ["neutral", "slate", "zinc", "stone", "gray"] as const
-    const accents = ["default", "blue", "emerald", "amber", "rose", "violet"] as const
+    const accents = [
+      "default",
+      "blue",
+      "emerald",
+      "amber",
+      "rose",
+      "violet"
+    ] as const
     for (const style of styles) {
       for (const baseColor of bases) {
         for (const accent of accents) {
-          const composed = composeVisualPreset({ style, baseColor, accent, radius: "md" })
+          const composed = composeVisualPreset({
+            style,
+            baseColor,
+            accent,
+            radius: "md"
+          })
           for (const mode of ["light", "dark"] as const) {
-            const entries: ReadonlyArray<readonly [string, unknown]> = Object.entries(composed[mode])
+            const entries: ReadonlyArray<readonly [string, unknown]> =
+              Object.entries(composed[mode])
             for (const [k, v] of entries) {
               const parsed = typeof v === "string" ? parseColor(v) : undefined
               expect(

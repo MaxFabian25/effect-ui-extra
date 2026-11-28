@@ -88,16 +88,21 @@ const MultiImpure = Html.component({
 describe("checkServer SSR purity guard (clean baseline + 6 planted SSR faults)", () => {
   it("passes clean component and restores pre-existing happy-dom globals untouched", () =>
     Effect.runPromise(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const win = new GlobalWindow({ url: "http://localhost/" })
-        const origWindowDesc = Object.getOwnPropertyDescriptor(globalThis, "window")
+        const origWindowDesc = Object.getOwnPropertyDescriptor(
+          globalThis,
+          "window"
+        )
         Object.defineProperty(globalThis, "window", {
           configurable: true,
           writable: true,
           value: win
         })
         try {
-          const rendered = yield* checkServer(CleanComponent, { greeting: "Hello SSR" })
+          const rendered = yield* checkServer(CleanComponent, {
+            greeting: "Hello SSR"
+          })
           expect(rendered.html).toContain("Hello SSR")
           // Global window is restored after checkServer finishes
           expect<unknown>(globalThis.window).toBe(win)
@@ -114,7 +119,7 @@ describe("checkServer SSR purity guard (clean baseline + 6 planted SSR faults)",
 
   it("catches each planted SSR impurity by its exact kind and symbol", () =>
     Effect.runPromise(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const cases = [
           [ReadsWindow, "browser-global", "window"],
           [ReadsDocument, "browser-global", "document"],
@@ -126,14 +131,18 @@ describe("checkServer SSR purity guard (clean baseline + 6 planted SSR faults)",
 
         for (const [comp, expectedKind, expectedSymbol] of cases) {
           const { violations } = yield* auditServer(comp, {})
-          expect(violations.some((v) => v.kind === expectedKind && v.symbol === expectedSymbol)).toBe(true)
+          expect(
+            violations.some(
+              (v) => v.kind === expectedKind && v.symbol === expectedSymbol
+            )
+          ).toBe(true)
         }
       })
     ))
 
   it("collects all simultaneous SSR purity violations into one ServerPurityError", () =>
     Effect.runPromise(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const exit = yield* Effect.exit(checkServer(MultiImpure, {}))
         expect(Exit.isFailure(exit)).toBe(true)
         if (Exit.isFailure(exit)) {

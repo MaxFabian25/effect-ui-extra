@@ -39,12 +39,7 @@ export {
   TreeProps
 } from "./tree.js"
 
-export {
-  Command,
-  CommandEvents,
-  CommandItem,
-  CommandProps
-} from "./command.js"
+export { Command, CommandEvents, CommandItem, CommandProps } from "./command.js"
 
 export {
   distanceFromBottom,
@@ -102,11 +97,7 @@ export {
   SegmentedOption
 } from "./segmentedControl.js"
 
-export {
-  InlineEdit,
-  InlineEditEvents,
-  InlineEditProps
-} from "./inlineEdit.js"
+export { InlineEdit, InlineEditEvents, InlineEditProps } from "./inlineEdit.js"
 
 export {
   applyTriggerSelection,
@@ -147,11 +138,7 @@ export {
   inputHints
 } from "./inputHints.js"
 
-export {
-  Rating,
-  RatingEvents,
-  RatingProps
-} from "./rating.js"
+export { Rating, RatingEvents, RatingProps } from "./rating.js"
 
 export {
   ColorPicker,

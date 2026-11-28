@@ -30,7 +30,8 @@ export const listRegistryItems = (filter?: {
 }): ReadonlyArray<RegistryItem> => {
   const q = filter?.search?.trim().toLowerCase() ?? ""
   return REGISTRY_ITEMS.filter((item) => {
-    if (filter?.category !== undefined && item.category !== filter.category) return false
+    if (filter?.category !== undefined && item.category !== filter.category)
+      return false
     if (q.length === 0) return true
     return (
       item.name.toLowerCase().includes(q) ||

@@ -3,10 +3,7 @@ import type { TreeNode } from "./tree.js"
 export type TreeCheckState = boolean | "mixed"
 export type TreeCheckStrategy = "all" | "leaves" | "parents"
 
-const collectDescendantLeaves = (
-  node: TreeNode,
-  out: Array<string>
-): void => {
+const collectDescendantLeaves = (node: TreeNode, out: Array<string>): void => {
   if (node.disabled) return
   if (node.children === undefined || node.children.length === 0) {
     out.push(node.value)

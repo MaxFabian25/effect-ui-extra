@@ -118,10 +118,14 @@ export const SegmentedControl = Html.component({
               role: "radio",
               "aria-checked": String(checked),
               tabindex: opt.disabled ? "-1" : isStop ? "0" : "-1",
-              ...(opt.disabled ? { "aria-disabled": "true", "data-disabled": "" } : {})
+              ...(opt.disabled
+                ? { "aria-disabled": "true", "data-disabled": "" }
+                : {})
             })
             .on("click", () =>
-              opt.disabled ? undefined : SegmentedMsg.Selected({ value: opt.value })
+              opt.disabled
+                ? undefined
+                : SegmentedMsg.Selected({ value: opt.value })
             )
             .on(
               "keydown",
@@ -135,24 +139,34 @@ export const SegmentedControl = Html.component({
                   orientation === "vertical"
                     ? "ArrowDown"
                     : isRtl
-                    ? "ArrowLeft"
-                    : "ArrowRight"
+                      ? "ArrowLeft"
+                      : "ArrowRight"
                 const prevKey =
                   orientation === "vertical"
                     ? "ArrowUp"
                     : isRtl
-                    ? "ArrowRight"
-                    : "ArrowLeft"
+                      ? "ArrowRight"
+                      : "ArrowLeft"
 
                 const firstEnabled = enabled[0]
                 const lastEnabled = enabled[enabled.length - 1]
-                if (firstEnabled === undefined || lastEnabled === undefined) return undefined
-                if (key === nextKey || (orientation === "horizontal" && key === "ArrowDown")) {
-                  const next = enabled[(idx + 1) % enabled.length] ?? firstEnabled
+                if (firstEnabled === undefined || lastEnabled === undefined)
+                  return undefined
+                if (
+                  key === nextKey ||
+                  (orientation === "horizontal" && key === "ArrowDown")
+                ) {
+                  const next =
+                    enabled[(idx + 1) % enabled.length] ?? firstEnabled
                   return SegmentedMsg.Selected({ value: next.value })
                 }
-                if (key === prevKey || (orientation === "horizontal" && key === "ArrowUp")) {
-                  const prev = enabled[(idx - 1 + enabled.length) % enabled.length] ?? lastEnabled
+                if (
+                  key === prevKey ||
+                  (orientation === "horizontal" && key === "ArrowUp")
+                ) {
+                  const prev =
+                    enabled[(idx - 1 + enabled.length) % enabled.length] ??
+                    lastEnabled
                   return SegmentedMsg.Selected({ value: prev.value })
                 }
                 if (key === "Home") {

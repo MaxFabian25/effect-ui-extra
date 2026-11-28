@@ -11,7 +11,8 @@ export const FORM_REGISTRY_ITEMS: ReadonlyArray<RegistryItem> = [
     name: "input",
     title: "Input",
     category: "primitives",
-    description: "Styled text input with focus ring, error state, and disabled styling.",
+    description:
+      "Styled text input with focus ring, error state, and disabled styling.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -68,7 +69,8 @@ export const styledInput = <Msg>(
     name: "textarea",
     title: "Textarea",
     category: "primitives",
-    description: "Styled multiline textarea with field-sizing support and focus ring.",
+    description:
+      "Styled multiline textarea with field-sizing support and focus ring.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -142,7 +144,8 @@ export const styledLabel = <Msg>(
     name: "field",
     title: "Field",
     category: "primitives",
-    description: "Styled form field layout combining label, control slot, helper description, and error alert.",
+    description:
+      "Styled form field layout combining label, control slot, helper description, and error alert.",
     registryDependencies: ["cn", "label"],
     dependencies: ["@effect/ui"],
     files: [
@@ -185,7 +188,8 @@ export const styledField = <Msg>(
     name: "checkbox",
     title: "Checkbox",
     category: "primitives",
-    description: "Styled checkbox classes and indicator helpers for @effect/ui-kit Checkbox.",
+    description:
+      "Styled checkbox classes and indicator helpers for @effect/ui-kit Checkbox.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -237,7 +241,8 @@ export const styledCheckboxRow = <Msg>(
     name: "switch",
     title: "Switch",
     category: "primitives",
-    description: "Styled toggle switch track and thumb classes for @effect/ui-kit Switch.",
+    description:
+      "Styled toggle switch track and thumb classes for @effect/ui-kit Switch.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -295,7 +300,8 @@ export const styledSwitch = <Msg>(
     name: "radio-group",
     title: "Radio Group",
     category: "primitives",
-    description: "Styled radio group item classes and accessible option list helper.",
+    description:
+      "Styled radio group item classes and accessible option list helper.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -385,7 +391,8 @@ export const styledRadioGroup = <Msg>(
     name: "select",
     title: "Select",
     category: "primitives",
-    description: "Styled dropdown select wrapping @effect/ui-kit Select with trigger, popup, and check indicator.",
+    description:
+      "Styled dropdown select wrapping @effect/ui-kit Select with trigger, popup, and check indicator.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui", "@effect/ui-kit"],
     files: [
@@ -491,7 +498,8 @@ export const styledSelect = <Msg>(
     name: "native-select",
     title: "Native Select",
     category: "primitives",
-    description: "Styled native HTML select dropdown bound to theme input tokens.",
+    description:
+      "Styled native HTML select dropdown bound to theme input tokens.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [
@@ -552,7 +560,8 @@ export const styledNativeSelect = <Msg>(
     name: "combobox",
     title: "Combobox",
     category: "primitives",
-    description: "Styled searchable combobox wrapping @effect/ui-kit Combobox with input, popup, and empty state.",
+    description:
+      "Styled searchable combobox wrapping @effect/ui-kit Combobox with input, popup, and empty state.",
     registryDependencies: ["cn", "input", "select"],
     dependencies: ["@effect/ui", "@effect/ui-kit"],
     files: [
@@ -664,7 +673,8 @@ export const styledCombobox = <Msg>(
     name: "input-otp",
     title: "Input OTP",
     category: "primitives",
-    description: "Styled segmented one-time passcode input wrapping @effect/ui-kit OTPField with Redacted state.",
+    description:
+      "Styled segmented one-time passcode input wrapping @effect/ui-kit OTPField with Redacted state.",
     registryDependencies: ["cn"],
     dependencies: ["effect", "@effect/ui", "@effect/ui-kit"],
     files: [
@@ -731,7 +741,8 @@ export const styledInputOtp = <Msg>(
     name: "slider",
     title: "Slider",
     category: "primitives",
-    description: "Styled range slider wrapping @effect/ui-kit Slider with track, indicator, and accessible thumb.",
+    description:
+      "Styled range slider wrapping @effect/ui-kit Slider with track, indicator, and accessible thumb.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui", "@effect/ui-kit"],
     files: [
@@ -806,7 +817,8 @@ export const styledSlider = <Msg>(
     name: "calendar",
     title: "Calendar",
     category: "data",
-    description: "Styled interactive month calendar wrapping @effect/ui-kit Calendar.",
+    description:
+      "Styled interactive month calendar wrapping @effect/ui-kit Calendar.",
     registryDependencies: ["cn"],
     dependencies: ["effect", "@effect/ui", "@effect/ui-kit"],
     files: [

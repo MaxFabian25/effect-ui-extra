@@ -189,27 +189,42 @@ export const parseColor = (input: string): OklchColor | undefined => {
     return undefined
   }
 
-  const oklchMatch = /^oklch\(\s*([\d.]+%?)\s+([\d.]+)\s+([\d.]+)(?:deg)?(?:\s*\/\s*([\d.]+%?))?\s*\)$/.exec(s)
+  const oklchMatch =
+    /^oklch\(\s*([\d.]+%?)\s+([\d.]+)\s+([\d.]+)(?:deg)?(?:\s*\/\s*([\d.]+%?))?\s*\)$/.exec(
+      s
+    )
   if (oklchMatch !== null) {
     const [, rawL, rawC, rawH, rawA] = oklchMatch
-    if (rawL === undefined || rawC === undefined || rawH === undefined) return undefined
-    const l = rawL.endsWith("%") ? Number.parseFloat(rawL) / 100 : Number.parseFloat(rawL)
+    if (rawL === undefined || rawC === undefined || rawH === undefined)
+      return undefined
+    const l = rawL.endsWith("%")
+      ? Number.parseFloat(rawL) / 100
+      : Number.parseFloat(rawL)
     const c = Number.parseFloat(rawC)
     const h = Number.parseFloat(rawH)
     const alpha =
       rawA === undefined
         ? 1
         : rawA.endsWith("%")
-        ? Number.parseFloat(rawA) / 100
-        : Number.parseFloat(rawA)
+          ? Number.parseFloat(rawA) / 100
+          : Number.parseFloat(rawA)
     if ([l, c, h, alpha].some(Number.isNaN)) return undefined
-    return { l: clamp01(l), c: Math.max(0, c), h: normalizeHue(h), alpha: clamp01(alpha) }
+    return {
+      l: clamp01(l),
+      c: Math.max(0, c),
+      h: normalizeHue(h),
+      alpha: clamp01(alpha)
+    }
   }
 
-  const rgbMatch = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(s)
+  const rgbMatch =
+    /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(
+      s
+    )
   if (rgbMatch !== null) {
     const [, rawR, rawG, rawB, rawA] = rgbMatch
-    if (rawR === undefined || rawG === undefined || rawB === undefined) return undefined
+    if (rawR === undefined || rawG === undefined || rawB === undefined)
+      return undefined
     const r = Number.parseFloat(rawR) / 255
     const g = Number.parseFloat(rawG) / 255
     const b = Number.parseFloat(rawB) / 255
@@ -217,10 +232,15 @@ export const parseColor = (input: string): OklchColor | undefined => {
       rawA === undefined
         ? 1
         : rawA.endsWith("%")
-        ? Number.parseFloat(rawA) / 100
-        : Number.parseFloat(rawA)
+          ? Number.parseFloat(rawA) / 100
+          : Number.parseFloat(rawA)
     if ([r, g, b, alpha].some(Number.isNaN)) return undefined
-    return srgbToOklch({ r: clamp01(r), g: clamp01(g), b: clamp01(b), alpha: clamp01(alpha) })
+    return srgbToOklch({
+      r: clamp01(r),
+      g: clamp01(g),
+      b: clamp01(b),
+      alpha: clamp01(alpha)
+    })
   }
 
   return undefined
@@ -256,12 +276,7 @@ export const mixOklch = (
   let dh = b.h - a.h
   if (dh > 180) dh -= 360
   if (dh < -180) dh += 360
-  const h =
-    a.c < 1e-5
-      ? b.h
-      : b.c < 1e-5
-      ? a.h
-      : normalizeHue(a.h + dh * ratio)
+  const h = a.c < 1e-5 ? b.h : b.c < 1e-5 ? a.h : normalizeHue(a.h + dh * ratio)
   return {
     l: round(a.l + (b.l - a.l) * ratio, 4),
     c: round(a.c + (b.c - a.c) * ratio, 4),

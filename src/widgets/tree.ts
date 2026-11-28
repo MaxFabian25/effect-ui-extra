@@ -1,5 +1,5 @@
-import { UiSchema } from '@effect/ui';
-import type { View } from '@effect/ui';
+import { UiSchema } from "@effect/ui"
+import type { View } from "@effect/ui"
 import { Html, HtmlCommand } from "@effect/ui/html"
 import * as Schema from "effect/Schema"
 import { recoverFocusKey } from "./focusRecovery.js"
@@ -71,7 +71,10 @@ const flattenVisible = (
   const visible: Array<FlatTreeItem> = []
   const parentMap = new Map<string, string | undefined>()
 
-  const walkAllParents = (list: ReadonlyArray<TreeNode>, parent: string | undefined) => {
+  const walkAllParents = (
+    list: ReadonlyArray<TreeNode>,
+    parent: string | undefined
+  ) => {
     for (const n of list) {
       parentMap.set(n.value, parent)
       if (n.children !== undefined && n.children.length > 0) {
@@ -87,12 +90,15 @@ const flattenVisible = (
     level: number
   ) => {
     const siblingBranches = list
-      .filter((n) => n.children !== undefined && n.children.length > 0 && !n.disabled)
+      .filter(
+        (n) => n.children !== undefined && n.children.length > 0 && !n.disabled
+      )
       .map((n) => n.value)
     for (let i = 0; i < list.length; i++) {
       const node = list[i]
       if (node === undefined) continue
-      const hasChildren = node.children !== undefined && node.children.length > 0
+      const hasChildren =
+        node.children !== undefined && node.children.length > 0
       visible.push({
         node,
         parent,
@@ -186,9 +192,7 @@ export const Tree = Html.component({
       const nextExpanded = $.props.expanded.includes(value)
         ? [...$.props.expanded]
         : [...$.props.expanded, value]
-      return $.emit(
-        TreeEvents.ToggledExpand({ value, expanded: nextExpanded })
-      )
+      return $.emit(TreeEvents.ToggledExpand({ value, expanded: nextExpanded }))
     },
     CollapsedBranch: ($, { value }) => {
       const nextExpanded = $.props.expanded.filter((v) => v !== value)
@@ -204,7 +208,9 @@ export const Tree = Html.component({
       }).emit(TreeEvents.ToggledExpand({ value, expanded: nextExpanded }))
       return active !== null && active !== $.model.focused
         ? base.run(
-            HtmlCommand.focus(treeItemRef(active), () => TreeMsg.FocusCommandDone())
+            HtmlCommand.focus(treeItemRef(active), () =>
+              TreeMsg.FocusCommandDone()
+            )
           )
         : base
     },
@@ -212,16 +218,17 @@ export const Tree = Html.component({
       const merged = Array.from(new Set([...$.props.expanded, ...values]))
       const first = values[0]
       if (first === undefined) return $.model
-      return $.emit(TreeEvents.ToggledExpand({ value: first, expanded: merged }))
+      return $.emit(
+        TreeEvents.ToggledExpand({ value: first, expanded: merged })
+      )
     },
-    ActivatedNode: ($, { value }) =>
-      $.emit(TreeEvents.Selected({ value })),
+    ActivatedNode: ($, { value }) => $.emit(TreeEvents.Selected({ value })),
     ClickedBranch: ($, { expanded, value }) => {
       const nextExpanded = expanded
         ? $.props.expanded.filter((v) => v !== value)
         : $.props.expanded.includes(value)
-        ? [...$.props.expanded]
-        : [...$.props.expanded, value]
+          ? [...$.props.expanded]
+          : [...$.props.expanded, value]
       return $.emit(TreeEvents.Selected({ value })).emit(
         TreeEvents.ToggledExpand({ value, expanded: nextExpanded })
       )
@@ -242,7 +249,9 @@ export const Tree = Html.component({
     const metaByValue = new Map(visible.map((f) => [f.node.value, f]))
     const visibleKeySet = new Set(visibleKeys)
 
-    const nearestEnabledAncestor = (start: string | undefined): string | undefined => {
+    const nearestEnabledAncestor = (
+      start: string | undefined
+    ): string | undefined => {
       let cur = start
       while (cur !== undefined) {
         if (visibleKeySet.has(cur)) return cur
@@ -283,12 +292,17 @@ export const Tree = Html.component({
               : {})
           })
           .on("focus", () =>
-            node.disabled ? undefined : TreeMsg.FocusedNode({ value: node.value })
+            node.disabled
+              ? undefined
+              : TreeMsg.FocusedNode({ value: node.value })
           )
           .on("click", () => {
             if (node.disabled) return undefined
             return isBranch
-              ? TreeMsg.ClickedBranch({ value: node.value, expanded: isExpanded })
+              ? TreeMsg.ClickedBranch({
+                  value: node.value,
+                  expanded: isExpanded
+                })
               : TreeMsg.ActivatedNode({ value: node.value })
           })
           .on(
@@ -299,12 +313,15 @@ export const Tree = Html.component({
               const firstKey = visibleKeys[0]
               const lastKey = visibleKeys[visibleKeys.length - 1]
               if (key === "ArrowDown" && idx !== -1) {
-                const next = visibleKeys[Math.min(visibleKeys.length - 1, idx + 1)]
-                if (next !== undefined) return TreeMsg.MovedFocus({ value: next })
+                const next =
+                  visibleKeys[Math.min(visibleKeys.length - 1, idx + 1)]
+                if (next !== undefined)
+                  return TreeMsg.MovedFocus({ value: next })
               }
               if (key === "ArrowUp" && idx !== -1) {
                 const prev = visibleKeys[Math.max(0, idx - 1)]
-                if (prev !== undefined) return TreeMsg.MovedFocus({ value: prev })
+                if (prev !== undefined)
+                  return TreeMsg.MovedFocus({ value: prev })
               }
               if (key === "Home" && firstKey !== undefined) {
                 return TreeMsg.MovedFocus({ value: firstKey })
@@ -322,9 +339,13 @@ export const Tree = Html.component({
                   return TreeMsg.ExpandedBranch({ value: node.value })
                 }
                 if (isBranch && isExpanded && node.children !== undefined) {
-                  const firstEnabledChild = node.children.find((c) => !c.disabled)
+                  const firstEnabledChild = node.children.find(
+                    (c) => !c.disabled
+                  )
                   if (firstEnabledChild !== undefined) {
-                    return TreeMsg.MovedFocus({ value: firstEnabledChild.value })
+                    return TreeMsg.MovedFocus({
+                      value: firstEnabledChild.value
+                    })
                   }
                 }
                 return undefined
@@ -354,12 +375,11 @@ export const Tree = Html.component({
           .children(
             h.span
               .attrs({ id: labelId })
-              .children(
-                isBranch ? chevronRightIcon(h) : undefined,
-                node.label
-              ),
+              .children(isBranch ? chevronRightIcon(h) : undefined, node.label),
             isExpanded && node.children !== undefined
-              ? h.ul.attrs({ role: "group" }).children(...renderList(node.children))
+              ? h.ul
+                  .attrs({ role: "group" })
+                  .children(...renderList(node.children))
               : undefined
           )
       })

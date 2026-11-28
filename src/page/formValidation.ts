@@ -17,10 +17,24 @@ export interface FormValidationState {
 }
 
 export type FormValidationEvent =
-  | { readonly _tag: "Changed"; readonly name: string; readonly clientError: string | null }
-  | { readonly _tag: "Blurred"; readonly name: string; readonly clientError: string | null }
-  | { readonly _tag: "Submitted"; readonly clientErrors: Readonly<Record<string, string | null>> }
-  | { readonly _tag: "ServerErrorsReceived"; readonly errors: Readonly<Record<string, string | null>> }
+  | {
+      readonly _tag: "Changed"
+      readonly name: string
+      readonly clientError: string | null
+    }
+  | {
+      readonly _tag: "Blurred"
+      readonly name: string
+      readonly clientError: string | null
+    }
+  | {
+      readonly _tag: "Submitted"
+      readonly clientErrors: Readonly<Record<string, string | null>>
+    }
+  | {
+      readonly _tag: "ServerErrorsReceived"
+      readonly errors: Readonly<Record<string, string | null>>
+    }
   | { readonly _tag: "Reset" }
 
 export const initialFormValidationState = (
@@ -84,7 +98,9 @@ export const reduceFormValidation = (
         }
       },
       Submitted: (ev) => {
-        const nextFields: Record<string, FieldValidationEntry> = { ...state.fields }
+        const nextFields: Record<string, FieldValidationEntry> = {
+          ...state.fields
+        }
         for (const [name, err] of Object.entries(ev.clientErrors)) {
           const prev = nextFields[name] ?? emptyField()
           nextFields[name] = {
@@ -101,7 +117,9 @@ export const reduceFormValidation = (
         }
       },
       ServerErrorsReceived: (ev) => {
-        const nextFields: Record<string, FieldValidationEntry> = { ...state.fields }
+        const nextFields: Record<string, FieldValidationEntry> = {
+          ...state.fields
+        }
         for (const [name, err] of Object.entries(ev.errors)) {
           const prev = nextFields[name] ?? emptyField()
           nextFields[name] = {

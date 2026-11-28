@@ -4,8 +4,12 @@ import * as Layer from "effect/Layer"
 import * as PubSub from "effect/PubSub"
 import type { Scope } from "effect/Scope"
 import * as Stream from "effect/Stream"
-import { PageObserver } from './observe.js';
-import type { ChangeSource, ObservedChange, PageObserverService } from './observe.js';
+import { PageObserver } from "./observe.js"
+import type {
+  ChangeSource,
+  ObservedChange,
+  PageObserverService
+} from "./observe.js"
 
 export interface HistoryEntry {
   readonly id: number
@@ -86,7 +90,7 @@ export const makePageHistory = (
   observer: PageObserverService,
   options: PageHistoryOptions = {}
 ): Effect.Effect<PageHistoryService, never, Scope> =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const coalesce = options.coalesce ?? true
     const maxEntries = options.maxEntries ?? 100
     const allowedKeys =
@@ -108,10 +112,11 @@ export const makePageHistory = (
       }
     }
 
-    const notify = () => PubSub.publish(pubsub, getSnapshot()).pipe(Effect.asVoid)
+    const notify = () =>
+      PubSub.publish(pubsub, getSnapshot()).pipe(Effect.asVoid)
 
     const record = (change: ObservedChange): Effect.Effect<void> =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         if (!change.committed) return
         if (change.source === "history") return
         if (allowedKeys !== undefined && !allowedKeys.has(change.key)) return
@@ -174,7 +179,7 @@ export const makePageHistory = (
     // Synchronously attach to observer commits for the lifetime of this Scope (race-free)
     yield* observer.onCommit(record)
 
-    const undo: Effect.Effect<HistoryActionResult> = Effect.gen(function*() {
+    const undo: Effect.Effect<HistoryActionResult> = Effect.gen(function* () {
       let idx = cursor - 1
       while (idx >= 0 && entries[idx]?.reverted === true) {
         idx--
@@ -226,7 +231,7 @@ export const makePageHistory = (
       }
     })
 
-    const redo: Effect.Effect<HistoryActionResult> = Effect.gen(function*() {
+    const redo: Effect.Effect<HistoryActionResult> = Effect.gen(function* () {
       const entry = entries[cursor]
       if (entry === undefined) {
         return {
@@ -277,14 +282,15 @@ export const makePageHistory = (
     const undoSource = (
       source: ChangeSource
     ): Effect.Effect<UndoSourceResult> =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         let revertedCount = 0
         const skippedRedacted: Array<HistoryEntry> = []
         const missingTargets: Array<HistoryEntry> = []
 
         for (let i = cursor - 1; i >= 0; i--) {
           const entry = entries[i]
-          if (entry === undefined || entry.source !== source || entry.reverted) continue
+          if (entry === undefined || entry.source !== source || entry.reverted)
+            continue
 
           if (entry.redacted) {
             const updated: HistoryEntry = { ...entry, reverted: true }
@@ -337,7 +343,7 @@ export const makePageHistory = (
       redo,
       undoSource,
       undoAgent: undoSource("agent"),
-      clear: Effect.gen(function*() {
+      clear: Effect.gen(function* () {
         entries = []
         cursor = 0
         sealed = false

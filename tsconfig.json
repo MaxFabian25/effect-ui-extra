@@ -13,6 +13,7 @@
     "plugins": [
       {
         "name": "@effect/language-service",
+        "diagnostics": false,
         "includeSuggestionsInTsc": false,
         "allowedExperimentalApis": ["@effect/ui", "@effect/ui-kit"]
       }

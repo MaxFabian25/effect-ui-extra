@@ -73,8 +73,16 @@ const CarouselMsg = UiSchema.TaggedEnum({
   AutoplayTick: {},
   DragStart: { pointerId: Schema.Finite, x: Schema.Finite },
   TrackMeasured: { width: Schema.Finite },
-  DragMove: { pointerId: Schema.Finite, x: Schema.Finite, isRtl: Schema.Boolean },
-  DragEnd: { pointerId: Schema.Finite, x: Schema.Finite, isRtl: Schema.Boolean },
+  DragMove: {
+    pointerId: Schema.Finite,
+    x: Schema.Finite,
+    isRtl: Schema.Boolean
+  },
+  DragEnd: {
+    pointerId: Schema.Finite,
+    x: Schema.Finite,
+    isRtl: Schema.Boolean
+  },
   DragCancel: { pointerId: Schema.optional(Schema.Finite) },
   FocusDone: {}
 })
@@ -124,7 +132,10 @@ export const Carousel = Html.component({
     index: Math.max(
       0,
       Math.min(
-        Math.max(0, carouselPageCount($.props.slides.length, $.props.slidesPerPage) - 1),
+        Math.max(
+          0,
+          carouselPageCount($.props.slides.length, $.props.slidesPerPage) - 1
+        ),
         Math.floor($.props.index ?? 0)
       )
     ),
@@ -142,7 +153,8 @@ export const Carousel = Html.component({
       subs.push(
         HtmlSubscription.onMediaQuery(
           "(prefers-reduced-motion: reduce)",
-          (reducedMotion) => CarouselMsg.SetSystemReducedMotion({ reducedMotion })
+          (reducedMotion) =>
+            CarouselMsg.SetSystemReducedMotion({ reducedMotion })
         )
       )
     }
@@ -209,7 +221,9 @@ export const Carousel = Html.component({
       )
       return $.evolve({ index: next.index })
         .emit(CarouselEvents.IndexChanged({ index: next.index }))
-        .run(HtmlCommand.focus(dotRef(next.index), () => CarouselMsg.FocusDone()))
+        .run(
+          HtmlCommand.focus(dotRef(next.index), () => CarouselMsg.FocusDone())
+        )
     },
     SetHovered: ($, { hovered }) => $.evolve({ hovered }),
     SetFocused: ($, { focused }) => $.evolve({ focused }),
@@ -240,7 +254,10 @@ export const Carousel = Html.component({
       }).run(
         HtmlCommand.measure(trackRef, (rect) =>
           CarouselMsg.TrackMeasured({
-            width: Option.isSome(rect) && rect.value.width > 0 ? rect.value.width : 320
+            width:
+              Option.isSome(rect) && rect.value.width > 0
+                ? rect.value.width
+                : 320
           })
         )
       ),
@@ -280,16 +297,21 @@ export const Carousel = Html.component({
           : 0
       const settled = reduceCarousel(
         moved,
-        MotionCarouselEvent.DragEnd({ velocityPxPerSec, viewportPx: drag.viewportPx }),
+        MotionCarouselEvent.DragEnd({
+          velocityPxPerSec,
+          viewportPx: drag.viewportPx
+        }),
         toMotionConfig($.model, $.props)
       )
       const prevIdx = $.props.index ?? $.model.index
       if (settled.index === prevIdx) {
         return $.evolve({ drag: null, dragOffsetPx: 0 })
       }
-      return $.evolve({ index: settled.index, drag: null, dragOffsetPx: 0 }).emit(
-        CarouselEvents.IndexChanged({ index: settled.index })
-      )
+      return $.evolve({
+        index: settled.index,
+        drag: null,
+        dragOffsetPx: 0
+      }).emit(CarouselEvents.IndexChanged({ index: settled.index }))
     },
     DragCancel: ($, { pointerId }) => {
       if (
@@ -348,48 +370,47 @@ export const Carousel = Html.component({
           if (key === nextKey) return CarouselMsg.Next()
           if (key === prevKey) return CarouselMsg.Previous()
           if (key === "Home") return CarouselMsg.GoTo({ index: 0 })
-          if (key === "End" && pageCount > 0) return CarouselMsg.GoTo({ index: pageCount - 1 })
+          if (key === "End" && pageCount > 0)
+            return CarouselMsg.GoTo({ index: pageCount - 1 })
           return undefined
         },
         { preventDefault: true }
       )
       .children(
-        h.div
-          .attrs({ "data-carousel-controls": "" })
-          .children(
-            h.button
-              .attrs({
-                type: "button",
-                "aria-label": "Previous slide",
-                "aria-controls": `${prefix}-slides`,
-                ...(canPrev ? {} : { disabled: "" })
-              })
-              .on("click", () => (canPrev ? CarouselMsg.Previous() : undefined))
-              .children("Previous"),
-            h.button
-              .attrs({
-                type: "button",
-                "aria-label": "Next slide",
-                "aria-controls": `${prefix}-slides`,
-                ...(canNext ? {} : { disabled: "" })
-              })
-              .on("click", () => (canNext ? CarouselMsg.Next() : undefined))
-              .children("Next"),
-            ...(p.autoplay === true
-              ? [
-                  h.button
-                    .attrs({
-                      type: "button",
-                      "aria-label": model.pausedByUser
-                        ? "Play slide show"
-                        : "Pause slide show",
-                      "aria-pressed": String(model.pausedByUser)
-                    })
-                    .on("click", () => CarouselMsg.TogglePause())
-                    .children(model.pausedByUser ? "Play" : "Pause")
-                ]
-              : [])
-          ),
+        h.div.attrs({ "data-carousel-controls": "" }).children(
+          h.button
+            .attrs({
+              type: "button",
+              "aria-label": "Previous slide",
+              "aria-controls": `${prefix}-slides`,
+              ...(canPrev ? {} : { disabled: "" })
+            })
+            .on("click", () => (canPrev ? CarouselMsg.Previous() : undefined))
+            .children("Previous"),
+          h.button
+            .attrs({
+              type: "button",
+              "aria-label": "Next slide",
+              "aria-controls": `${prefix}-slides`,
+              ...(canNext ? {} : { disabled: "" })
+            })
+            .on("click", () => (canNext ? CarouselMsg.Next() : undefined))
+            .children("Next"),
+          ...(p.autoplay === true
+            ? [
+                h.button
+                  .attrs({
+                    type: "button",
+                    "aria-label": model.pausedByUser
+                      ? "Play slide show"
+                      : "Pause slide show",
+                    "aria-pressed": String(model.pausedByUser)
+                  })
+                  .on("click", () => CarouselMsg.TogglePause())
+                  .children(model.pausedByUser ? "Play" : "Pause")
+              ]
+            : [])
+        ),
         h.div
           .ref(trackRef)
           .attrs({
@@ -413,12 +434,20 @@ export const Carousel = Html.component({
           )
           .on("pointermove", ({ pointerId, x }) =>
             model.drag !== null && model.drag.pointerId === pointerId
-              ? CarouselMsg.DragMove({ pointerId, x, isRtl: resolveDir(p.dir) === "rtl" })
+              ? CarouselMsg.DragMove({
+                  pointerId,
+                  x,
+                  isRtl: resolveDir(p.dir) === "rtl"
+                })
               : undefined
           )
           .on("pointerup", ({ pointerId, x }) =>
             model.drag !== null && model.drag.pointerId === pointerId
-              ? CarouselMsg.DragEnd({ pointerId, x, isRtl: resolveDir(p.dir) === "rtl" })
+              ? CarouselMsg.DragEnd({
+                  pointerId,
+                  x,
+                  isRtl: resolveDir(p.dir) === "rtl"
+                })
               : undefined
           )
           .on("pointercancel", ({ pointerId }) =>
@@ -455,7 +484,9 @@ export const Carousel = Html.component({
                 .attrs({
                   type: "button",
                   "aria-label": `Slide ${i + 1} of ${pageCount}`,
-                  ...(isCurrent ? { "aria-current": "true", "data-active": "" } : {})
+                  ...(isCurrent
+                    ? { "aria-current": "true", "data-active": "" }
+                    : {})
                 })
                 .on("click", () => CarouselMsg.GoTo({ index: i }))
                 .children(String(i + 1))

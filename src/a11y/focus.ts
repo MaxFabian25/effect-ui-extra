@@ -21,7 +21,7 @@ export interface FocusTrackerService {
 export class FocusTracker extends Context.Service<
   FocusTracker,
   FocusTrackerService
->()("effect-ui-a11y/FocusTracker") {}
+>()("effect-ui-extra/a11y/FocusTracker") {}
 
 const isTestElement = (value: unknown): value is TestHost.TestElement =>
   Predicate.isTagged(value, "Element")
@@ -87,32 +87,31 @@ const zeroRect: Html.Rect = {
  * Merge with `TestHost.layer()` to enable `HtmlCommand.focus` tracking in
  * zero-DOM `HtmlPlay` tests.
  */
-export const layer: Layer.Layer<FocusTracker | Html.Host> =
-  Layer.effectContext(
-    Effect.sync(() => {
-      const tracker = makeFocusTracker()
-      const host = {
-        focus: (element: globalThis.Element) => {
-          if (isTestElement(element)) {
-            tracker.focus(element)
-          }
-        },
-        blur: (element: globalThis.Element) => {
-          if (isTestElement(element)) {
-            tracker.blur(element)
-          }
-        },
-        scrollIntoView: () => {},
-        measure: () => zeroRect,
-        select: () => {},
-        requestSubmit: () => false,
-        showPicker: () => false
-      }
-      return Context.make(FocusTracker, tracker).pipe(
-        Context.add(Html.Host, host)
-      )
-    })
-  )
+export const layer: Layer.Layer<FocusTracker | Html.Host> = Layer.effectContext(
+  Effect.sync(() => {
+    const tracker = makeFocusTracker()
+    const host = {
+      focus: (element: globalThis.Element) => {
+        if (isTestElement(element)) {
+          tracker.focus(element)
+        }
+      },
+      blur: (element: globalThis.Element) => {
+        if (isTestElement(element)) {
+          tracker.blur(element)
+        }
+      },
+      scrollIntoView: () => {},
+      measure: () => zeroRect,
+      select: () => {},
+      requestSubmit: () => false,
+      showPicker: () => false
+    }
+    return Context.make(FocusTracker, tracker).pipe(
+      Context.add(Html.Host, host)
+    )
+  })
+)
 
 export const isSameNode = (
   a: NodeLike | undefined,

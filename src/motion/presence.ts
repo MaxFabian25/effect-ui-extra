@@ -1,10 +1,6 @@
 import { Match } from "effect"
 
-export type PresencePhase =
-  | "unmounted"
-  | "entering"
-  | "open"
-  | "exiting"
+export type PresencePhase = "unmounted" | "entering" | "open" | "exiting"
 
 export interface PresenceState {
   readonly phase: PresencePhase
@@ -47,23 +43,47 @@ export const reducePresence = (
         if (ev.open) {
           if (state.phase === "open") return state
           if (skipPhases) {
-            return { phase: "open" as const, mounted: true, dataState: "open" as const }
+            return {
+              phase: "open" as const,
+              mounted: true,
+              dataState: "open" as const
+            }
           }
-          return { phase: "entering" as const, mounted: true, dataState: "closed" as const }
+          return {
+            phase: "entering" as const,
+            mounted: true,
+            dataState: "closed" as const
+          }
         }
         if (state.phase === "unmounted") return state
         if (skipPhases) {
-          return { phase: "unmounted" as const, mounted: false, dataState: "closed" as const }
+          return {
+            phase: "unmounted" as const,
+            mounted: false,
+            dataState: "closed" as const
+          }
         }
-        return { phase: "exiting" as const, mounted: true, dataState: "closed" as const }
+        return {
+          phase: "exiting" as const,
+          mounted: true,
+          dataState: "closed" as const
+        }
       },
       EnterFrame: () =>
         state.phase === "entering"
-          ? { phase: "open" as const, mounted: true, dataState: "open" as const }
+          ? {
+              phase: "open" as const,
+              mounted: true,
+              dataState: "open" as const
+            }
           : state,
       AnimationEnd: () =>
         state.phase === "exiting"
-          ? { phase: "unmounted" as const, mounted: false, dataState: "closed" as const }
+          ? {
+              phase: "unmounted" as const,
+              mounted: false,
+              dataState: "closed" as const
+            }
           : state
     })
   )

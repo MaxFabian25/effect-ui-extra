@@ -40,7 +40,11 @@ describe("Carousel reducer", () => {
 
     // Leftward flick snaps forward to slide 1 or 2
     s = reduceCarousel(s, Ev.DragMove({ deltaPx: -120, viewportPx: 400 }), cfg)
-    s = reduceCarousel(s, Ev.DragEnd({ velocityPxPerSec: -1800, viewportPx: 400 }), cfg)
+    s = reduceCarousel(
+      s,
+      Ev.DragEnd({ velocityPxPerSec: -1800, viewportPx: 400 }),
+      cfg
+    )
     expect(s.dragging).toBe(false)
     expect(s.dragOffsetPx).toBe(0)
     expect(s.index).toBeGreaterThan(0)
@@ -73,7 +77,9 @@ describe("Carousel reducer", () => {
     expect(isCarouselAutoplayActive(s, cfg)).toBe(false)
 
     s = reduceCarousel(s, Ev.SetFocused({ focused: false }), cfg)
-    expect(isCarouselAutoplayActive(s, { ...cfg, reducedMotion: true })).toBe(false)
+    expect(isCarouselAutoplayActive(s, { ...cfg, reducedMotion: true })).toBe(
+      false
+    )
 
     s = reduceCarousel(s, Ev.TogglePause(), cfg)
     expect(isCarouselAutoplayActive(s, cfg)).toBe(false)

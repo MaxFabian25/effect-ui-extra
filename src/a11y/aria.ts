@@ -9,23 +9,17 @@ export const isDomElement = (node: unknown): node is globalThis.Element =>
   "nodeType" in node &&
   node.nodeType === 1
 
-export const isTestElement = (
-  node: unknown
-): node is TestHost.TestElement =>
+export const isTestElement = (node: unknown): node is TestHost.TestElement =>
   Predicate.isTagged(node, "Element")
 
 export const getTag = (node: NodeLike): string =>
   isDomElement(node) ? node.localName.toLowerCase() : node.tag.toLowerCase()
 
 export const getAttr = (node: NodeLike, name: string): string | undefined =>
-  isDomElement(node)
-    ? (node.getAttribute(name) ?? undefined)
-    : node.attrs[name]
+  isDomElement(node) ? (node.getAttribute(name) ?? undefined) : node.attrs[name]
 
 export const getProp = (node: NodeLike, name: string): unknown =>
-  isDomElement(node)
-    ? Reflect.get(node, name)
-    : node.props[name]
+  isDomElement(node) ? Reflect.get(node, name) : node.props[name]
 
 export const getChildren = (node: NodeLike): ReadonlyArray<NodeLike> => {
   if (isDomElement(node)) {
@@ -39,9 +33,7 @@ export const getChildren = (node: NodeLike): ReadonlyArray<NodeLike> => {
 }
 
 export const getParent = (node: NodeLike): NodeLike | undefined =>
-  isDomElement(node)
-    ? (node.parentElement ?? undefined)
-    : node.parent
+  isDomElement(node) ? (node.parentElement ?? undefined) : node.parent
 
 export const allElements = (root: NodeLike): ReadonlyArray<NodeLike> => {
   const out: Array<NodeLike> = []
@@ -57,7 +49,11 @@ export const containsNode = (root: NodeLike, target: NodeLike): boolean => {
   if (isDomElement(root) && isDomElement(target)) {
     return root.contains(target)
   }
-  for (let at: NodeLike | undefined = target; at !== undefined; at = getParent(at)) {
+  for (
+    let at: NodeLike | undefined = target;
+    at !== undefined;
+    at = getParent(at)
+  ) {
     if (at === root) return true
   }
   return false
@@ -122,12 +118,20 @@ export const isNodeHidden = (node: NodeLike): boolean =>
   getAttr(node, "hidden") !== undefined ||
   getAttr(node, "aria-hidden") === "true" ||
   getAttr(node, "inert") !== undefined ||
-  (getTag(node) === "input" && (getAttr(node, "type") ?? "").toLowerCase() === "hidden") ||
+  (getTag(node) === "input" &&
+    (getAttr(node, "type") ?? "").toLowerCase() === "hidden") ||
   isClosedDialog(node) ||
   isPopoverHidden(node)
 
-export const isEffectivelyHidden = (root: NodeLike, node: NodeLike): boolean => {
-  for (let at: NodeLike | undefined = node; at !== undefined; at = getParent(at)) {
+export const isEffectivelyHidden = (
+  root: NodeLike,
+  node: NodeLike
+): boolean => {
+  for (
+    let at: NodeLike | undefined = node;
+    at !== undefined;
+    at = getParent(at)
+  ) {
     if (isNodeHidden(at)) return true
     if (at === root) break
   }
@@ -149,7 +153,10 @@ const isNaturallyFocusable = (node: NodeLike): boolean => {
     return !isHardDisabled(node)
   }
   if (tag === "input") {
-    return !isHardDisabled(node) && (getAttr(node, "type") ?? "").toLowerCase() !== "hidden"
+    return (
+      !isHardDisabled(node) &&
+      (getAttr(node, "type") ?? "").toLowerCase() !== "hidden"
+    )
   }
   if (tag === "a" || tag === "area") {
     return getAttr(node, "href") !== undefined
@@ -205,21 +212,31 @@ export const describeNode = (root: NodeLike, node: NodeLike): string => {
 export const validateIdRefs = (
   root: NodeLike,
   node: NodeLike,
-  attrName: "aria-labelledby" | "aria-describedby" | "aria-controls" | "aria-owns" | "aria-activedescendant",
+  attrName:
+    | "aria-labelledby"
+    | "aria-describedby"
+    | "aria-controls"
+    | "aria-owns"
+    | "aria-activedescendant",
   pattern: ApgPattern,
   apg: string
 ): ReadonlyArray<PatternViolation> => {
   const raw = getAttr(node, attrName)
   if (raw === undefined) return []
-  const ids = raw.trim().split(/\s+/).filter((s) => s.length > 0)
+  const ids = raw
+    .trim()
+    .split(/\s+/)
+    .filter((s) => s.length > 0)
   if (ids.length === 0) {
-    return [{
-      pattern,
-      rule: `${attrName}-empty`,
-      apg,
-      element: describeNode(root, node),
-      message: `${attrName} is present but empty.`
-    }]
+    return [
+      {
+        pattern,
+        rule: `${attrName}-empty`,
+        apg,
+        element: describeNode(root, node),
+        message: `${attrName} is present but empty.`
+      }
+    ]
   }
   const violations: Array<PatternViolation> = []
   for (const id of ids) {
@@ -294,8 +311,9 @@ export const checkRovingTabindex = (
   return violations
 }
 
-export const isBooleanAttr = (value: string | undefined): value is "true" | "false" =>
-  value === "true" || value === "false"
+export const isBooleanAttr = (
+  value: string | undefined
+): value is "true" | "false" => value === "true" || value === "false"
 
 export const isTriStateAttr = (
   value: string | undefined

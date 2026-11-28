@@ -26,12 +26,20 @@ export const projectScrollPickerIndex = (input: {
   const projectedDelta = projectDistance(input.velocityItemsPerMs * 1000, rate)
   const raw = Math.max(
     0,
-    Math.min(options.length - 1, Math.round(input.currentIndex + projectedDelta))
+    Math.min(
+      options.length - 1,
+      Math.round(input.currentIndex + projectedDelta)
+    )
   )
   if (options[raw]?.disabled !== true) return raw
   for (let offset = 1; offset < options.length; offset++) {
-    if (raw + offset < options.length && options[raw + offset]?.disabled !== true) return raw + offset
-    if (raw - offset >= 0 && options[raw - offset]?.disabled !== true) return raw - offset
+    if (
+      raw + offset < options.length &&
+      options[raw + offset]?.disabled !== true
+    )
+      return raw + offset
+    if (raw - offset >= 0 && options[raw - offset]?.disabled !== true)
+      return raw - offset
   }
   return -1
 }
@@ -57,7 +65,11 @@ const ScrollDragSchema = Schema.Struct({
 
 const ScrollPickerMsg = UiSchema.TaggedEnum({
   SelectIndex: { index: Schema.Finite },
-  DragStart: { pointerId: Schema.Finite, y: Schema.Finite, startIndex: Schema.Finite },
+  DragStart: {
+    pointerId: Schema.Finite,
+    y: Schema.Finite,
+    startIndex: Schema.Finite
+  },
   DragMove: { pointerId: Schema.Finite, y: Schema.Finite },
   DragEnd: { pointerId: Schema.optional(Schema.Finite) }
 })
@@ -105,7 +117,10 @@ export const ScrollPicker = Html.component({
   events: ScrollPickerEvents
 }).make({
   init: ($) => ({
-    value: $.props.value ?? $.props.options.find((o) => o.disabled !== true)?.value ?? null,
+    value:
+      $.props.value ??
+      $.props.options.find((o) => o.disabled !== true)?.value ??
+      null,
     drag: null
   }),
   subscriptions: ($) =>
@@ -136,9 +151,17 @@ export const ScrollPicker = Html.component({
       const dy = drag.startY - y
       if (Math.abs(dy) < 18) return $.model
       const deltaItems = Math.round(dy / 36)
-      const targetIdx = jumpEnabledIndex($.props.options, drag.startIndex, deltaItems)
+      const targetIdx = jumpEnabledIndex(
+        $.props.options,
+        drag.startIndex,
+        deltaItems
+      )
       const opt = $.props.options[targetIdx]
-      if (opt === undefined || opt.disabled === true || opt.value === ($.props.value ?? $.model.value)) {
+      if (
+        opt === undefined ||
+        opt.disabled === true ||
+        opt.value === ($.props.value ?? $.model.value)
+      ) {
         return $.model
       }
       return $.evolve({ value: opt.value }).emit(
@@ -166,7 +189,9 @@ export const ScrollPicker = Html.component({
         role: "listbox",
         tabindex: "0",
         "aria-label": p.label,
-        ...(activeOpt !== undefined ? { "aria-activedescendant": `${prefix}-opt-${activeIdx}` } : {}),
+        ...(activeOpt !== undefined
+          ? { "aria-activedescendant": `${prefix}-opt-${activeIdx}` }
+          : {}),
         "data-scroll-picker": "",
         "data-active-index": String(activeIdx),
         ...(model.drag !== null ? { "data-dragging": "true" } : {})
@@ -198,24 +223,35 @@ export const ScrollPicker = Html.component({
         "keydown",
         ({ key }) => {
           if (key === "ArrowDown") {
-            return ScrollPickerMsg.SelectIndex({ index: nextEnabledIndex(p.options, activeIdx, 1) })
+            return ScrollPickerMsg.SelectIndex({
+              index: nextEnabledIndex(p.options, activeIdx, 1)
+            })
           }
           if (key === "ArrowUp") {
-            return ScrollPickerMsg.SelectIndex({ index: nextEnabledIndex(p.options, activeIdx, -1) })
+            return ScrollPickerMsg.SelectIndex({
+              index: nextEnabledIndex(p.options, activeIdx, -1)
+            })
           }
           if (key === "PageDown") {
-            return ScrollPickerMsg.SelectIndex({ index: jumpEnabledIndex(p.options, activeIdx, 5) })
+            return ScrollPickerMsg.SelectIndex({
+              index: jumpEnabledIndex(p.options, activeIdx, 5)
+            })
           }
           if (key === "PageUp") {
-            return ScrollPickerMsg.SelectIndex({ index: jumpEnabledIndex(p.options, activeIdx, -5) })
+            return ScrollPickerMsg.SelectIndex({
+              index: jumpEnabledIndex(p.options, activeIdx, -5)
+            })
           }
           if (key === "Home") {
             const first = p.options.findIndex((o) => o.disabled !== true)
-            return first >= 0 ? ScrollPickerMsg.SelectIndex({ index: first }) : undefined
+            return first >= 0
+              ? ScrollPickerMsg.SelectIndex({ index: first })
+              : undefined
           }
           if (key === "End") {
             for (let i = p.options.length - 1; i >= 0; i--) {
-              if (p.options[i]?.disabled !== true) return ScrollPickerMsg.SelectIndex({ index: i })
+              if (p.options[i]?.disabled !== true)
+                return ScrollPickerMsg.SelectIndex({ index: i })
             }
           }
           return undefined
@@ -231,11 +267,15 @@ export const ScrollPicker = Html.component({
               id: `${prefix}-opt-${idx}`,
               role: "option",
               "aria-selected": String(selected),
-              ...(opt.disabled === true ? { "aria-disabled": "true", "data-disabled": "" } : {}),
+              ...(opt.disabled === true
+                ? { "aria-disabled": "true", "data-disabled": "" }
+                : {}),
               ...(selected ? { "data-selected": "" } : {})
             })
             .on("click", () =>
-              opt.disabled === true ? undefined : ScrollPickerMsg.SelectIndex({ index: idx })
+              opt.disabled === true
+                ? undefined
+                : ScrollPickerMsg.SelectIndex({ index: idx })
             )
             .children(opt.label)
         })

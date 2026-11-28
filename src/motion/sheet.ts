@@ -24,8 +24,15 @@ export interface SheetState {
 export type SheetEvent =
   | { readonly _tag: "Open"; readonly snapIndex?: number | undefined }
   | { readonly _tag: "Close" }
-  | { readonly _tag: "DragStart"; readonly currentPosition?: number | undefined }
-  | { readonly _tag: "DragMove"; readonly delta: number; readonly velocity: number }
+  | {
+      readonly _tag: "DragStart"
+      readonly currentPosition?: number | undefined
+    }
+  | {
+      readonly _tag: "DragMove"
+      readonly delta: number
+      readonly velocity: number
+    }
   | { readonly _tag: "DragEnd"; readonly velocity: number }
   | { readonly _tag: "DragCancel" }
   | { readonly _tag: "Settled" }
@@ -110,7 +117,12 @@ export const reduceSheet = (
       DragEnd: (ev) => {
         const targets = dismissible ? [0, ...snaps] : [...snaps]
         if (targets.length === 0) {
-          return { phase: "closed" as const, position: 0, snapIndex: -1, velocity: 0 }
+          return {
+            phase: "closed" as const,
+            position: 0,
+            snapIndex: -1,
+            velocity: 0
+          }
         }
         const picked = findSnapIndex(state.position, ev.velocity, targets)
         const targetPos = targets[picked] ?? 0

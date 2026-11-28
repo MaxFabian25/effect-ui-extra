@@ -1,6 +1,10 @@
 import { createInterface } from "node:readline"
 import { Schema } from "effect"
-import { getRegistryItem, listRegistryItems, resolveRegistryTree } from "./catalog.js"
+import {
+  getRegistryItem,
+  listRegistryItems,
+  resolveRegistryTree
+} from "./catalog.js"
 import { formatItemDocs } from "./cli.js"
 import { encodePresetCode, listVisualPresets } from "./presets.js"
 import { decodePresetSpec, RegistryCategorySchema } from "./schema.js"
@@ -17,10 +21,12 @@ export interface JsonRpcResponse {
   readonly jsonrpc: "2.0"
   readonly id: string | number | null
   readonly result?: unknown
-  readonly error?: {
-    readonly code: number
-    readonly message: string
-  } | undefined
+  readonly error?:
+    | {
+        readonly code: number
+        readonly message: string
+      }
+    | undefined
 }
 
 export interface McpToolDefinition {
@@ -34,7 +40,8 @@ export const MCP_PROTOCOL_VERSION = "2024-11-05"
 export const MCP_TOOL_DEFINITIONS: ReadonlyArray<McpToolDefinition> = [
   {
     name: "list_items",
-    description: "List styled Effect UI registry blueprints, optionally filtered by category or search text.",
+    description:
+      "List styled Effect UI registry blueprints, optionally filtered by category or search text.",
     inputSchema: {
       type: "object",
       properties: {
@@ -48,7 +55,8 @@ export const MCP_TOOL_DEFINITIONS: ReadonlyArray<McpToolDefinition> = [
   },
   {
     name: "search_items",
-    description: "Search the Effect UI registry by name, title, or description.",
+    description:
+      "Search the Effect UI registry by name, title, or description.",
     inputSchema: {
       type: "object",
       properties: {
@@ -59,7 +67,8 @@ export const MCP_TOOL_DEFINITIONS: ReadonlyArray<McpToolDefinition> = [
   },
   {
     name: "view_items",
-    description: "Return full metadata and source files for one or more registry items.",
+    description:
+      "Return full metadata and source files for one or more registry items.",
     inputSchema: {
       type: "object",
       properties: {
@@ -73,7 +82,8 @@ export const MCP_TOOL_DEFINITIONS: ReadonlyArray<McpToolDefinition> = [
   },
   {
     name: "list_presets",
-    description: "List all 8 WCAG-audited OKLCH visual presets (vega, nova, maia, lyra, mira, luma, rhea, sera).",
+    description:
+      "List all 8 WCAG-audited OKLCH visual presets (vega, nova, maia, lyra, mira, luma, rhea, sera).",
     inputSchema: {
       type: "object",
       properties: {}
@@ -81,13 +91,23 @@ export const MCP_TOOL_DEFINITIONS: ReadonlyArray<McpToolDefinition> = [
   },
   {
     name: "compose_preset",
-    description: "Compose a shareable v1 preset code combining style, baseColor, accent, and radius.",
+    description:
+      "Compose a shareable v1 preset code combining style, baseColor, accent, and radius.",
     inputSchema: {
       type: "object",
       properties: {
-        style: { type: "string", enum: ["vega", "nova", "maia", "lyra", "mira", "luma", "rhea", "sera"] },
-        baseColor: { type: "string", enum: ["neutral", "slate", "zinc", "stone", "gray"] },
-        accent: { type: "string", enum: ["default", "blue", "emerald", "amber", "rose", "violet"] },
+        style: {
+          type: "string",
+          enum: ["vega", "nova", "maia", "lyra", "mira", "luma", "rhea", "sera"]
+        },
+        baseColor: {
+          type: "string",
+          enum: ["neutral", "slate", "zinc", "stone", "gray"]
+        },
+        accent: {
+          type: "string",
+          enum: ["default", "blue", "emerald", "amber", "rose", "violet"]
+        },
         radius: { type: "string", enum: ["none", "sm", "md", "lg", "full"] }
       },
       required: ["style"]
@@ -95,7 +115,8 @@ export const MCP_TOOL_DEFINITIONS: ReadonlyArray<McpToolDefinition> = [
   },
   {
     name: "get_item_docs",
-    description: "Return exported symbols, file paths, dependencies, and install command for a registry item.",
+    description:
+      "Return exported symbols, file paths, dependencies, and install command for a registry item.",
     inputSchema: {
       type: "object",
       properties: {
@@ -106,7 +127,8 @@ export const MCP_TOOL_DEFINITIONS: ReadonlyArray<McpToolDefinition> = [
   },
   {
     name: "get_add_command",
-    description: "Resolve transitive registry dependencies and return the exact `effect-ui add` CLI command.",
+    description:
+      "Resolve transitive registry dependencies and return the exact `effect-ui add` CLI command.",
     inputSchema: {
       type: "object",
       properties: {
@@ -121,7 +143,8 @@ export const MCP_TOOL_DEFINITIONS: ReadonlyArray<McpToolDefinition> = [
   },
   {
     name: "get_audit_checklist",
-    description: "Return the 4-gate accessibility, SSR purity, and WCAG contrast verification checklist for Effect UI.",
+    description:
+      "Return the 4-gate accessibility, SSR purity, and WCAG contrast verification checklist for Effect UI.",
     inputSchema: {
       type: "object",
       properties: {}
@@ -155,14 +178,16 @@ const parseJsonRpcRequest = (raw: unknown): JsonRpcRequest | undefined => {
       : undefined
   const rawParams = raw["params"]
   const params = isPlainRecord(rawParams) ? rawParams : undefined
-  const jsonrpc = typeof raw["jsonrpc"] === "string" ? raw["jsonrpc"] : undefined
+  const jsonrpc =
+    typeof raw["jsonrpc"] === "string" ? raw["jsonrpc"] : undefined
   return { jsonrpc, id, method: raw["method"], params }
 }
 
 const callTool = (name: string, args: Record<string, unknown>) => {
   switch (name) {
     case "list_items": {
-      const rawCat = typeof args.category === "string" ? args.category : undefined
+      const rawCat =
+        typeof args.category === "string" ? args.category : undefined
       let category: RegistryCategory | undefined
       if (rawCat !== undefined) {
         if (!isRegistryCategory(rawCat)) {
@@ -196,7 +221,10 @@ const callTool = (name: string, args: Record<string, unknown>) => {
     case "view_items": {
       const names = readStringArray(args.names)
       if (names === undefined || names.length === 0) {
-        return textResult({ error: "Expected non-empty string array `names`." }, true)
+        return textResult(
+          { error: "Expected non-empty string array `names`." },
+          true
+        )
       }
       const found = []
       const missing: Array<string> = []
@@ -205,7 +233,10 @@ const callTool = (name: string, args: Record<string, unknown>) => {
         if (item === undefined) missing.push(n)
         else found.push(item)
       }
-      return textResult({ items: found, missing }, missing.length > 0 && found.length === 0)
+      return textResult(
+        { items: found, missing },
+        missing.length > 0 && found.length === 0
+      )
     }
     case "list_presets": {
       const presets = listVisualPresets().map((p) => ({
@@ -220,14 +251,22 @@ const callTool = (name: string, args: Record<string, unknown>) => {
       try {
         const spec = decodePresetSpec({
           style: typeof args.style === "string" ? args.style : "nova",
-          baseColor: typeof args.baseColor === "string" ? args.baseColor : "neutral",
+          baseColor:
+            typeof args.baseColor === "string" ? args.baseColor : "neutral",
           accent: typeof args.accent === "string" ? args.accent : "default",
           radius: typeof args.radius === "string" ? args.radius : "md"
         })
         const code = encodePresetCode(spec)
-        return textResult({ code, spec, applyCommand: `bunx effect-ui preset apply ${code}` })
+        return textResult({
+          code,
+          spec,
+          applyCommand: `bunx effect-ui preset apply ${code}`
+        })
       } catch (err) {
-        return textResult({ error: err instanceof Error ? err.message : String(err) }, true)
+        return textResult(
+          { error: err instanceof Error ? err.message : String(err) },
+          true
+        )
       }
     }
     case "get_item_docs": {
@@ -241,12 +280,18 @@ const callTool = (name: string, args: Record<string, unknown>) => {
     case "get_add_command": {
       const names = readStringArray(args.names)
       if (names === undefined || names.length === 0) {
-        return textResult({ error: "Expected non-empty string array `names`." }, true)
+        return textResult(
+          { error: "Expected non-empty string array `names`." },
+          true
+        )
       }
       const overwrite = args.overwrite === true
       const plan = resolveRegistryTree(names)
       if (plan.missing.length > 0) {
-        return textResult({ error: "Unknown registry items", missing: plan.missing }, true)
+        return textResult(
+          { error: "Unknown registry items", missing: plan.missing },
+          true
+        )
       }
       const cmd = `bunx effect-ui add ${names.join(" ")}${overwrite ? " --overwrite" : ""}`
       return textResult({

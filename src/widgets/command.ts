@@ -1,9 +1,9 @@
-import { UiSchema } from '@effect/ui';
-import type { View } from '@effect/ui';
+import { UiSchema } from "@effect/ui"
+import type { View } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import * as Schema from "effect/Schema"
-import { fuzzyFilter } from './fuzzy.js';
-import type { FuzzyRange } from './fuzzy.js';
+import { fuzzyFilter } from "./fuzzy.js"
+import type { FuzzyRange } from "./fuzzy.js"
 import { safeIdToken } from "./internal.js"
 
 export const CommandItem = Schema.Struct({
@@ -90,7 +90,8 @@ export const Command = Html.component({
         (i) => i.label,
         (i) => i.keywords
       )
-      const firstEnabled = matches.find((m) => !m.item.disabled)?.item.value ?? null
+      const firstEnabled =
+        matches.find((m) => !m.item.disabled)?.item.value ?? null
       return $.evolve({ query, activeValue: firstEnabled })
     },
     Highlighted: ($, { value }) => $.evolve({ activeValue: value }),
@@ -123,7 +124,8 @@ export const Command = Html.component({
     const orderedMatches = Array.from(grouped.values()).flat()
     const enabledMatches = orderedMatches.filter((m) => !m.item.disabled)
     const active =
-      enabledMatches.find((m) => m.item.value === model.activeValue)?.item.value ??
+      enabledMatches.find((m) => m.item.value === model.activeValue)?.item
+        .value ??
       enabledMatches[0]?.item.value ??
       null
     const activeOptionId =
@@ -148,7 +150,9 @@ export const Command = Html.component({
             : CommandMsg.Executed({ value: m.item.value })
         )
         .children(
-          h.span.children(...renderHighlighted(h, m.item.label, m.match.ranges)),
+          h.span.children(
+            ...renderHighlighted(h, m.item.label, m.match.ranges)
+          ),
           m.item.shortcut !== undefined
             ? h.kbd.attrs({ "aria-hidden": "true" }).children(m.item.shortcut)
             : undefined
@@ -191,18 +195,21 @@ export const Command = Html.component({
             }
             const firstMatch = enabledMatches[0]
             const lastMatch = enabledMatches[enabledMatches.length - 1]
-            if (firstMatch === undefined || lastMatch === undefined) return undefined
+            if (firstMatch === undefined || lastMatch === undefined)
+              return undefined
             const idx = enabledMatches.findIndex((m) => m.item.value === active)
             if (key === "ArrowDown") {
               const next =
-                enabledMatches[(idx + 1 + enabledMatches.length) % enabledMatches.length] ??
-                firstMatch
+                enabledMatches[
+                  (idx + 1 + enabledMatches.length) % enabledMatches.length
+                ] ?? firstMatch
               return CommandMsg.Highlighted({ value: next.item.value })
             }
             if (key === "ArrowUp") {
               const prev =
-                enabledMatches[(idx - 1 + enabledMatches.length) % enabledMatches.length] ??
-                lastMatch
+                enabledMatches[
+                  (idx - 1 + enabledMatches.length) % enabledMatches.length
+                ] ?? lastMatch
               return CommandMsg.Highlighted({ value: prev.item.value })
             }
             if (key === "Home") {
@@ -230,21 +237,31 @@ export const Command = Html.component({
                       .attrs({ role: "status", "data-command-empty": "" })
                       .children(p.emptyText ?? "No matching commands")
                   ]
-                : Array.from(grouped.entries()).flatMap(([groupName, entries], gi) => {
-                    if (groupName === "") {
-                      return entries.map(renderOption)
+                : Array.from(grouped.entries()).flatMap(
+                    ([groupName, entries], gi) => {
+                      if (groupName === "") {
+                        return entries.map(renderOption)
+                      }
+                      const headingId = `${prefix}-group-${gi}`
+                      return [
+                        h.div
+                          .key(`group-${groupName}`)
+                          .attrs({
+                            role: "group",
+                            "aria-labelledby": headingId
+                          })
+                          .children(
+                            h.div
+                              .attrs({
+                                id: headingId,
+                                "data-command-group-heading": ""
+                              })
+                              .children(groupName),
+                            ...entries.map(renderOption)
+                          )
+                      ]
                     }
-                    const headingId = `${prefix}-group-${gi}`
-                    return [
-                      h.div
-                        .key(`group-${groupName}`)
-                        .attrs({ role: "group", "aria-labelledby": headingId })
-                        .children(
-                          h.div.attrs({ id: headingId, "data-command-group-heading": "" }).children(groupName),
-                          ...entries.map(renderOption)
-                        )
-                    ]
-                  }))
+                  ))
             )
         : undefined
     )

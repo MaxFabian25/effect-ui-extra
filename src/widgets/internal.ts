@@ -50,9 +50,7 @@ export const closeIcon = <Msg>(h: Html.H<Msg>) =>
       "stroke-linecap": "round",
       "aria-hidden": "true"
     })
-    .children(
-      h.path.attrs({ d: "M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5" })
-    )
+    .children(h.path.attrs({ d: "M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5" }))
 
 const STAR_PATH =
   "M8 1.5L9.95 5.45L14.3 6.08L11.15 9.15L11.9 13.5L8 11.45L4.1 13.5L4.85 9.15L1.7 6.08L6.05 5.45L8 1.5Z"

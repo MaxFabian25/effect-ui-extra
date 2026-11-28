@@ -82,10 +82,7 @@ export const moveCropRect = (
   dy: number,
   constraints?: CropConstraints
 ): CropRect =>
-  clampCropRect(
-    { ...rect, x: rect.x + dx, y: rect.y + dy },
-    constraints
-  )
+  clampCropRect({ ...rect, x: rect.x + dx, y: rect.y + dy }, constraints)
 
 export const resizeCropRect = (
   rect: CropRect,
@@ -222,24 +219,35 @@ export const ImageCropper = Html.component({
     Move: ($, { dx, dy }) => {
       const current = $.props.crop ?? $.model.crop
       const next = moveCropRect(current, dx, dy, constraintsOf($.props))
-      return $.evolve({ crop: next }).emit(ImageCropperEvents.CropChanged({ crop: next }))
+      return $.evolve({ crop: next }).emit(
+        ImageCropperEvents.CropChanged({ crop: next })
+      )
     },
     Resize: ($, { dw, dh }) => {
       const current = $.props.crop ?? $.model.crop
       const next = resizeCropRect(current, dw, dh, constraintsOf($.props))
-      return $.evolve({ crop: next }).emit(ImageCropperEvents.CropChanged({ crop: next }))
+      return $.evolve({ crop: next }).emit(
+        ImageCropperEvents.CropChanged({ crop: next })
+      )
     },
     Zoom: ($, { factor }) => {
       const current = $.props.crop ?? $.model.crop
       const next = zoomCropRect(current, factor, constraintsOf($.props))
-      return $.evolve({ crop: next }).emit(ImageCropperEvents.CropChanged({ crop: next }))
+      return $.evolve({ crop: next }).emit(
+        ImageCropperEvents.CropChanged({ crop: next })
+      )
     },
     Reset: ($) => {
       const next = clampCropRect(DEFAULT_CROP, constraintsOf($.props))
-      return $.evolve({ crop: next }).emit(ImageCropperEvents.CropChanged({ crop: next }))
+      return $.evolve({ crop: next }).emit(
+        ImageCropperEvents.CropChanged({ crop: next })
+      )
     },
     DragStart: ($, { pointerId, x, y }) => {
-      const startCrop = clampCropRect($.props.crop ?? $.model.crop, constraintsOf($.props))
+      const startCrop = clampCropRect(
+        $.props.crop ?? $.model.crop,
+        constraintsOf($.props)
+      )
       return $.evolve({
         drag: {
           pointerId,
@@ -252,8 +260,14 @@ export const ImageCropper = Html.component({
       }).run(
         HtmlCommand.measure(containerRef, (rect) =>
           ImageCropperMsg.ContainerMeasured({
-            width: Option.isSome(rect) && rect.value.width > 0 ? rect.value.width : $.props.imageWidth,
-            height: Option.isSome(rect) && rect.value.height > 0 ? rect.value.height : $.props.imageHeight
+            width:
+              Option.isSome(rect) && rect.value.width > 0
+                ? rect.value.width
+                : $.props.imageWidth,
+            height:
+              Option.isSome(rect) && rect.value.height > 0
+                ? rect.value.height
+                : $.props.imageHeight
           })
         )
       )
@@ -274,7 +288,9 @@ export const ImageCropper = Html.component({
       const dx = (x - drag.startX) / drag.width
       const dy = (y - drag.startY) / drag.height
       const next = moveCropRect(drag.startCrop, dx, dy, constraintsOf($.props))
-      return $.evolve({ crop: next }).emit(ImageCropperEvents.CropChanged({ crop: next }))
+      return $.evolve({ crop: next }).emit(
+        ImageCropperEvents.CropChanged({ crop: next })
+      )
     },
     DragEnd: ($, { pointerId }) =>
       $.model.drag !== null &&
@@ -374,7 +390,8 @@ export const ImageCropper = Html.component({
                   ? ImageCropperMsg.Resize({ dw: 0, dh: step })
                   : ImageCropperMsg.Move({ dx: 0, dy: step })
               }
-              if (key === "+" || key === "=") return ImageCropperMsg.Zoom({ factor: 1.1 })
+              if (key === "+" || key === "=")
+                return ImageCropperMsg.Zoom({ factor: 1.1 })
               if (key === "-") return ImageCropperMsg.Zoom({ factor: 1 / 1.1 })
               if (key === "0") return ImageCropperMsg.Reset()
               return undefined

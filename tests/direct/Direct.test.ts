@@ -35,7 +35,11 @@ describe("2D Spatial focus and Grid focus", () => {
     const candidates = [
       { key: "diag", rect: { left: 50, top: 60, right: 90, bottom: 100 } },
       { key: "aligned", rect: { left: 100, top: 0, right: 140, bottom: 40 } },
-      { key: "disabled", rect: { left: 50, top: 0, right: 90, bottom: 40 }, disabled: true }
+      {
+        key: "disabled",
+        rect: { left: 50, top: 0, right: 90, bottom: 40 },
+        disabled: true
+      }
     ]
     expect(nearestInDirection(origin, candidates, "right")).toBe("aligned")
     expect(nearestInDirection(origin, candidates, "down")).toBe("diag")
@@ -47,19 +51,35 @@ describe("2D Spatial focus and Grid focus", () => {
       rows: 4,
       cols: 3,
       pageSize: 2,
-      isDisabled: ({ col, row }: { readonly row: number; readonly col: number }) =>
-        row === 0 && col === 1
+      isDisabled: ({
+        col,
+        row
+      }: {
+        readonly row: number
+        readonly col: number
+      }) => row === 0 && col === 1
     }
     // Skips disabled (0,1)
-    expect(moveGridFocus({ row: 0, col: 0 }, "ArrowRight", opts)).toEqual({ row: 0, col: 2 })
+    expect(moveGridFocus({ row: 0, col: 0 }, "ArrowRight", opts)).toEqual({
+      row: 0,
+      col: 2
+    })
     // RTL flips horizontal arrows
     expect(
-      moveGridFocus({ row: 0, col: 0 }, "ArrowLeft", { ...opts, direction: "rtl" })
+      moveGridFocus({ row: 0, col: 0 }, "ArrowLeft", {
+        ...opts,
+        direction: "rtl"
+      })
     ).toEqual({ row: 0, col: 2 })
     // PageDown jumps by pageSize
-    expect(moveGridFocus({ row: 0, col: 2 }, "PageDown", opts)).toEqual({ row: 2, col: 2 })
+    expect(moveGridFocus({ row: 0, col: 2 }, "PageDown", opts)).toEqual({
+      row: 2,
+      col: 2
+    })
     // Ctrl+End jumps to bottom-right
-    expect(moveGridFocus({ row: 0, col: 0 }, "End", opts, { ctrl: true })).toEqual({
+    expect(
+      moveGridFocus({ row: 0, col: 0 }, "End", opts, { ctrl: true })
+    ).toEqual({
       row: 3,
       col: 2
     })
@@ -79,11 +99,22 @@ describe("CellRange and Lasso selection", () => {
     const items = [
       { key: "a", rect: { left: 10, top: 10, right: 50, bottom: 50 } },
       { key: "b", rect: { left: 60, top: 10, right: 100, bottom: 50 } },
-      { key: "c", rect: { left: 110, top: 10, right: 150, bottom: 50 }, selectable: false }
+      {
+        key: "c",
+        rect: { left: 110, top: 10, right: 150, bottom: 50 },
+        selectable: false
+      }
     ]
     const lasso = rectFromPoints({ x: 140, y: 40 }, { x: 40, y: 20 })
-    expect(computeLassoSelection(lasso, items, ["a"], "replace")).toEqual(["a", "b"])
-    expect(computeLassoSelection(lasso, items, ["z"], "add")).toEqual(["z", "a", "b"])
+    expect(computeLassoSelection(lasso, items, ["a"], "replace")).toEqual([
+      "a",
+      "b"
+    ])
+    expect(computeLassoSelection(lasso, items, ["z"], "add")).toEqual([
+      "z",
+      "a",
+      "b"
+    ])
     expect(computeLassoSelection(lasso, items, ["a"], "toggle")).toEqual(["b"])
   })
 })
@@ -138,12 +169,15 @@ describe("SwipeActions", () => {
 describe("holdEffect and repeatStream (deterministic under TestClock)", () => {
   it("holdEffect fires after delay and cancels cleanly on interruption before delay", () =>
     Effect.runPromise(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         let fired = 0
         const f1 = yield* Effect.forkChild(
-          holdEffect(Effect.sync(() => {
-            fired++
-          }), { delay: "400 millis" })
+          holdEffect(
+            Effect.sync(() => {
+              fired++
+            }),
+            { delay: "400 millis" }
+          )
         )
         yield* TestClock.adjust("200 millis")
         expect(fired).toBe(0)
@@ -152,9 +186,12 @@ describe("holdEffect and repeatStream (deterministic under TestClock)", () => {
         expect(fired).toBe(0)
 
         const f2 = yield* Effect.forkChild(
-          holdEffect(Effect.sync(() => {
-            fired++
-          }), { delay: "400 millis" })
+          holdEffect(
+            Effect.sync(() => {
+              fired++
+            }),
+            { delay: "400 millis" }
+          )
         )
         yield* TestClock.adjust("400 millis")
         const exit = yield* Fiber.await(f2)
@@ -165,7 +202,7 @@ describe("holdEffect and repeatStream (deterministic under TestClock)", () => {
 
   it("repeatStream emits immediate tick 0 then accelerates on TestClock", () =>
     Effect.runPromise(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const fiber = yield* repeatStream({
           initialDelay: "300 millis",
           interval: "100 millis",
@@ -185,10 +222,7 @@ describe("TreeReorder", () => {
   const tree = [
     {
       id: "a",
-      children: [
-        { id: "a1" },
-        { id: "a2" }
-      ]
+      children: [{ id: "a1" }, { id: "a2" }]
     },
     { id: "b" }
   ]
@@ -223,18 +257,48 @@ describe("Canvas Viewport and Connect", () => {
     expect(screenAfter.y).toBeCloseTo(cursorScreen.y, 6)
     expect(viewportTransformCss(vp1)).toContain("scale(2.5)")
 
-    const fitted = fitBounds({ left: 0, top: 0, right: 200, bottom: 100 }, 800, 600, 40)
+    const fitted = fitBounds(
+      { left: 0, top: 0, right: 200, bottom: 100 },
+      800,
+      600,
+      40
+    )
     const center = canvasToScreen({ x: 100, y: 50 }, fitted)
     expect(center.x).toBeCloseTo(400, 5)
     expect(center.y).toBeCloseTo(300, 5)
   })
 
   it("snaps compatible ports, rejects same-node/same-direction ports, and navigates spatially", () => {
-    const outA = { id: "a-out", nodeId: "a", direction: "out" as const, rect: { left: 0, top: 0, right: 10, bottom: 10 } }
-    const inA = { id: "a-in", nodeId: "a", direction: "in" as const, rect: { left: 15, top: 0, right: 25, bottom: 10 } }
-    const outB = { id: "b-out", nodeId: "b", direction: "out" as const, rect: { left: 100, top: 0, right: 110, bottom: 10 } }
-    const inB = { id: "b-in", nodeId: "b", direction: "in" as const, rect: { left: 100, top: 0, right: 110, bottom: 10 } }
-    const inC = { id: "c-in", nodeId: "c", direction: "in" as const, rect: { left: 220, top: 0, right: 230, bottom: 10 } }
+    const outA = {
+      id: "a-out",
+      nodeId: "a",
+      direction: "out" as const,
+      rect: { left: 0, top: 0, right: 10, bottom: 10 }
+    }
+    const inA = {
+      id: "a-in",
+      nodeId: "a",
+      direction: "in" as const,
+      rect: { left: 15, top: 0, right: 25, bottom: 10 }
+    }
+    const outB = {
+      id: "b-out",
+      nodeId: "b",
+      direction: "out" as const,
+      rect: { left: 100, top: 0, right: 110, bottom: 10 }
+    }
+    const inB = {
+      id: "b-in",
+      nodeId: "b",
+      direction: "in" as const,
+      rect: { left: 100, top: 0, right: 110, bottom: 10 }
+    }
+    const inC = {
+      id: "c-in",
+      nodeId: "c",
+      direction: "in" as const,
+      rect: { left: 220, top: 0, right: 230, bottom: 10 }
+    }
     const ports = [outA, inA, outB, inB, inC]
 
     expect(canConnectPorts(outA, inA)).toBe(false)

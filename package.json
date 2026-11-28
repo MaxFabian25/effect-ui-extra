@@ -16,42 +16,50 @@
     ".": {
       "types": "./src/index.ts",
       "bun": "./src/index.ts",
+      "import": "./src/index.ts",
       "default": "./dist/index.js"
     },
     "./a11y": {
       "types": "./src/a11y/index.ts",
       "bun": "./src/a11y/index.ts",
+      "import": "./src/a11y/index.ts",
       "default": "./dist/a11y/index.js"
     },
     "./page": {
       "types": "./src/page/index.ts",
       "bun": "./src/page/index.ts",
+      "import": "./src/page/index.ts",
       "default": "./dist/page/index.js"
     },
     "./widgets": {
       "types": "./src/widgets/index.ts",
       "bun": "./src/widgets/index.ts",
+      "import": "./src/widgets/index.ts",
       "default": "./dist/widgets/index.js"
     },
     "./direct": {
       "types": "./src/direct/index.ts",
       "bun": "./src/direct/index.ts",
+      "import": "./src/direct/index.ts",
       "default": "./dist/direct/index.js"
     },
     "./theme": {
       "types": "./src/theme/index.ts",
       "bun": "./src/theme/index.ts",
+      "import": "./src/theme/index.ts",
       "default": "./dist/theme/index.js"
     },
     "./theme/effect-ui.css": "./styles/effect-ui.css",
     "./motion": {
       "types": "./src/motion/index.ts",
       "bun": "./src/motion/index.ts",
+      "import": "./src/motion/index.ts",
       "default": "./dist/motion/index.js"
     },
     "./registry": {
       "types": "./src/registry/index.ts",
       "bun": "./src/registry/index.ts",
+      "import": "./src/registry/index.ts",
       "default": "./dist/registry/index.js"
     }
   },
@@ -104,15 +112,18 @@
     "LICENSE"
   ],
   "scripts": {
+    "prepare": "effect-tsgo patch --typescript --oxlint",
     "check": "effect-tsgo tsc --noEmit",
     "lint": "effect-tsgo oxlint --type-aware",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "test": "bun test",
     "gen:docs": "bun scripts/gen-docs.ts",
     "check:docs": "bun scripts/gen-docs.ts --check",
     "check:consumer": "bun scripts/check-consumer.ts",
     "check:size": "bun scripts/check-size.ts",
-    "verify": "bun run check && bun run lint && bun run build && bun test && bun run check:docs && bun run check:consumer && bun run check:size"
+    "verify": "bun run check && bun run lint && bun run format:check && bun run build && bun test && bun run check:docs && bun run check:consumer && bun run check:size"
   },
   "peerDependencies": {
     "@effect/ui": "*",
@@ -127,6 +138,7 @@
     "@types/bun": "1.4.5",
     "effect": "4.1.6",
     "happy-dom": "21.0.4",
+    "oxfmt": "0.80.0",
     "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2008",
     "typescript": "7.0.2"

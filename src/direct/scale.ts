@@ -58,7 +58,8 @@ export const snapToStep = (
   step: number
 ): number => {
   if (max <= min) return min
-  if (step <= 0 || !Number.isFinite(step)) return Math.max(min, Math.min(max, value))
+  if (step <= 0 || !Number.isFinite(step))
+    return Math.max(min, Math.min(max, value))
   const clamped = Math.max(min, Math.min(max, value))
   const steps = Math.round((clamped - min) / step)
   const snapped = min + steps * step
@@ -93,7 +94,10 @@ export const parseLocalizedNumber = (
   const isPercent = trimmed.includes("%")
 
   // Strip currency/whitespace/percent while keeping sign, digits, group, and decimal
-  let cleaned = trimmed.replace(/\s+/g, "").replace(/\u00a0/g, "").replace(/%/g, "")
+  let cleaned = trimmed
+    .replace(/\s+/g, "")
+    .replace(/\u00a0/g, "")
+    .replace(/%/g, "")
   if (group.length > 0 && group !== decimal) {
     cleaned = cleaned.split(group).join("")
   }

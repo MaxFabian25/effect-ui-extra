@@ -56,7 +56,9 @@ export const InlineEdit = Html.component({
       const next = $.model.draft.trim()
       const evolved = $.evolve({ editing: false })
       const withFocus = restoreFocus
-        ? evolved.run(HtmlCommand.focus(triggerRef, () => InlineEditMsg.FocusDone()))
+        ? evolved.run(
+            HtmlCommand.focus(triggerRef, () => InlineEditMsg.FocusDone())
+          )
         : evolved
       return next !== $.props.value
         ? withFocus.emit(InlineEditEvents.Committed({ value: next }))
@@ -91,7 +93,8 @@ export const InlineEdit = Html.component({
             "keydown",
             ({ key, composing }) => {
               if (composing) return undefined
-              if (key === "Enter") return InlineEditMsg.Confirmed({ restoreFocus: true })
+              if (key === "Enter")
+                return InlineEditMsg.Confirmed({ restoreFocus: true })
               if (key === "Escape") return InlineEditMsg.Reverted()
               return undefined
             },

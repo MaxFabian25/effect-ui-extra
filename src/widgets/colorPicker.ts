@@ -59,7 +59,12 @@ export const ColorPicker = Html.component({
   init: () => ({ draft: null }),
   update: {
     ChannelChanged: ($, { channel, value }) => {
-      const base = parseColor($.props.value) ?? { l: 0.5, c: 0.14, h: 260, alpha: 1 }
+      const base = parseColor($.props.value) ?? {
+        l: 0.5,
+        c: 0.14,
+        h: 260,
+        alpha: 1
+      }
       const updated = clampToGamut(
         {
           ...base,
@@ -112,7 +117,8 @@ export const ColorPicker = Html.component({
     )
     const hex = formatHex(parsed)
     const displayText = model.draft ?? hex
-    const isInvalid = model.draft !== null && parseColor(model.draft) === undefined
+    const isInvalid =
+      model.draft !== null && parseColor(model.draft) === undefined
     const contrast =
       p.contrastAgainst !== undefined
         ? wcagContrast(parsed, p.contrastAgainst)
@@ -216,7 +222,9 @@ export const ColorPicker = Html.component({
             ...(isInvalid ? { "aria-invalid": "true" } : {})
           })
           .value(displayText)
-          .on("input", ({ value }) => ColorPickerMsg.DraftEdited({ raw: value }))
+          .on("input", ({ value }) =>
+            ColorPickerMsg.DraftEdited({ raw: value })
+          )
           .on("blur", () => ColorPickerMsg.DraftCommitted())
           .on(
             "keydown",

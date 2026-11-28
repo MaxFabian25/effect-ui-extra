@@ -5,7 +5,9 @@ export interface InputHistoryState<T = string> {
   readonly savedDraft: T | undefined
 }
 
-export const initialInputHistoryState = <T = string>(): InputHistoryState<T> => ({
+export const initialInputHistoryState = <
+  T = string
+>(): InputHistoryState<T> => ({
   cursor: null,
   savedDraft: undefined
 })

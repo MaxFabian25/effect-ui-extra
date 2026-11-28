@@ -22,12 +22,16 @@ const TouchEv = Data.taggedEnum<IosTouchGuardEvent>()
 describe("CspContext and CSP tag helpers", () => {
   test("reads nonce from Effect context and escapes closing tags", async () => {
     const out = await Effect.runPromise(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const cfg = yield* getCspConfig
         const nonce = yield* getCspNonce
         const prefScript = yield* preferencesScriptWithCsp([ColorScheme])
         return { cfg, nonce, prefScript }
-      }).pipe(Effect.provide(cspLayer({ nonce: 'abc"123', disableStyleElements: true })))
+      }).pipe(
+        Effect.provide(
+          cspLayer({ nonce: 'abc"123', disableStyleElements: true })
+        )
+      )
     )
 
     expect(out.nonce).toBe('abc"123')
@@ -38,13 +42,13 @@ describe("CspContext and CSP tag helpers", () => {
       '<style nonce="n1">body{color:red}<\\/style></style>'
     )
     expect(cspScriptTag("alert('</script>')", { nonce: "n1" })).toBe(
-      '<script nonce="n1">alert(\'<\\/script>\')</script>'
+      "<script nonce=\"n1\">alert('<\\/script>')</script>"
     )
   })
 
   test("works without CspContext layer provided", async () => {
     const out = await Effect.runPromise(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const nonce = yield* getCspNonce
         const script = yield* preferencesScriptWithCsp([ColorScheme])
         return { nonce, script }
@@ -74,7 +78,10 @@ describe("iOS modal touch jitter guard", () => {
     expect(d.preventDefault).toBe(true)
     expect(s.wobblingTap).toBe(true)
 
-    d = reduceIosTouchGuard(s, TouchEv.TouchEnd({ nowMs: 1000, insideModal: true }))
+    d = reduceIosTouchGuard(
+      s,
+      TouchEv.TouchEnd({ nowMs: 1000, insideModal: true })
+    )
     s = d.state
     expect(d.synthesizeClick).toBe(true)
 
@@ -86,8 +93,14 @@ describe("iOS modal touch jitter guard", () => {
         insideModal: true
       })
     )
-    d = reduceIosTouchGuard(d.state, TouchEv.TouchMove({ point: { x: 102, y: 102 } }))
-    d = reduceIosTouchGuard(d.state, TouchEv.TouchEnd({ nowMs: 1100, insideModal: true }))
+    d = reduceIosTouchGuard(
+      d.state,
+      TouchEv.TouchMove({ point: { x: 102, y: 102 } })
+    )
+    d = reduceIosTouchGuard(
+      d.state,
+      TouchEv.TouchEnd({ nowMs: 1100, insideModal: true })
+    )
     expect(d.synthesizeClick).toBe(false)
   })
 
@@ -99,11 +112,17 @@ describe("iOS modal touch jitter guard", () => {
         insideModal: true
       })
     )
-    d = reduceIosTouchGuard(d.state, TouchEv.TouchMove({ point: { x: 50, y: 80 } }))
+    d = reduceIosTouchGuard(
+      d.state,
+      TouchEv.TouchMove({ point: { x: 50, y: 80 } })
+    )
     expect(d.preventDefault).toBe(false)
     expect(d.state.wobblingTap).toBe(false)
 
-    d = reduceIosTouchGuard(d.state, TouchEv.TouchEnd({ nowMs: 2000, insideModal: true }))
+    d = reduceIosTouchGuard(
+      d.state,
+      TouchEv.TouchEnd({ nowMs: 2000, insideModal: true })
+    )
     expect(d.synthesizeClick).toBe(false)
   })
 

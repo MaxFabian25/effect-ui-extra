@@ -1,16 +1,7 @@
 {
   "$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
-  "extends": [
-    "./node_modules/@effect/tsgo/oxlint-presets/recommended.json"
-  ],
-  "plugins": [
-    "eslint",
-    "typescript",
-    "unicorn",
-    "oxc",
-    "import",
-    "promise"
-  ],
+  "extends": ["./node_modules/@effect/tsgo/oxlint-presets/recommended.json"],
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "promise"],
   "jsPlugins": [
     {
       "name": "anti-slop",
@@ -25,10 +16,7 @@
     "denyWarnings": true,
     "reportUnusedDisableDirectives": "error"
   },
-  "ignorePatterns": [
-    "dist/**",
-    "tools/oxlint/anti-slop/**"
-  ],
+  "ignorePatterns": ["dist/**", "tools/oxlint/anti-slop/**"],
   "overrides": [
     {
       "files": ["**/*.{js,jsx,mjs,cjs}"],

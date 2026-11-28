@@ -124,7 +124,12 @@ describe("Draggable Sheet state machine and Presence lifecycle", () => {
     expect(s.phase).toBe("closed")
 
     s = reduceSheet(s, SheetEv.Open({ snapIndex: 0 }), cfg)
-    expect(s).toEqual({ phase: "snapping", position: 240, snapIndex: 0, velocity: 0 })
+    expect(s).toEqual({
+      phase: "snapping",
+      position: 240,
+      snapIndex: 0,
+      velocity: 0
+    })
     s = reduceSheet(s, SheetEv.Settled(), cfg)
     expect(s.phase).toBe("open")
     expect(sheetBackdropProgress(s.position, 560)).toBeCloseTo(240 / 560, 4)
@@ -146,7 +151,11 @@ describe("Draggable Sheet state machine and Presence lifecycle", () => {
 
   test("reducePresence animates mount/enter/exit and skips animation phases on reducedMotion", () => {
     let p = initialPresenceState(false)
-    expect(p).toEqual({ phase: "unmounted", mounted: false, dataState: "closed" })
+    expect(p).toEqual({
+      phase: "unmounted",
+      mounted: false,
+      dataState: "closed"
+    })
 
     p = reducePresence(p, PresenceEv.SetOpen({ open: true }))
     expect(p).toEqual({ phase: "entering", mounted: true, dataState: "closed" })
@@ -158,50 +167,103 @@ describe("Draggable Sheet state machine and Presence lifecycle", () => {
     expect(p).toEqual({ phase: "exiting", mounted: true, dataState: "closed" })
 
     p = reducePresence(p, PresenceEv.AnimationEnd())
-    expect(p).toEqual({ phase: "unmounted", mounted: false, dataState: "closed" })
+    expect(p).toEqual({
+      phase: "unmounted",
+      mounted: false,
+      dataState: "closed"
+    })
 
     // Reduced motion jumps straight to open and unmounted by default
-    p = reducePresence(p, PresenceEv.SetOpen({ open: true, reducedMotion: true }))
+    p = reducePresence(
+      p,
+      PresenceEv.SetOpen({ open: true, reducedMotion: true })
+    )
     expect(p).toEqual({ phase: "open", mounted: true, dataState: "open" })
-    p = reducePresence(p, PresenceEv.SetOpen({ open: false, reducedMotion: true }))
-    expect(p).toEqual({ phase: "unmounted", mounted: false, dataState: "closed" })
+    p = reducePresence(
+      p,
+      PresenceEv.SetOpen({ open: false, reducedMotion: true })
+    )
+    expect(p).toEqual({
+      phase: "unmounted",
+      mounted: false,
+      dataState: "closed"
+    })
 
     // Opt-in fade mode preserves enter/exit phases for gentle opacity fades
     p = reducePresence(
       p,
-      PresenceEv.SetOpen({ open: true, reducedMotion: true, reducedMotionMode: "fade" })
+      PresenceEv.SetOpen({
+        open: true,
+        reducedMotion: true,
+        reducedMotionMode: "fade"
+      })
     )
     expect(p).toEqual({ phase: "entering", mounted: true, dataState: "closed" })
     p = reducePresence(p, PresenceEv.EnterFrame())
     p = reducePresence(
       p,
-      PresenceEv.SetOpen({ open: false, reducedMotion: true, reducedMotionMode: "fade" })
+      PresenceEv.SetOpen({
+        open: false,
+        reducedMotion: true,
+        reducedMotionMode: "fade"
+      })
     )
     expect(p).toEqual({ phase: "exiting", mounted: true, dataState: "closed" })
   })
 
   test("reduceSheet accumulates undamped rawPosition across drag frames without compounding rubberBand", () => {
     const cfg = { snapPoints: [240, 560], dismissible: true, resistance: 220 }
-    let single = reduceSheet(initialSheetState(cfg, 1), SheetEv.DragStart({}), cfg)
-    single = reduceSheet(single, SheetEv.DragMove({ delta: 100, velocity: 400 }), cfg)
+    let single = reduceSheet(
+      initialSheetState(cfg, 1),
+      SheetEv.DragStart({}),
+      cfg
+    )
+    single = reduceSheet(
+      single,
+      SheetEv.DragMove({ delta: 100, velocity: 400 }),
+      cfg
+    )
 
-    let multi = reduceSheet(initialSheetState(cfg, 1), SheetEv.DragStart({}), cfg)
+    let multi = reduceSheet(
+      initialSheetState(cfg, 1),
+      SheetEv.DragStart({}),
+      cfg
+    )
     for (let i = 0; i < 100; i++) {
-      multi = reduceSheet(multi, SheetEv.DragMove({ delta: 1, velocity: 400 }), cfg)
+      multi = reduceSheet(
+        multi,
+        SheetEv.DragMove({ delta: 1, velocity: 400 }),
+        cfg
+      )
     }
     expect(multi.position).toBeCloseTo(single.position, 6)
 
     // DragMove outside dragging phase is ignored; DragStart accepts live currentPosition
     const open = initialSheetState(cfg, 0)
-    expect(reduceSheet(open, SheetEv.DragMove({ delta: 50, velocity: 100 }), cfg)).toEqual(open)
-    const caught = reduceSheet(open, SheetEv.DragStart({ currentPosition: 310 }), cfg)
+    expect(
+      reduceSheet(open, SheetEv.DragMove({ delta: 50, velocity: 100 }), cfg)
+    ).toEqual(open)
+    const caught = reduceSheet(
+      open,
+      SheetEv.DragStart({ currentPosition: 310 }),
+      cfg
+    )
     expect(caught.position).toBe(310)
     expect(caught.rawPosition).toBe(310)
 
     // DragCancel aborts drag cleanly with zero velocity back to pre-drag snapIndex
-    const moved = reduceSheet(caught, SheetEv.DragMove({ delta: -120, velocity: -900 }), cfg)
+    const moved = reduceSheet(
+      caught,
+      SheetEv.DragMove({ delta: -120, velocity: -900 }),
+      cfg
+    )
     const cancelled = reduceSheet(moved, SheetEv.DragCancel(), cfg)
-    expect(cancelled).toEqual({ phase: "snapping", position: 240, snapIndex: 0, velocity: 0 })
+    expect(cancelled).toEqual({
+      phase: "snapping",
+      position: 240,
+      snapIndex: 0,
+      velocity: 0
+    })
   })
 })
 

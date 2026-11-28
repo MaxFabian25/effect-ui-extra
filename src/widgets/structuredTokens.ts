@@ -14,14 +14,18 @@ export interface StructuredToken {
 /** Inserts or replaces a structured token by `id` (or by `type + value` when deduplicating). */
 export const upsertStructuredToken = (
   tokens: ReadonlyArray<StructuredToken>,
-  token: Omit<StructuredToken, "status"> & { readonly status?: StructuredTokenStatus | undefined }
+  token: Omit<StructuredToken, "status"> & {
+    readonly status?: StructuredTokenStatus | undefined
+  }
 ): ReadonlyArray<StructuredToken> => {
   const normalized: StructuredToken = {
     ...token,
     status: token.status ?? "ready"
   }
   const idx = tokens.findIndex(
-    (t) => t.id === normalized.id || (t.type === normalized.type && t.value === normalized.value)
+    (t) =>
+      t.id === normalized.id ||
+      (t.type === normalized.type && t.value === normalized.value)
   )
   if (idx === -1) return [...tokens, normalized]
   return tokens.map((t, i) => (i === idx ? normalized : t))

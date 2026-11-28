@@ -73,8 +73,7 @@ export const solveSpring = (
     const sin = Math.sin(wd * t)
     disp = env * (A * cos + B * sin)
     vel =
-      env *
-      ((-zeta * w0 * A + wd * B) * cos + (-zeta * w0 * B - wd * A) * sin)
+      env * ((-zeta * w0 * A + wd * B) * cos + (-zeta * w0 * B - wd * A) * sin)
   } else if (Math.abs(zeta - 1) <= 1e-6) {
     // Critically damped
     const env = Math.exp(-w0 * t)
@@ -108,10 +107,7 @@ export const solveSpring = (
  * Estimates the settle duration in milliseconds where a unit (`0 -> 1`) spring
  * remains continuously within rest thresholds.
  */
-export const settleTime = (
-  config: SpringConfig = {},
-  maxMs = 5000
-): number => {
+export const settleTime = (config: SpringConfig = {}, maxMs = 5000): number => {
   const stepMs = 4
   const holdSteps = 5
   let consecutiveDone = 0
@@ -149,7 +145,8 @@ export const springLinearEasing = (
   const points: Array<string> = []
   for (let i = 0; i <= count; i++) {
     const tSec = ((i / count) * durationMs) / 1000
-    const val = i === 0 ? 0 : i === count ? 1 : solveSpring(tSec, 0, 1, config).position
+    const val =
+      i === 0 ? 0 : i === count ? 1 : solveSpring(tSec, 0, 1, config).position
     points.push(String(Math.round(val * 10000) / 10000))
   }
   return {

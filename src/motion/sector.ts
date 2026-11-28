@@ -32,5 +32,5 @@ export const sectorCenterAngleDeg = (
   start = 0
 ): number => {
   if (count < 1) return 0
-  return (((index / count + start) % 1) + 1) % 1 * 360
+  return ((((index / count + start) % 1) + 1) % 1) * 360
 }

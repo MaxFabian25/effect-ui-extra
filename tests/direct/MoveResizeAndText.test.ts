@@ -29,14 +29,19 @@ describe("2D move, 8-handle resize, and drag preview", () => {
     const nw = stepResizeBox(start, "nw", -20, -10)
     expect(nw).toEqual({ x: 80, y: 90, width: 220, height: 110 })
 
-    const aspect = stepResizeBox(start, "se", 100, 10, { preserveAspectRatio: true })
+    const aspect = stepResizeBox(start, "se", 100, 10, {
+      preserveAspectRatio: true
+    })
     expect(aspect.width).toBe(300)
     expect(aspect.height).toBe(150)
 
     const centered = stepResizeBox(start, "e", 25, 0, { fromCenter: true })
     expect(centered).toEqual({ x: 75, y: 100, width: 250, height: 100 })
 
-    const minClamped = stepResizeBox(start, "se", -500, -500, { minWidth: 40, minHeight: 30 })
+    const minClamped = stepResizeBox(start, "se", -500, -500, {
+      minWidth: 40,
+      minHeight: 30
+    })
     expect(minClamped.width).toBe(40)
     expect(minClamped.height).toBe(30)
   })
@@ -66,10 +71,18 @@ describe("2D move, 8-handle resize, and drag preview", () => {
 describe("textEditor caret-preserving helpers", () => {
   it("replaces ranges, wraps selections, navigates word boundaries, and toggles line prefixes", () => {
     const rep = replaceTextRange("Hello world", 6, 11, "Effect")
-    expect(rep).toEqual({ value: "Hello Effect", selectionStart: 12, selectionEnd: 12 })
+    expect(rep).toEqual({
+      value: "Hello Effect",
+      selectionStart: 12,
+      selectionEnd: 12
+    })
 
     const wrapped = wrapSelection("Make bold text", 5, 9, "**")
-    expect(wrapped).toEqual({ value: "Make **bold** text", selectionStart: 7, selectionEnd: 11 })
+    expect(wrapped).toEqual({
+      value: "Make **bold** text",
+      selectionStart: 7,
+      selectionEnd: 11
+    })
 
     expect(findWordBoundary("alpha beta-gamma", 16, "backward")).toBe(11)
     expect(findWordBoundary("alpha beta-gamma", 0, "forward")).toBe(5)

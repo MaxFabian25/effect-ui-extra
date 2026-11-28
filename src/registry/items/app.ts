@@ -10,7 +10,8 @@ export const APP_REGISTRY_ITEMS: ReadonlyArray<RegistryItem> = [
     name: "dialog-card",
     title: "Dialog Card",
     category: "layout",
-    description: "Styled accessible modal dialog wrapping @effect/ui-kit Dialog with starting/ending CSS transitions.",
+    description:
+      "Styled accessible modal dialog wrapping @effect/ui-kit Dialog with starting/ending CSS transitions.",
     registryDependencies: ["cn", "button"],
     dependencies: ["@effect/ui", "@effect/ui-kit"],
     files: [
@@ -86,7 +87,8 @@ export const dialogCard = <Msg>(
     name: "sheet",
     title: "Sheet",
     category: "layout",
-    description: "Styled edge-docked side panel built on @effect/ui-kit Dialog with left, right, top, and bottom placements.",
+    description:
+      "Styled edge-docked side panel built on @effect/ui-kit Dialog with left, right, top, and bottom placements.",
     registryDependencies: ["cn", "button"],
     dependencies: ["@effect/ui", "@effect/ui-kit"],
     files: [
@@ -177,7 +179,8 @@ export const sheet = <Msg>(
     name: "sidebar",
     title: "Sidebar Shell",
     category: "layout",
-    description: "Collapsible application sidebar with state toggle, keyboard shortcut hint, navigation groups, and main inset.",
+    description:
+      "Collapsible application sidebar with state toggle, keyboard shortcut hint, navigation groups, and main inset.",
     registryDependencies: ["cn", "kbd"],
     dependencies: ["@effect/ui", "effect"],
     files: [
@@ -327,7 +330,8 @@ export const Sidebar = Html.component({
     name: "data-table",
     title: "Data Table",
     category: "data",
-    description: "Typed sortable, filterable, paginated, row-selectable DataTable built for Effect UI apps.",
+    description:
+      "Typed sortable, filterable, paginated, row-selectable DataTable built for Effect UI apps.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui", "effect", "effect-ui-extra"],
     files: [
@@ -637,7 +641,8 @@ export const DataTable = Html.component({
     name: "chart",
     title: "Chart Container",
     category: "data",
-    description: "Zero-dependency accessible responsive SVG bar and line chart container bound to theme chart tokens.",
+    description:
+      "Zero-dependency accessible responsive SVG bar and line chart container bound to theme chart tokens.",
     registryDependencies: ["cn"],
     dependencies: ["@effect/ui"],
     files: [

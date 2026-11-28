@@ -69,7 +69,7 @@ describe("Preferences, ColorScheme, and zero-FOUC SSR script", () => {
   it("restores saved preference, ignores disallowed values, and syncs cross-tab changes in HtmlPlay", () =>
     Effect.runPromise(
       Effect.scoped(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const storage = yield* makeMemoryStorage({ "ui-density": "compact" })
           const Msg = UiSchema.TaggedEnum({
             Changed: { density: Schema.Literals(["comfortable", "compact"]) }
@@ -85,7 +85,8 @@ describe("Preferences, ColorScheme, and zero-FOUC SSR script", () => {
             ],
             head: ({ model }) => [Density.headEntry(model)],
             update: { Changed: (_, { density }) => density },
-            view: (h, model) => h.div.attr("data-current", model).children(model)
+            view: (h, model) =>
+              h.div.attr("data-current", model).children(model)
           })
 
           const play = yield* HtmlPlay.make(App, {}).pipe(
@@ -111,12 +112,14 @@ describe("Preferences, ColorScheme, and zero-FOUC SSR script", () => {
           yield* play.expect(Locator.text("compact")).toExist()
           expect(storage.snapshot()["ui-density"]).toBe("compact")
         })
-      ).pipe(Effect.provide(Layer.mergeAll(TestHost.layer(), TestClock.layer())))
+      ).pipe(
+        Effect.provide(Layer.mergeAll(TestHost.layer(), TestClock.layer()))
+      )
     ))
 
   it("reads cookie preferences during SSR and emits htmlData attributes", () =>
     Effect.runPromise(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const saved = yield* CookieTheme.read.pipe(
           Effect.provide(cookieStorageLayer("other=1; theme=dark"))
         )
@@ -139,14 +142,22 @@ describe("Preferences, ColorScheme, and zero-FOUC SSR script", () => {
           view: (h, model) => h.main(model)
         })
 
-        const rendered = yield* HtmlServer.renderToHtml(SsrApp, { theme: saved })
+        const rendered = yield* HtmlServer.renderToHtml(SsrApp, {
+          theme: saved
+        })
         expect(rendered.htmlAttributes).toContain('data-theme="dark"')
       }).pipe(Effect.provide(memoryStorageLayer()))
     ))
 
   it("reads Sec-CH-Prefers-Color-Scheme header and resolves system color scheme", () => {
-    expect(colorSchemeFromHeaders({ "Sec-CH-Prefers-Color-Scheme": '"dark"' })).toBe("dark")
-    expect(colorSchemeFromHeaders(new Headers({ "sec-ch-prefers-color-scheme": "light" }))).toBe("light")
+    expect(
+      colorSchemeFromHeaders({ "Sec-CH-Prefers-Color-Scheme": '"dark"' })
+    ).toBe("dark")
+    expect(
+      colorSchemeFromHeaders(
+        new Headers({ "sec-ch-prefers-color-scheme": "light" })
+      )
+    ).toBe("light")
     expect(colorSchemeFromHeaders({})).toBe("unknown")
     expect(resolveColorScheme("system", "dark")).toBe("dark")
     expect(resolveColorScheme("light", "dark")).toBe("light")
@@ -168,12 +179,18 @@ describe("Preferences, ColorScheme, and zero-FOUC SSR script", () => {
       const body = preferencesScriptBody([ColorScheme, Density, CookieTheme])
       runInNewContext(body, { window: win, document: win.document })
 
-      expect(win.document.documentElement.getAttribute("data-color-scheme")).toBe("dark")
+      expect(
+        win.document.documentElement.getAttribute("data-color-scheme")
+      ).toBe("dark")
       expect(meta.getAttribute("content")).toBe("dark")
       // Disallowed value fell back to defaultValue
-      expect(win.document.documentElement.getAttribute("data-density")).toBe("comfortable")
+      expect(win.document.documentElement.getAttribute("data-density")).toBe(
+        "comfortable"
+      )
       // Cookie-backed preference restored
-      expect(win.document.documentElement.getAttribute("data-theme")).toBe("dark")
+      expect(win.document.documentElement.getAttribute("data-theme")).toBe(
+        "dark"
+      )
 
       const tag = preferencesScript([ColorScheme], { nonce: 'abc"123' })
       expect(tag).toStartWith('<script nonce="abc&quot;123">')

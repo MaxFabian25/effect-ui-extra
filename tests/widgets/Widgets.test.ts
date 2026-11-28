@@ -7,8 +7,19 @@ import { Effect, Layer, Redacted, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { A11yFocus, checkPattern } from "../../src/a11y/index.js"
 import { checkServer } from "../../src/page/index.js"
-import { Command, computeListboxRange, fuzzyFilter, fuzzyMatch, Listbox, PasswordInput, recoverFocusKey, Resizable, resizePanes, Tree } from '../../src/widgets/index.js';
-import type { TreeNode } from '../../src/widgets/index.js';
+import {
+  Command,
+  computeListboxRange,
+  fuzzyFilter,
+  fuzzyMatch,
+  Listbox,
+  PasswordInput,
+  recoverFocusKey,
+  Resizable,
+  resizePanes,
+  Tree
+} from "../../src/widgets/index.js"
+import type { TreeNode } from "../../src/widgets/index.js"
 
 const playLayer = Layer.mergeAll(
   TestHost.layer(),
@@ -130,12 +141,14 @@ const PasswordHost = Html.component({
 describe("PasswordInput", () => {
   it("toggles masked/revealed state, emits Redacted values, and keeps PasswordInput SSR state free of raw secret", () =>
     runPlay(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         yield* Effect.scoped(
-          Effect.gen(function*() {
+          Effect.gen(function* () {
             const play = yield* HtmlPlay.make(PasswordHost, {})
             const input = HtmlLocator.label("Password")
-            const showBtn = HtmlLocator.role("button", { name: "Show password" })
+            const showBtn = HtmlLocator.role("button", {
+              name: "Show password"
+            })
 
             yield* play.expect(input).toHaveAttribute("type", "password")
             yield* play.expect(input).toHaveAttribute("autocapitalize", "none")
@@ -143,13 +156,16 @@ describe("PasswordInput", () => {
             yield* play.expect(showBtn).toHaveAttribute("aria-pressed", false)
             yield* play.click(showBtn)
 
-            const hideBtn = HtmlLocator.role("button", { name: "Hide password" })
+            const hideBtn = HtmlLocator.role("button", {
+              name: "Hide password"
+            })
             yield* play.expect(input).toHaveAttribute("type", "text")
             yield* play.expect(hideBtn).toHaveAttribute("aria-pressed", false)
 
             yield* play.type(input, "new-secret-99")
             const pwModel = play.root.model()
-            if (pwModel === undefined) throw new Error("expected PasswordHost model")
+            if (pwModel === undefined)
+              throw new Error("expected PasswordHost model")
             expect(Redacted.value(pwModel.secret)).toBe("new-secret-99")
           })
         )
@@ -225,7 +241,7 @@ const ListboxHost = Html.component({
 describe("Listbox", () => {
   it("passes effect-ui-a11y listbox check, Shift+Arrow range selection, Ctrl+A, and checkServer", () =>
     runPlay(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         expect(
           computeListboxRange(
             [
@@ -239,7 +255,7 @@ describe("Listbox", () => {
         ).toEqual(["a", "c"])
 
         yield* Effect.scoped(
-          Effect.gen(function*() {
+          Effect.gen(function* () {
             const play = yield* HtmlPlay.make(ListboxHost, {})
             // Live WAI-ARIA APG audit via effect-ui-a11y!
             yield* checkPattern(play, "listbox")
@@ -251,10 +267,16 @@ describe("Listbox", () => {
 
             const optBeta = HtmlLocator.role("option", { name: "Beta" })
             yield* play.keydown(optBeta, "ArrowDown", { shift: true })
-            expect(play.root.model()?.selected).toEqual(["alpha", "beta", "delta"])
+            expect(play.root.model()?.selected).toEqual([
+              "alpha",
+              "beta",
+              "delta"
+            ])
 
             // Delete focused "beta" -> FocusRecovery moves tab stop to surviving "delta"
-            yield* play.click(HtmlLocator.role("button", { name: "Remove Beta" }))
+            yield* play.click(
+              HtmlLocator.role("button", { name: "Remove Beta" })
+            )
             const optDelta = HtmlLocator.role("option", { name: "Delta" })
             yield* play.expect(optDelta).toHaveAttribute("tabindex", "0")
           })
@@ -321,9 +343,9 @@ const TreeHost = Html.component({
 describe("Tree", () => {
   it("passes effect-ui-a11y tree check, ArrowRight/ArrowLeft expand/collapse, '*' expand siblings, and checkServer", () =>
     runPlay(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         yield* Effect.scoped(
-          Effect.gen(function*() {
+          Effect.gen(function* () {
             const play = yield* HtmlPlay.make(TreeHost, {})
             // Live WAI-ARIA APG audit via effect-ui-a11y!
             yield* checkPattern(play, "tree")
@@ -387,18 +409,26 @@ const ResizableHost = Html.component({
         step: 5,
         largeStep: 15,
         panes: [
-          { id: "sidebar", label: "Sidebar", minSize: 15, maxSize: 60, collapsible: true },
+          {
+            id: "sidebar",
+            label: "Sidebar",
+            minSize: 15,
+            maxSize: 60,
+            collapsible: true
+          },
           { id: "main", label: "Editor", minSize: 40, maxSize: 85 }
         ]
       },
-      onEmit: { Resized: ({ sizes: next }) => ResizableHostMsg.Resized({ sizes: next }) }
+      onEmit: {
+        Resized: ({ sizes: next }) => ResizableHostMsg.Resized({ sizes: next })
+      }
     })
 })
 
 describe("Resizable", () => {
   it("enforces min/max constraints, keyboard Arrow/Shift+Arrow/Home/End/Enter collapse, and checkServer", () =>
     runPlay(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         expect(
           resizePanes(
             [30, 70],
@@ -412,11 +442,15 @@ describe("Resizable", () => {
         ).toEqual([50, 50])
 
         yield* Effect.scoped(
-          Effect.gen(function*() {
+          Effect.gen(function* () {
             const play = yield* HtmlPlay.make(ResizableHost, {})
-            const sep = HtmlLocator.role("separator", { name: "Resize Sidebar" })
+            const sep = HtmlLocator.role("separator", {
+              name: "Resize Sidebar"
+            })
 
-            yield* play.expect(sep).toHaveAttribute("aria-orientation", "vertical")
+            yield* play
+              .expect(sep)
+              .toHaveAttribute("aria-orientation", "vertical")
             yield* play.expect(sep).toHaveAttribute("aria-valuenow", "30")
 
             yield* play.keydown(sep, "ArrowRight")
@@ -474,8 +508,18 @@ const CommandHost = Html.component({
         label: "Command palette",
         placeholder: "Type a command...",
         items: [
-          { value: "git-push", label: "Git Push", group: "Git", shortcut: "⌘⇧P" },
-          { value: "open-settings", label: "Open Settings", group: "App", keywords: ["preferences"] },
+          {
+            value: "git-push",
+            label: "Git Push",
+            group: "Git",
+            shortcut: "⌘⇧P"
+          },
+          {
+            value: "open-settings",
+            label: "Open Settings",
+            group: "App",
+            keywords: ["preferences"]
+          },
           { value: "toggle-theme", label: "Toggle Dark Theme", group: "App" }
         ]
       },
@@ -490,14 +534,16 @@ const CommandHost = Html.component({
 describe("Command", () => {
   it("passes effect-ui-a11y combobox check, fuzzy filters with <mark> highlights, executes on Enter, and passes checkServer", () =>
     runPlay(
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         yield* Effect.scoped(
-          Effect.gen(function*() {
+          Effect.gen(function* () {
             const play = yield* HtmlPlay.make(CommandHost, {})
             // Live WAI-ARIA APG combobox audit via effect-ui-a11y!
             yield* checkPattern(play, "combobox")
 
-            const input = HtmlLocator.role("combobox", { name: "Command palette" })
+            const input = HtmlLocator.role("combobox", {
+              name: "Command palette"
+            })
             yield* play.keydown(input, "ArrowDown")
             yield* play.type(input, "gp")
             // "gp" fuzzy-matches "Git Push" and highlights G and P with <mark>

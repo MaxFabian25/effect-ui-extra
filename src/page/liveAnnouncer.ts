@@ -37,7 +37,7 @@ export interface LiveAnnouncerService {
   readonly history: Effect.Effect<ReadonlyArray<Announcement>>
   /** Stream of live announcements and clear events. */
   readonly events: Stream.Stream<
-    { readonly _tag: "Announce"; readonly announcement: Announcement }
+    | { readonly _tag: "Announce"; readonly announcement: Announcement }
     | { readonly _tag: "Clear" }
   >
 }
@@ -48,7 +48,7 @@ export class LiveAnnouncer extends Context.Service<
 >()("effect-ui-page/LiveAnnouncer") {}
 
 export const makeLiveAnnouncer: Effect.Effect<LiveAnnouncerService> =
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     let seq = 0
     const log: Array<Announcement> = []
     const pubsub = yield* PubSub.unbounded<LiveAnnouncerEvent>()
@@ -57,7 +57,7 @@ export const makeLiveAnnouncer: Effect.Effect<LiveAnnouncerService> =
       message: string,
       politeness: Politeness = "polite"
     ): Effect.Effect<void> =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const trimmed = message.trim()
         if (trimmed.length === 0) return
         const announcement: Announcement = {
@@ -66,12 +66,16 @@ export const makeLiveAnnouncer: Effect.Effect<LiveAnnouncerService> =
           politeness
         }
         log.push(announcement)
-        yield* PubSub.publish(pubsub, LiveAnnouncerEvent.Announce({ announcement }))
+        yield* PubSub.publish(
+          pubsub,
+          LiveAnnouncerEvent.Announce({ announcement })
+        )
       })
 
-    const clear: Effect.Effect<void> = PubSub.publish(pubsub, LiveAnnouncerEvent.Clear()).pipe(
-      Effect.asVoid
-    )
+    const clear: Effect.Effect<void> = PubSub.publish(
+      pubsub,
+      LiveAnnouncerEvent.Clear()
+    ).pipe(Effect.asVoid)
 
     return {
       announce,
@@ -81,8 +85,10 @@ export const makeLiveAnnouncer: Effect.Effect<LiveAnnouncerService> =
     }
   })
 
-export const liveAnnouncerLayer: Layer.Layer<LiveAnnouncer> =
-  Layer.effect(LiveAnnouncer, makeLiveAnnouncer)
+export const liveAnnouncerLayer: Layer.Layer<LiveAnnouncer> = Layer.effect(
+  LiveAnnouncer,
+  makeLiveAnnouncer
+)
 
 // ---------------------------------------------------------------------------
 // LiveRegion component (visually hidden polite + assertive slots)
@@ -134,7 +140,8 @@ export const LiveRegion = Html.component({
                 Match.type<LiveAnnouncerEvent>().pipe(
                   Match.tagsExhaustive({
                     Clear: () => LiveMsg.Cleared(),
-                    Announce: ({ announcement }) => LiveMsg.Received({ announcement })
+                    Announce: ({ announcement }) =>
+                      LiveMsg.Received({ announcement })
                   })
                 )
               )
@@ -147,14 +154,16 @@ export const LiveRegion = Html.component({
   update: {
     Received: ($, { announcement }) => {
       if (announcement.politeness === "assertive") {
-        const nextSlot = $.model.assertiveSlot === "a" ? ("b" as const) : ("a" as const)
+        const nextSlot =
+          $.model.assertiveSlot === "a" ? ("b" as const) : ("a" as const)
         return $.evolve({
           assertiveSlot: nextSlot,
           assertiveA: nextSlot === "a" ? announcement.message : "",
           assertiveB: nextSlot === "b" ? announcement.message : ""
         })
       }
-      const nextSlot = $.model.politeSlot === "a" ? ("b" as const) : ("a" as const)
+      const nextSlot =
+        $.model.politeSlot === "a" ? ("b" as const) : ("a" as const)
       return $.evolve({
         politeSlot: nextSlot,
         politeA: nextSlot === "a" ? announcement.message : "",
@@ -173,16 +182,32 @@ export const LiveRegion = Html.component({
   view: (h, model) =>
     h.div.attrs({ "data-live-region": "", style: srOnlyStyle }).children(
       h.div
-        .attrs({ role: "status", "aria-live": "polite", "aria-atomic": "true" })
+        .attrs({
+          role: "status",
+          "aria-live": "polite",
+          "aria-atomic": "true"
+        })
         .children(model.politeA),
       h.div
-        .attrs({ role: "status", "aria-live": "polite", "aria-atomic": "true" })
+        .attrs({
+          role: "status",
+          "aria-live": "polite",
+          "aria-atomic": "true"
+        })
         .children(model.politeB),
       h.div
-        .attrs({ role: "alert", "aria-live": "assertive", "aria-atomic": "true" })
+        .attrs({
+          role: "alert",
+          "aria-live": "assertive",
+          "aria-atomic": "true"
+        })
         .children(model.assertiveA),
       h.div
-        .attrs({ role: "alert", "aria-live": "assertive", "aria-atomic": "true" })
+        .attrs({
+          role: "alert",
+          "aria-live": "assertive",
+          "aria-atomic": "true"
+        })
         .children(model.assertiveB)
     )
 })
