@@ -42,9 +42,7 @@ export const NAMABLE_ROLES: ReadonlySet<string> = new Set([
 
 export interface AccessibleNameViolation {
   readonly rule:
-    | "missing-accessible-name"
-    | "aria-labelledby-ref"
-    | "aria-labelledby-empty"
+    "missing-accessible-name" | "aria-labelledby-ref" | "aria-labelledby-empty"
   readonly role: string
   readonly element: string
   readonly message: string

@@ -145,10 +145,7 @@ export const transferItem = <A extends TransferItem>(
 }
 
 export type TransferMoveKey =
-  | "ArrowUp"
-  | "ArrowDown"
-  | "ArrowLeft"
-  | "ArrowRight"
+  "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight"
 
 /**
  * Keyboard transfer helper for accessible Kanban and multi-list boards:

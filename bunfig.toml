@@ -3,3 +3,14 @@ minimumReleaseAge = 86400
 
 [run]
 bun = true
+
+[fmt]
+printWidth = 80
+semi = false
+trailingComma = "none"
+ignorePatterns = [
+  "AGENTS.md",
+  "llms.txt",
+  "styles/effect-ui.css",
+  "tools/oxlint/anti-slop/**"
+]

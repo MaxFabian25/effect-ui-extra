@@ -2,10 +2,7 @@ import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 
 export type MarkupViolationRule =
-  | "duplicate-id"
-  | "broken-aria-ref"
-  | "broken-label-for"
-  | "nested-interactive"
+  "duplicate-id" | "broken-aria-ref" | "broken-label-for" | "nested-interactive"
 
 export interface MarkupViolation {
   readonly rule: MarkupViolationRule

@@ -1,11 +1,5 @@
 export type EnterKeyHint =
-  | "enter"
-  | "done"
-  | "go"
-  | "next"
-  | "previous"
-  | "search"
-  | "send"
+  "enter" | "done" | "go" | "next" | "previous" | "search" | "send"
 
 export type InputHintKind =
   | "search"
