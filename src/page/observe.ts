@@ -7,11 +7,7 @@ import type { Scope } from "effect/Scope"
 import * as Stream from "effect/Stream"
 
 export type ChangeSource =
-  | "pointer"
-  | "keyboard"
-  | "agent"
-  | "programmatic"
-  | "history"
+  "pointer" | "keyboard" | "agent" | "programmatic" | "history"
 
 export const REDACTED_PLACEHOLDER = "[redacted]" as const
 

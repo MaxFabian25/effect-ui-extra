@@ -33,8 +33,7 @@ export interface CheckServerOptions {
   readonly forbidRandom?: boolean | undefined
   /** Forwarded to `HtmlServer.renderToHtml`. */
   readonly renderOptions?:
-    | Parameters<typeof HtmlServer.renderToHtml>[2]
-    | undefined
+    Parameters<typeof HtmlServer.renderToHtml>[2] | undefined
 }
 
 const BROWSER_GLOBALS = [
