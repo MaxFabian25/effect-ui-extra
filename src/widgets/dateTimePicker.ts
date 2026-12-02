@@ -1,5 +1,5 @@
-import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { firstDayOfWeek, parsePlainDate } from "../direct/dateLocale.js"
 import { TimeInput } from "./timeInput.js"

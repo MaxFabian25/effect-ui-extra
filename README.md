@@ -1,6 +1,6 @@
 # effect-ui-extra
 
-Unified, tree-shakeable companion toolkit for `@effect/ui` and `@effect/ui-kit` on Bun and Effect 4. One package, one SHA pin, zero upstream fork rebase debt.
+Unified, tree-shakeable companion toolkit for `effect/ui` and `effect/ui/kit` on Bun and Effect 4. One package, one SHA pin, zero upstream fork rebase debt.
 
 ## Subpath exports
 

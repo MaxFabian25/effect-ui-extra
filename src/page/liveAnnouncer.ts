@@ -1,5 +1,5 @@
-import { Subscription, UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+import { Subscription, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import * as Context from "effect/Context"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"

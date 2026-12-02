@@ -467,7 +467,7 @@ const getFlag = (
   return args[idx + 1]
 }
 
-const HELP_TEXT = `effect-ui — copy-paste styled component registry for @effect/ui
+const HELP_TEXT = `effect-ui — copy-paste styled component registry for effect/ui
 
 Commands:
   init [--preset nova|vega|maia|lyra|mira|luma|rhea|sera] [--icon-pack inline-svg|lucide|tabler] [--dir src/ui]

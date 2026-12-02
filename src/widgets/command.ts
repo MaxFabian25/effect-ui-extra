@@ -1,6 +1,6 @@
-import { UiSchema } from "@effect/ui"
-import type { View } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+import { UiSchema } from "effect/ui"
+import type { View } from "effect/ui"
+import { Html } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { fuzzyFilter } from "./fuzzy.js"
 import type { FuzzyRange } from "./fuzzy.js"
@@ -138,7 +138,7 @@ export const Command = Html.component({
         .attrs({
           id: `${prefix}-opt-${safeIdToken(m.item.value)}`,
           role: "option",
-          "aria-selected": String(isHighlighted),
+          "aria-selected": isHighlighted ? "true" : "false",
           ...(m.item.disabled
             ? { "aria-disabled": "true", "data-disabled": "" }
             : {}),
@@ -165,7 +165,7 @@ export const Command = Html.component({
           type: "text",
           role: "combobox",
           "aria-label": p.label,
-          "aria-expanded": String(p.open),
+          "aria-expanded": p.open ? "true" : "false",
           "aria-autocomplete": "list",
           "aria-haspopup": "listbox",
           autocomplete: "off",

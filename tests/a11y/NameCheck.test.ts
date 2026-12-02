@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { Html } from "@effect/ui/html"
-import { HtmlPlay } from "@effect/ui/html/testing"
-import { TestHost } from "@effect/ui/testing"
+import { Html } from "effect/ui/html"
+import { HtmlPlay } from "effect/ui/html/testing"
+import { TestHost } from "effect/ui/testing"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Schema from "effect/Schema"
@@ -26,7 +26,7 @@ const CleanToolbar = Html.component({
       h.input.attrs({ id: "q", type: "text" }),
       h.button.attrs({
         role: "switch",
-        "aria-checked": String(model.on),
+        "aria-checked": model.on ? "true" : "false",
         "aria-labelledby": "sw-lbl"
       }),
       h.span.attrs({ id: "sw-lbl" }).children("Notifications"),

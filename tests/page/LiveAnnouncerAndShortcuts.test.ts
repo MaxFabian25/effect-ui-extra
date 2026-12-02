@@ -1,5 +1,5 @@
-import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing"
-import { Locator, TestHost } from "@effect/ui/testing"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "bun:test"
 import { Effect, Layer } from "effect"
 import { TestClock } from "effect/testing"
@@ -125,6 +125,7 @@ describe("Shortcut discovery, formatting, aria-keyshortcuts, and conflict detect
         expect(
           table.handler({
             key: "k",
+            code: "KeyK",
             ctrl: true,
             meta: false,
             alt: false,

@@ -1,5 +1,5 @@
-import { Subscription } from "@effect/ui"
-import { HtmlHead } from "@effect/ui/html"
+import { Subscription } from "effect/ui"
+import { HtmlHead } from "effect/ui/html"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
@@ -282,7 +282,7 @@ export interface Preference<
   /** Returns an `HtmlHead.htmlData` entry to bind this preference on `<html>`. */
   readonly headEntry: (value: Value) => HtmlHead.HtmlData
   /**
-   * Keyed `@effect/ui` Subscription that emits the saved preference on mount
+   * Keyed `effect/ui` Subscription that emits the saved preference on mount
    * and every subsequent local or cross-tab change.
    */
   readonly subscription: <Msg>(

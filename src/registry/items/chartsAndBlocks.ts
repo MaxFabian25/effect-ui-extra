@@ -15,11 +15,11 @@ export const CHARTS_AND_EXTRA_BLOCKS: ReadonlyArray<RegistryItem> = [
     description:
       "Accessible responsive SVG area chart with gradient fill, gridlines, and token series colors.",
     registryDependencies: ["cn", "chart"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "charts/areaChart.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { type ChartSeries, computeChartScale } from "../chart.js"
 import { cn } from "../cn.js"
 
@@ -132,11 +132,11 @@ export const areaChart = <Msg>(
     description:
       "Accessible responsive SVG grouped vertical bar chart with theme chart tokens.",
     registryDependencies: ["cn", "chart"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "charts/barChart.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { type ChartSeries, computeChartScale } from "../chart.js"
 import { cn } from "../cn.js"
 
@@ -231,11 +231,11 @@ export const svgBarChart = <Msg>(
     description:
       "Accessible responsive SVG multi-series line chart with data point markers.",
     registryDependencies: ["cn", "chart"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "charts/lineChart.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { type ChartSeries, computeChartScale } from "../chart.js"
 import { cn } from "../cn.js"
 
@@ -323,11 +323,11 @@ export const lineChart = <Msg>(
     description:
       "Accessible responsive SVG pie and donut chart using stroke-dasharray segments.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "charts/pieChart.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "../cn.js"
 
 export interface PieSlice {
@@ -408,11 +408,11 @@ export const pieChart = <Msg>(
     description:
       "Accessible responsive SVG radar polygon chart comparing multi-axis metrics.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "charts/radarChart.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "../cn.js"
 
 export interface RadarDatum {
@@ -479,11 +479,11 @@ export const radarChart = <Msg>(
     description:
       "Accessible responsive SVG radial progress gauge chart with centered KPI readout.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "charts/radialChart.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "../cn.js"
 
 export const radialChart = <Msg>(
@@ -541,12 +541,12 @@ export const radialChart = <Msg>(
     description:
       "Complete workspace settings page block with profile inputs, notification switches, and save bar.",
     registryDependencies: ["cn", "button", "card", "input", "switch"],
-    dependencies: ["effect", "@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "blocks/settings.ts",
-        content: `import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+        content: `import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { buttonClass } from "../button.js"
 import { card, cardContent, cardDescription, cardHeader, cardTitle } from "../card.js"
@@ -621,12 +621,12 @@ export const SettingsBlock = Html.component({
     description:
       "Accessible account registration block with name, email, and Redacted PasswordInput.",
     registryDependencies: ["cn", "button", "card", "input"],
-    dependencies: ["effect", "@effect/ui", "effect-ui-extra"],
+    dependencies: ["effect", "effect-ui-extra"],
     files: [
       {
         path: "blocks/signup.ts",
-        content: `import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+        content: `import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { PasswordInput } from "effect-ui-extra/widgets"
@@ -726,12 +726,12 @@ export const SignupBlock = Html.component({
     description:
       "Two-factor verification page block combining Card, Input OTP (Redacted), and resend action.",
     registryDependencies: ["cn", "button", "card", "input-otp"],
-    dependencies: ["effect", "@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "blocks/otp.ts",
-        content: `import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+        content: `import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { buttonClass } from "../button.js"
@@ -814,12 +814,12 @@ export const OtpBlock = Html.component({
     description:
       "Application shell with recessed inset main canvas and collapsible navigation rail.",
     registryDependencies: ["cn", "sidebar"],
-    dependencies: ["effect", "@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "blocks/sidebarInset.ts",
-        content: `import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+        content: `import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { Sidebar } from "../sidebar.js"
 
@@ -879,12 +879,12 @@ export const SidebarInsetBlock = Html.component({
     description:
       "Compact icon-first collapsible sidebar shell matching shadcn sidebar-07.",
     registryDependencies: ["cn", "sidebar"],
-    dependencies: ["effect", "@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "blocks/sidebarIcons.ts",
-        content: `import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+        content: `import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { Sidebar } from "../sidebar.js"
 
@@ -942,12 +942,12 @@ export const SidebarIconsBlock = Html.component({
     description:
       "Date picker card combining Calendar with quick relative-day preset buttons.",
     registryDependencies: ["cn", "button", "card", "calendar"],
-    dependencies: ["effect", "@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "blocks/calendarPresets.ts",
-        content: `import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+        content: `import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import * as DateTime from "effect/DateTime"
 import * as Schema from "effect/Schema"
 import { buttonClass } from "../button.js"

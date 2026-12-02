@@ -1,4 +1,4 @@
-import { HtmlKeyboard } from "@effect/ui/html"
+import { HtmlKeyboard } from "effect/ui/html"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
@@ -240,7 +240,7 @@ export interface DocumentedShortcut<Msg> extends HtmlKeyboard.Shortcut<Msg> {
 
 /**
  * Turns a single source-of-truth table of documented shortcuts into both an
- * `@effect/ui` `HtmlKeyboard.shortcuts` handler and metadata entries for
+ * `effect/ui` `HtmlKeyboard.shortcuts` handler and metadata entries for
  * `ShortcutRegistry` and `aria-keyshortcuts`.
  */
 export const createShortcutTable = <

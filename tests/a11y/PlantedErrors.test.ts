@@ -1,7 +1,7 @@
-import { UiSchema } from "@effect/ui"
-import { Html, HtmlCommand } from "@effect/ui/html"
-import { HtmlPlay } from "@effect/ui/html/testing"
-import { TestHost } from "@effect/ui/testing"
+import { UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
+import { HtmlPlay } from "effect/ui/html/testing"
+import { TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "bun:test"
 import { Effect, Exit, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
@@ -49,8 +49,10 @@ const makeSwitch = (
     update: { Toggle: ($) => !$.model },
     view: (h, checked) => {
       if (fault === "triple") {
+        const attrName: string = "aria-checked"
         return h.div
-          .attrs({ role: "switch", "aria-checked": "maybe" })
+          .attrs({ role: "switch" })
+          .attr(attrName, "maybe")
           .on("click", BoolMsg.Toggle())
       }
       if (fault === "div-no-space") {
@@ -59,7 +61,7 @@ const makeSwitch = (
             role: "switch",
             tabindex: "0",
             "aria-label": "Notifications",
-            "aria-checked": String(checked)
+            "aria-checked": checked ? "true" : "false"
           })
           .on("click", BoolMsg.Toggle())
       }
@@ -68,7 +70,8 @@ const makeSwitch = (
           type: "button",
           role: "switch",
           ...(fault === "no-name" ? {} : { "aria-label": "Notifications" }),
-          "aria-checked": fault === "bad-checked" ? "mixed" : String(checked)
+          "aria-checked":
+            fault === "bad-checked" ? "mixed" : checked ? "true" : "false"
         })
         .on("click", BoolMsg.Toggle())
     }
@@ -89,7 +92,7 @@ const makeCheckbox = (
         .attrs({
           type: "button",
           role: "checkbox",
-          "aria-checked": String(checked),
+          "aria-checked": checked ? "true" : "false",
           ...(fault === "dangling-labelledby"
             ? { "aria-labelledby": "missing-label-id" }
             : { "aria-label": "Subscribe" })
@@ -122,7 +125,7 @@ const CleanCheckbox = Html.component({
         type: "button",
         role: "checkbox",
         "aria-label": "Subscribe",
-        "aria-checked": String(checked)
+        "aria-checked": checked ? "true" : "false"
       })
       .on("click", CheckboxCleanMsg.Toggle())
       .on(
@@ -148,7 +151,7 @@ const makeDisclosure = (
         h.button
           .attrs({
             type: "button",
-            "aria-expanded": String(open),
+            "aria-expanded": open ? "true" : "false",
             ...(open
               ? {
                   "aria-controls":
@@ -233,7 +236,7 @@ const makeTabs = (
                 type: "button",
                 id: `tab-${i}`,
                 role: "tab",
-                "aria-selected": String(model.active === i),
+                "aria-selected": model.active === i ? "true" : "false",
                 "aria-controls": `panel-${i}`,
                 tabindex: tabIndex
               })
@@ -386,19 +389,20 @@ const makeTree = (fault: "clean" | "bad-expanded-and-keys") =>
     },
     view: (h, focused) =>
       h.ul.attrs({ role: "tree", "aria-label": "Files" }).children(
-        ...["src", "tests", "README.md"].map((label, i) =>
-          h.li
-            .ref(treeRefs[i] ?? treeRefs[0])
-            .attrs({
-              role: "treeitem",
-              tabindex: focused === i ? "0" : "-1",
-              ...(i === 0
-                ? {
-                    "aria-expanded":
-                      fault === "bad-expanded-and-keys" ? "open" : "false"
-                  }
-                : {})
-            })
+        ...["src", "tests", "README.md"].map((label, i) => {
+          const expandedAttr: string = "aria-expanded"
+          const base = h.li.ref(treeRefs[i] ?? treeRefs[0]).attrs({
+            role: "treeitem",
+            tabindex: focused === i ? "0" : "-1"
+          })
+          const withExpanded =
+            i === 0
+              ? base.attr(
+                  expandedAttr,
+                  fault === "bad-expanded-and-keys" ? "open" : "false"
+                )
+              : base
+          return withExpanded
             .on("focus", TreeMsg.Focus({ index: i }))
             .on(
               "keydown",
@@ -415,7 +419,7 @@ const makeTree = (fault: "clean" | "bad-expanded-and-keys") =>
               { preventDefault: true }
             )
             .children(label)
-        )
+        })
       )
   })
 

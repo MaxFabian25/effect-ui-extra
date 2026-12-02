@@ -14,11 +14,11 @@ export const FORM_REGISTRY_ITEMS: ReadonlyArray<RegistryItem> = [
     description:
       "Styled text input with focus ring, error state, and disabled styling.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "input.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const inputClass = (className?: string): string =>
@@ -72,11 +72,11 @@ export const styledInput = <Msg>(
     description:
       "Styled multiline textarea with field-sizing support and focus ring.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "textarea.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const textareaClass = (className?: string): string =>
@@ -117,11 +117,11 @@ export const styledTextarea = <Msg>(
     category: "primitives",
     description: "Styled accessible form control label.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "label.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const labelClass = (className?: string): string =>
@@ -147,12 +147,12 @@ export const styledLabel = <Msg>(
     description:
       "Styled form field layout combining label, control slot, helper description, and error alert.",
     registryDependencies: ["cn", "label"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "field.ts",
-        content: `import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
+        content: `import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 import { styledLabel } from "./label.js"
 
@@ -189,13 +189,13 @@ export const styledField = <Msg>(
     title: "Checkbox",
     category: "primitives",
     description:
-      "Styled checkbox classes and indicator helpers for @effect/ui-kit Checkbox.",
+      "Styled checkbox classes and indicator helpers for effect/ui/kit Checkbox.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "checkbox.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const checkboxClass = (className?: string): string =>
@@ -242,13 +242,13 @@ export const styledCheckboxRow = <Msg>(
     title: "Switch",
     category: "primitives",
     description:
-      "Styled toggle switch track and thumb classes for @effect/ui-kit Switch.",
+      "Styled toggle switch track and thumb classes for effect/ui/kit Switch.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "switch.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const switchTrackClass = (className?: string): string =>
@@ -280,7 +280,7 @@ export const styledSwitch = <Msg>(
     .attrs({
       type: "button",
       role: "switch",
-      "aria-checked": String(options.checked),
+      "aria-checked": options.checked ? "true" : "false",
       "aria-label": options.label,
       ...(options.checked ? { "data-checked": "" } : {}),
       ...(options.disabled === true ? { disabled: "" } : {})
@@ -303,11 +303,11 @@ export const styledSwitch = <Msg>(
     description:
       "Styled radio group item classes and accessible option list helper.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "radioGroup.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export interface RadioChoice {
@@ -347,7 +347,7 @@ export const styledRadioGroup = <Msg>(
           .attrs({
             type: "button",
             role: "radio",
-            "aria-checked": String(checked),
+            "aria-checked": checked ? "true" : "false",
             tabindex: tabbable ? "0" : "-1",
             ...(checked ? { "data-checked": "" } : {})
           })
@@ -392,14 +392,14 @@ export const styledRadioGroup = <Msg>(
     title: "Select",
     category: "primitives",
     description:
-      "Styled dropdown select wrapping @effect/ui-kit Select with trigger, popup, and check indicator.",
+      "Styled dropdown select wrapping effect/ui/kit Select with trigger, popup, and check indicator.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "select.ts",
-        content: `import type { Html } from "@effect/ui/html"
-import { Select } from "@effect/ui-kit"
+        content: `import type { Html } from "effect/ui/html"
+import { Select } from "effect/ui/kit"
 import { cn } from "./cn.js"
 import { uiIcon } from "./icons.js"
 
@@ -501,11 +501,11 @@ export const styledSelect = <Msg>(
     description:
       "Styled native HTML select dropdown bound to theme input tokens.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "nativeSelect.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export interface NativeSelectOption {
@@ -561,14 +561,14 @@ export const styledNativeSelect = <Msg>(
     title: "Combobox",
     category: "primitives",
     description:
-      "Styled searchable combobox wrapping @effect/ui-kit Combobox with input, popup, and empty state.",
+      "Styled searchable combobox wrapping effect/ui/kit Combobox with input, popup, and empty state.",
     registryDependencies: ["cn", "input", "select"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "combobox.ts",
-        content: `import type { Html } from "@effect/ui/html"
-import { Combobox } from "@effect/ui-kit"
+        content: `import type { Html } from "effect/ui/html"
+import { Combobox } from "effect/ui/kit"
 import { cn } from "./cn.js"
 import { uiIcon } from "./icons.js"
 import { inputClass } from "./input.js"
@@ -674,14 +674,14 @@ export const styledCombobox = <Msg>(
     title: "Input OTP",
     category: "primitives",
     description:
-      "Styled segmented one-time passcode input wrapping @effect/ui-kit OTPField with Redacted state.",
+      "Styled segmented one-time passcode input wrapping effect/ui/kit OTPField with Redacted state.",
     registryDependencies: ["cn"],
-    dependencies: ["effect", "@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "inputOtp.ts",
-        content: `import type { Html } from "@effect/ui/html"
-import { OTPField } from "@effect/ui-kit"
+        content: `import type { Html } from "effect/ui/html"
+import { OTPField } from "effect/ui/kit"
 import type * as Redacted from "effect/Redacted"
 import { cn } from "./cn.js"
 
@@ -742,14 +742,14 @@ export const styledInputOtp = <Msg>(
     title: "Slider",
     category: "primitives",
     description:
-      "Styled range slider wrapping @effect/ui-kit Slider with track, indicator, and accessible thumb.",
+      "Styled range slider wrapping effect/ui/kit Slider with track, indicator, and accessible thumb.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "slider.ts",
-        content: `import type { Html } from "@effect/ui/html"
-import { Slider } from "@effect/ui-kit"
+        content: `import type { Html } from "effect/ui/html"
+import { Slider } from "effect/ui/kit"
 import { cn } from "./cn.js"
 
 export const sliderRootClass = (className?: string): string =>
@@ -818,14 +818,14 @@ export const styledSlider = <Msg>(
     title: "Calendar",
     category: "data",
     description:
-      "Styled interactive month calendar wrapping @effect/ui-kit Calendar.",
+      "Styled interactive month calendar wrapping effect/ui/kit Calendar.",
     registryDependencies: ["cn"],
-    dependencies: ["effect", "@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "calendar.ts",
-        content: `import type { Html } from "@effect/ui/html"
-import { Calendar } from "@effect/ui-kit"
+        content: `import type { Html } from "effect/ui/html"
+import { Calendar } from "effect/ui/kit"
 import * as DateTime from "effect/DateTime"
 import { cn } from "./cn.js"
 import { uiIcon } from "./icons.js"
@@ -925,11 +925,11 @@ export const styledCalendar = <Msg>(
     category: "primitives",
     description: "Styled two-state pressable toggle button helper.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "toggle.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const toggleClass = (className?: string): string =>
@@ -952,7 +952,7 @@ export const styledToggle = <Msg>(
   h.button
     .attrs({
       type: "button",
-      "aria-pressed": String(options.pressed),
+      "aria-pressed": options.pressed ? "true" : "false",
       ...(options.pressed ? { "data-pressed": "" } : {})
     })
     .class(toggleClass(options.className))
@@ -968,11 +968,11 @@ export const styledToggle = <Msg>(
     category: "primitives",
     description: "Styled segmented container for grouped Toggle buttons.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "toggleGroup.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const toggleGroupClass = (className?: string): string =>

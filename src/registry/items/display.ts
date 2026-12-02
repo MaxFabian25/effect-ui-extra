@@ -12,15 +12,15 @@ export const DISPLAY_REGISTRY_ITEMS: ReadonlyArray<RegistryItem> = [
     title: "Accordion",
     category: "layout",
     description:
-      "Styled stacked disclosure sections wrapping @effect/ui-kit Accordion and AccordionItem.",
+      "Styled stacked disclosure sections wrapping effect/ui/kit Accordion and AccordionItem.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "accordion.ts",
-        content: `import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
-import { Accordion, AccordionItem } from "@effect/ui-kit"
+        content: `import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { Accordion, AccordionItem } from "effect/ui/kit"
 import { cn } from "./cn.js"
 
 export const accordionItemClass = (className?: string): string =>
@@ -97,15 +97,15 @@ export const styledAccordion = <Msg>(
     title: "Collapsible",
     category: "layout",
     description:
-      "Styled collapsible trigger and content region wrapping @effect/ui-kit Collapsible.",
+      "Styled collapsible trigger and content region wrapping effect/ui/kit Collapsible.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "collapsible.ts",
-        content: `import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
-import { Collapsible } from "@effect/ui-kit"
+        content: `import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { Collapsible } from "effect/ui/kit"
 import { cn } from "./cn.js"
 
 export const collapsibleTriggerClass = (className?: string): string =>
@@ -151,15 +151,15 @@ export const styledCollapsible = <Msg>(
     title: "Tabs",
     category: "layout",
     description:
-      "Styled tab list, sliding indicator, and panels wrapping @effect/ui-kit Tabs.",
+      "Styled tab list, sliding indicator, and panels wrapping effect/ui/kit Tabs.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "tabs.ts",
-        content: `import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
-import { Tabs } from "@effect/ui-kit"
+        content: `import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { Tabs } from "effect/ui/kit"
 import { cn } from "./cn.js"
 
 export const tabsListClass = (className?: string): string =>
@@ -229,11 +229,11 @@ export const styledTabs = <Msg>(
     description:
       "Styled circular user avatar with image and fallback initials.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "avatar.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const styledAvatar = <Msg>(
@@ -269,11 +269,11 @@ export const styledAvatar = <Msg>(
     description:
       "Responsive aspect-ratio container preserving exact media proportions.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "aspectRatio.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const aspectRatioBox = <Msg>(
@@ -295,11 +295,11 @@ export const aspectRatioBox = <Msg>(
     description:
       "Accessible progress bar with semantic role=progressbar and token fill.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "progress.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const styledProgress = <Msg>(
@@ -339,11 +339,11 @@ export const styledProgress = <Msg>(
     category: "primitives",
     description: "Accessible horizontal or vertical visual divider line.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "separator.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const styledSeparator = <Msg>(
@@ -372,15 +372,15 @@ export const styledSeparator = <Msg>(
     title: "Scroll Area",
     category: "layout",
     description:
-      "Styled scroll viewport and custom scrollbars wrapping @effect/ui-kit ScrollArea.",
+      "Styled scroll viewport and custom scrollbars wrapping effect/ui/kit ScrollArea.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "scrollArea.ts",
-        content: `import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
-import { ScrollArea } from "@effect/ui-kit"
+        content: `import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { ScrollArea } from "effect/ui/kit"
 import { cn } from "./cn.js"
 
 export const scrollAreaRootClass = (className?: string): string =>
@@ -435,11 +435,11 @@ export const styledScrollArea = <Msg>(
     description:
       "Styled split-pane container wrapping Resizable from effect-ui-extra/widgets.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui", "effect-ui-extra"],
+    dependencies: ["effect", "effect-ui-extra"],
     files: [
       {
         path: "resizable.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { Resizable, type ResizableProps } from "effect-ui-extra/widgets"
 import { cn } from "./cn.js"
 
@@ -482,11 +482,11 @@ export const styledResizable = <Msg>(
     description:
       "Styled pagination bar wrapping Pagination from effect-ui-extra/widgets.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui", "effect-ui-extra"],
+    dependencies: ["effect", "effect-ui-extra"],
     files: [
       {
         path: "pagination.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { Pagination } from "effect-ui-extra/widgets"
 import { cn } from "./cn.js"
 
@@ -536,11 +536,11 @@ export const styledPagination = <Msg>(
     description:
       "Styled accessible slide carousel wrapping Carousel from effect-ui-extra/widgets.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui", "effect-ui-extra"],
+    dependencies: ["effect", "effect-ui-extra"],
     files: [
       {
         path: "carousel.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { Carousel, type CarouselProps } from "effect-ui-extra/widgets"
 import { cn } from "./cn.js"
 
@@ -586,13 +586,13 @@ export const styledCarousel = <Msg>(
     title: "Direction Wrapper",
     category: "layout",
     description:
-      "Explicit LTR/RTL text-direction wrapper pairing with @effect/ui-kit DirectionProvider.",
+      "Explicit LTR/RTL text-direction wrapper pairing with effect/ui/kit DirectionProvider.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "direction.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const directionBox = <Msg>(
@@ -611,12 +611,12 @@ export const directionBox = <Msg>(
     description:
       "Styled streaming conversation scroll container with jump-to-bottom button pairing with StickToBottom.",
     registryDependencies: ["cn", "button"],
-    dependencies: ["@effect/ui", "effect-ui-extra"],
+    dependencies: ["effect", "effect-ui-extra"],
     files: [
       {
         path: "messageScroller.ts",
-        content: `import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
+        content: `import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 import { buttonClass } from "./button.js"
 import { cn } from "./cn.js"
 
@@ -669,12 +669,12 @@ export const messageScroller = <Msg>(
     description:
       "Compact chat or annotation bubble pairing with Message and Message Scroller.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "bubble.ts",
-        content: `import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
+        content: `import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export type BubbleVariant = "neutral" | "accent" | "outline"
@@ -713,11 +713,11 @@ export const bubble = <Msg>(
     description:
       "Styled semantic HTML table building blocks (table, header, body, row, head, cell, caption).",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "table.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const tableContainerClass = (className?: string): string =>

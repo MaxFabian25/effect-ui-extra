@@ -1,5 +1,5 @@
-import { Subscription, UiSchema } from "@effect/ui"
-import { Html, HtmlCommand, HtmlSubscription } from "@effect/ui/html"
+import { Subscription, UiSchema } from "effect/ui"
+import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import * as Data from "effect/Data"
 import * as Duration from "effect/Duration"
 import * as Option from "effect/Option"
@@ -357,8 +357,8 @@ export const Carousel = Html.component({
         "data-carousel": "",
         "data-index": String(activeIndex)
       })
-      .on("mouseenter", () => CarouselMsg.SetHovered({ hovered: true }))
-      .on("mouseleave", () => CarouselMsg.SetHovered({ hovered: false }))
+      .on("pointerenter", () => CarouselMsg.SetHovered({ hovered: true }))
+      .on("pointerleave", () => CarouselMsg.SetHovered({ hovered: false }))
       .on("focusin", () => CarouselMsg.SetFocused({ focused: true }))
       .on("focusout", () => CarouselMsg.SetFocused({ focused: false }))
       .on(
@@ -404,7 +404,7 @@ export const Carousel = Html.component({
                     "aria-label": model.pausedByUser
                       ? "Play slide show"
                       : "Pause slide show",
-                    "aria-pressed": String(model.pausedByUser)
+                    "aria-pressed": model.pausedByUser ? "true" : "false"
                   })
                   .on("click", () => CarouselMsg.TogglePause())
                   .children(model.pausedByUser ? "Play" : "Pause")

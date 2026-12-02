@@ -1,6 +1,6 @@
-import type { Component, View } from "@effect/ui"
-import type { BrowserHost, Html } from "@effect/ui/html"
-import { HtmlServer } from "@effect/ui/html"
+import type { Component, View } from "effect/ui"
+import type { BrowserHost, Html } from "effect/ui/html"
+import { HtmlServer } from "effect/ui/html"
 import * as Clock from "effect/Clock"
 import * as Data from "effect/Data"
 import * as Duration from "effect/Duration"
@@ -52,7 +52,7 @@ const BROWSER_GLOBALS = [
 ] as const
 
 /**
- * Renders an `@effect/ui` component via `HtmlServer.renderToHtml` while
+ * Renders an `effect/ui` component via `HtmlServer.renderToHtml` while
  * isolating browser globals, wall-clock calls, and randomness so any impure
  * read during SSR is recorded and returned alongside the rendered output.
  */
@@ -199,7 +199,7 @@ export const auditServer = <
         Effect.gen(function* () {
           const rendered = yield* HtmlServer.renderToHtml(
             component,
-            props,
+            Effect.succeed(props),
             options.renderOptions
           ).pipe(
             Effect.provideService(Clock.Clock, isolatedClock),
@@ -237,7 +237,7 @@ export const auditServer = <
   })
 
 /**
- * Verifies an `@effect/ui` component renders cleanly on the server without
+ * Verifies an `effect/ui` component renders cleanly on the server without
  * reading browser globals, `Date.now()`, or `Math.random()`. Returns the
  * `HtmlServer.Rendered` result on success or fails with `ServerPurityError`.
  */

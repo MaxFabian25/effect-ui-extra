@@ -1,4 +1,4 @@
-import { UiSchema } from "@effect/ui"
+import { UiSchema } from "effect/ui"
 import {
   Accordion,
   AccordionItem,
@@ -15,10 +15,10 @@ import {
   Switch,
   Tabs,
   Toolbar
-} from "@effect/ui-kit"
-import { Html } from "@effect/ui/html"
-import { HtmlPlay } from "@effect/ui/html/testing"
-import { TestHost } from "@effect/ui/testing"
+} from "effect/ui/kit"
+import { Html } from "effect/ui/html"
+import { HtmlPlay } from "effect/ui/html/testing"
+import { TestHost } from "effect/ui/testing"
 import { describe, it } from "bun:test"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
@@ -405,7 +405,7 @@ const DialogDemo = Html.component({
         h.div(
           d.trigger(h.button).children("Open settings"),
           d
-            .portal(h.dialog)
+            .portal(h.div)
             ?.children(
               d
                 .popup(h.div)
@@ -443,7 +443,7 @@ const AlertDialogDemo = Html.component({
         h.div(
           d.trigger(h.button).children("Delete project"),
           d
-            .portal(h.dialog)
+            .portal(h.div)
             ?.children(
               d
                 .popup(h.div)
@@ -661,7 +661,7 @@ const MenuDemo = Html.component({
     })
 })
 
-describe("@effect/ui-kit APG audit on HtmlPlay (TestHost, zero DOM)", () => {
+describe("effect/ui/kit APG audit on HtmlPlay (TestHost, zero DOM)", () => {
   it("Switch passes APG switch pattern", () =>
     runPlay(
       Effect.scoped(

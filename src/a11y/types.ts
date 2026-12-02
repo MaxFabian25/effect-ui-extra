@@ -1,6 +1,6 @@
 import * as Data from "effect/Data"
 import type * as Effect from "effect/Effect"
-import type { Locator, Play, TestHost } from "@effect/ui/testing"
+import type { Locator, Play, TestHost } from "effect/ui/testing"
 
 /**
  * Supported WAI-ARIA Authoring Practices Guide (APG) widget patterns.

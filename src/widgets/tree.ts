@@ -1,6 +1,6 @@
-import { UiSchema } from "@effect/ui"
-import type { View } from "@effect/ui"
-import { Html, HtmlCommand } from "@effect/ui/html"
+import { UiSchema } from "effect/ui"
+import type { View } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { recoverFocusKey } from "./focusRecovery.js"
 import { chevronRightIcon, resolveDir, safeIdToken } from "./internal.js"
@@ -285,8 +285,10 @@ export const Tree = Html.component({
             "aria-level": String(meta.level),
             "aria-posinset": String(meta.posInSet),
             "aria-setsize": String(meta.setSize),
-            "aria-selected": String(isSelected),
-            ...(isBranch ? { "aria-expanded": String(isExpanded) } : {}),
+            "aria-selected": isSelected ? "true" : "false",
+            ...(isBranch
+              ? { "aria-expanded": isExpanded ? "true" : "false" }
+              : {}),
             ...(node.disabled
               ? { "aria-disabled": "true", "data-disabled": "" }
               : {})

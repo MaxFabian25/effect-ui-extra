@@ -1,5 +1,6 @@
-import { HtmlLocator } from "@effect/ui/html/testing"
-import type { TestHost } from "@effect/ui/testing"
+import type { Html } from "effect/ui/html"
+import { HtmlLocator } from "effect/ui/html/testing"
+import type { TestHost } from "effect/ui/testing"
 import * as Predicate from "effect/Predicate"
 import type { ApgPattern, NodeLike, PatternViolation } from "./types.js"
 
@@ -81,7 +82,7 @@ export const getName = (root: NodeLike, node: NodeLike): string => {
 
 export const queryAllByRole = (
   root: NodeLike,
-  role: string,
+  role: Html.AriaRole,
   options?: HtmlLocator.RoleOptions
 ): ReadonlyArray<NodeLike> => {
   if (isDomElement(root)) {

@@ -1,5 +1,5 @@
-import { UiSchema } from "@effect/ui"
-import { Html, HtmlSubscription } from "@effect/ui/html"
+import { UiSchema } from "effect/ui"
+import { Html, HtmlSubscription } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { projectDistance } from "../motion/kinematics.js"
 
@@ -266,7 +266,7 @@ export const ScrollPicker = Html.component({
             .attrs({
               id: `${prefix}-opt-${idx}`,
               role: "option",
-              "aria-selected": String(selected),
+              "aria-selected": selected ? "true" : "false",
               ...(opt.disabled === true
                 ? { "aria-disabled": "true", "data-disabled": "" }
                 : {}),
