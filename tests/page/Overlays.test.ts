@@ -1,5 +1,5 @@
-import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing"
-import { TestHost } from "@effect/ui/testing"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "bun:test"
 import { Effect, Fiber, Layer } from "effect"
 import { TestClock } from "effect/testing"

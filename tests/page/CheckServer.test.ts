@@ -1,4 +1,4 @@
-import { Html } from "@effect/ui/html"
+import { Html } from "effect/ui/html"
 import { describe, expect, it } from "bun:test"
 import { Effect, Exit, Schema } from "effect"
 import { GlobalWindow } from "happy-dom"

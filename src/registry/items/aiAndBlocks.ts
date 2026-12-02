@@ -13,12 +13,12 @@ export const AI_AND_BLOCK_REGISTRY_ITEMS: ReadonlyArray<RegistryItem> = [
     description:
       "Structured user and assistant message bubbles with avatar, metadata header, and footer.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "message.ts",
-        content: `import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
+        content: `import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export type MessageRole = "user" | "assistant" | "system"
@@ -69,12 +69,12 @@ export const messageBubble = <Msg>(
     description:
       "Copyable syntax-ready code block with language label, line numbers, and TestClock copy feedback.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui", "effect"],
+    dependencies: ["effect"],
     files: [
       {
         path: "codeBlock.ts",
-        content: `import { Command, UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+        content: `import { Command, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
@@ -200,12 +200,12 @@ export const CodeBlock = Html.component({
     description:
       "Collapsible agent reasoning and tool-call trace list with status indicators and durations.",
     registryDependencies: ["cn", "badge"],
-    dependencies: ["@effect/ui", "effect"],
+    dependencies: ["effect"],
     files: [
       {
         path: "trace.ts",
-        content: `import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+        content: `import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { badge } from "./badge.js"
 import { cn } from "./cn.js"
@@ -247,7 +247,7 @@ export const Trace = Html.component({
         h.button
           .attrs({
             type: "button",
-            "aria-expanded": String(model.open),
+            "aria-expanded": model.open ? "true" : "false",
             ...(model.open ? { "aria-controls": "trace-steps" } : {})
           })
           .class("flex min-h-9 w-full items-center justify-between gap-2 rounded-xs px-3 py-2 text-start font-medium touch-manipulation hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring")
@@ -309,11 +309,11 @@ export const Trace = Html.component({
     description:
       "Compact file and media attachment chip with filename, size metadata, and remove action.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "attachment.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 import { uiIcon } from "./icons.js"
 
@@ -362,12 +362,12 @@ export const attachmentCard = <Msg>(
     description:
       "Multi-step structured agent prompt and user decision flow with progress, choices, validation, and submit.",
     registryDependencies: ["cn", "button"],
-    dependencies: ["@effect/ui", "effect"],
+    dependencies: ["effect"],
     files: [
       {
         path: "questionnaire.ts",
-        content: `import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+        content: `import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { buttonClass } from "./button.js"
 import { cn } from "./cn.js"
@@ -471,7 +471,7 @@ export const Questionnaire = Html.component({
                 .attrs({
                   type: "button",
                   role: "radio",
-                  "aria-checked": String(checked),
+                  "aria-checked": checked ? "true" : "false",
                   tabindex: tabbable ? "0" : "-1"
                 })
                 .class(
@@ -541,11 +541,11 @@ export const Questionnaire = Html.component({
     description:
       "Inline source citation marker badge linking answer claims back to references.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "marker.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const citationMarker = <Msg>(
@@ -583,12 +583,12 @@ export const citationMarker = <Msg>(
     description:
       "Full SaaS dashboard screen composing Sidebar, KPI Cards, Chart, and DataTable.",
     registryDependencies: ["sidebar", "card", "chart", "data-table"],
-    dependencies: ["@effect/ui", "effect", "effect-ui-extra"],
+    dependencies: ["effect", "effect-ui-extra"],
     files: [
       {
         path: "blocks/dashboard.ts",
-        content: `import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+        content: `import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { card, cardContent, cardHeader, cardTitle } from "../card.js"
 import { barChartCard } from "../chart.js"
@@ -681,12 +681,12 @@ export const DashboardBlock = Html.component({
     description:
       "Accessible sign-in card with redacted PasswordInput, Alert error feedback, and styled Button.",
     registryDependencies: ["card", "button", "alert", "input"],
-    dependencies: ["@effect/ui", "effect", "effect-ui-extra"],
+    dependencies: ["effect", "effect-ui-extra"],
     files: [
       {
         path: "blocks/auth.ts",
-        content: `import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+        content: `import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { PasswordInput } from "effect-ui-extra/widgets"
@@ -806,12 +806,12 @@ export const AuthBlock = Html.component({
       "attachment",
       "button"
     ],
-    dependencies: ["@effect/ui", "effect"],
+    dependencies: ["effect"],
     files: [
       {
         path: "blocks/aiChat.ts",
-        content: `import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+        content: `import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { attachmentCard } from "../attachment.js"
 import { styledButton } from "../button.js"

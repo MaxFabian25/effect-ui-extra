@@ -1,5 +1,5 @@
-import { UiSchema } from "@effect/ui"
-import { Html, HtmlCommand } from "@effect/ui/html"
+import { UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { recoverFocusKey } from "./focusRecovery.js"
 import { safeIdToken } from "./internal.js"
@@ -213,7 +213,7 @@ export const Listbox = Html.component({
             .attrs({
               id: `${prefix}-opt-${safeIdToken(item.value)}`,
               role: "option",
-              "aria-selected": String(isSelected),
+              "aria-selected": isSelected ? "true" : "false",
               tabindex: item.disabled ? "-1" : isStop ? "0" : "-1",
               ...(item.disabled
                 ? { "aria-disabled": "true", "data-disabled": "" }

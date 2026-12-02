@@ -1,7 +1,7 @@
 {
   "name": "effect-ui-extra",
   "version": "0.5.1",
-  "description": "Unified companion toolkit for @effect/ui: a11y (APG/RTL/names/checkMarkup), page (zero-FOUC prefs/CSP/tabbable/Form validationMode/history stage+marks/SSR), widgets (Command/Tree/AreaPicker/ScrollPicker/DateTimePicker/Carousel/ImageCropper/Timeline/Waterfall), direct-manipulation/2D move+resize/textEditor/VirtualGrid/CLDR date, OKLCH/WCAG/deltaEOK theme, spring/sheet/safePolygon motion, and 82-item wired shadcn-parity registry + namespaced @org/item CLI + MCP server",
+  "description": "Unified companion toolkit for effect/ui: a11y (APG/RTL/names/checkMarkup), page (zero-FOUC prefs/CSP/tabbable/Form validationMode/history stage+marks/SSR), widgets (Command/Tree/AreaPicker/ScrollPicker/DateTimePicker/Carousel/ImageCropper/Timeline/Waterfall), direct-manipulation/2D move+resize/textEditor/VirtualGrid/CLDR date, OKLCH/WCAG/deltaEOK theme, spring/sheet/safePolygon motion, and 82-item wired shadcn-parity registry + namespaced @org/item CLI + MCP server",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -128,18 +128,14 @@
     "verify": "bun run check && bun run lint && bun run format:check && bun run build && bun test && bun run check:docs && bun run check:consumer && bun run check:size && bun run doctor && bun run verify:faults"
   },
   "peerDependencies": {
-    "@effect/ui": "*",
-    "@effect/ui-kit": "*",
-    "effect": "^4.1.4"
+    "effect": "^4.2.0"
   },
   "devDependencies": {
     "@effect/tsgo": "0.74.1",
-    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@d795fa2",
-    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@d795fa2",
     "@oxlint/plugins": "1.95.0",
     "@types/bun": "1.4.5",
-    "effect": "4.1.7",
-    "effect-config": "github:MaxFabian25/effect-config#57fb96738dd4f69e1af16ba50b52413ab3dea926",
+    "effect": "4.2.0",
+    "effect-config": "github:MaxFabian25/effect-config#bf2df01ddf43399bbd7b1315ff6425e6f3b276b9",
     "happy-dom": "21.0.4",
     "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2009",

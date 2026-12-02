@@ -1,5 +1,5 @@
-import { UiSchema } from "@effect/ui"
-import { Html, HtmlCommand } from "@effect/ui/html"
+import { UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 
 export const WaterfallSpanSchema = Schema.Struct({
@@ -195,7 +195,7 @@ export const Waterfall = Html.component({
             .attrs({
               role: "row",
               "aria-rowindex": String(idx + 2),
-              "aria-selected": String(isSelected),
+              "aria-selected": isSelected ? "true" : "false",
               "data-waterfall-row": "",
               "data-status": bar.span.status ?? "ok",
               ...(bar.span.category !== undefined

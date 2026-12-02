@@ -1,7 +1,7 @@
-import type { Component } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
-import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing"
-import { TestHost } from "@effect/ui/testing"
+import type { Component } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "bun:test"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
@@ -495,7 +495,7 @@ describe("Registry catalog and CLI workflow", () => {
             category: "primitives",
             description: "Company announcement banner.",
             registryDependencies: ["cn"],
-            dependencies: ["@effect/ui"],
+            dependencies: ["effect"],
             files: [
               { path: "acmeBanner.ts", content: "export const banner = 'ok'\n" }
             ]
@@ -550,7 +550,7 @@ describe("Registry catalog and CLI workflow", () => {
         category: "primitives",
         description: "Fetched over HTTPS.",
         registryDependencies: ["cn"],
-        dependencies: ["@effect/ui"],
+        dependencies: ["effect"],
         files: [
           { path: "remotePill.ts", content: "export const pill = 'remote'\n" }
         ]

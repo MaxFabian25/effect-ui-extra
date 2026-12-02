@@ -1,6 +1,6 @@
-import { Command, Subscription, UiSchema } from "@effect/ui"
-import { AlertDialog, Dialog } from "@effect/ui-kit"
-import { Html } from "@effect/ui/html"
+import { Command, Subscription, UiSchema } from "effect/ui"
+import { AlertDialog, Dialog } from "effect/ui/kit"
+import { Html } from "effect/ui/html"
 import * as Context from "effect/Context"
 import * as Data from "effect/Data"
 import * as Deferred from "effect/Deferred"
@@ -256,7 +256,7 @@ export const overlaysLayer: Layer.Layer<Overlays | ResolveOverlay> =
   )
 
 // ---------------------------------------------------------------------------
-// OverlayHost (@effect/ui component built on @effect/ui-kit AlertDialog & Dialog)
+// OverlayHost (effect/ui component built on effect/ui/kit AlertDialog & Dialog)
 // ---------------------------------------------------------------------------
 
 const HostMsg = UiSchema.TaggedEnum({
@@ -276,7 +276,7 @@ const HostModel = Schema.Struct({
 
 /**
  * Mount once near your app root to render `Overlays.confirm` (as an accessible
- * `@effect/ui-kit` `AlertDialog`) and `Overlays.prompt` (as a `Dialog`).
+ * `effect/ui/kit` `AlertDialog`) and `Overlays.prompt` (as a `Dialog`).
  */
 export const OverlayHost = Html.component({
   name: "OverlayHost",
@@ -357,7 +357,7 @@ export const OverlayHost = Html.component({
           },
           view: (d) =>
             h.div(
-              d.portal(h.dialog)?.children(
+              d.portal(h.div)?.children(
                 d.backdrop(h.div.attrs({ "data-overlay-backdrop": "" })),
                 d
                   .viewport(h.div.attrs({ "data-overlay-viewport": "" }))
@@ -427,7 +427,7 @@ export const OverlayHost = Html.component({
             .on("input", ({ value }) => HostMsg.ChangedDraft({ value }))
 
           return h.div(
-            d.portal(h.dialog)?.children(
+            d.portal(h.div)?.children(
               d.backdrop(h.div.attrs({ "data-overlay-backdrop": "" })),
               d.viewport(h.div.attrs({ "data-overlay-viewport": "" })).children(
                 d.popup(h.div.attrs({ "data-overlay-popup": "" })).children(

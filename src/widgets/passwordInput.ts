@@ -1,5 +1,5 @@
-import { UiSchema } from "@effect/ui"
-import { Html, HtmlCommand } from "@effect/ui/html"
+import { UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 

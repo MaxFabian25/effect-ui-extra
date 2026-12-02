@@ -92,7 +92,7 @@ export const generateIconModule = (iconPack: IconPack): string => {
     .join(",\n")
 
   return `// Icon pack: ${iconPack} (${ICON_PACK_LABELS[iconPack]})
-import type { Html } from "@effect/ui/html"
+import type { Html } from "effect/ui/html"
 
 export type UiIconName =
   | "chevronDown"

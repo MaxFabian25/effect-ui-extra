@@ -36,7 +36,7 @@ export interface VirtualGridLayout {
 }
 
 /**
- * Pure 2D multi-column virtualized grid math complementing `@effect/ui-kit`'s
+ * Pure 2D multi-column virtualized grid math complementing `effect/ui/kit`'s
  * single-lane `VirtualList` for spreadsheets, asset galleries, and dense ERP
  * matrices.
  */

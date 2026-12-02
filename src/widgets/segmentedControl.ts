@@ -1,5 +1,5 @@
-import { UiSchema } from "@effect/ui"
-import { Html, HtmlCommand } from "@effect/ui/html"
+import { UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { resolveDir, safeIdToken } from "./internal.js"
 
@@ -116,7 +116,7 @@ export const SegmentedControl = Html.component({
               id: `${prefix}-${safeIdToken(opt.value)}`,
               type: "button",
               role: "radio",
-              "aria-checked": String(checked),
+              "aria-checked": checked ? "true" : "false",
               tabindex: opt.disabled ? "-1" : isStop ? "0" : "-1",
               ...(opt.disabled
                 ? { "aria-disabled": "true", "data-disabled": "" }

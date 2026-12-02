@@ -44,17 +44,7 @@ const measureTarget = async (
     target: "browser",
     format: "esm",
     minify: true,
-    external: [
-      "effect",
-      "effect/*",
-      "@effect/ui",
-      "@effect/ui/*",
-      "@effect/ui-kit",
-      "@effect/ui-kit/*",
-      "node:fs",
-      "node:path",
-      "node:readline"
-    ]
+    external: ["effect", "effect/*", "node:fs", "node:path", "node:readline"]
   })
   if (!built.success) {
     throw new Error(

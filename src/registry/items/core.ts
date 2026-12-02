@@ -32,11 +32,11 @@ export const cn = (...inputs: ReadonlyArray<ClassInput>): string =>
     description:
       "Styled button helper with variants, sizes, and accessible pending state.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "button.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export type ButtonVariant = "default" | "secondary" | "outline" | "ghost" | "destructive" | "link"
@@ -107,11 +107,11 @@ export const styledButton = <Msg, R = never>(
     category: "primitives",
     description: "Compact semantic status badge bound to theme tokens.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "badge.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export type BadgeVariant = "default" | "secondary" | "outline" | "destructive"
@@ -148,11 +148,11 @@ export const badge = <Msg>(
     category: "primitives",
     description: "Accessible inline status and error callout banner.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "alert.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 import { uiIcon } from "./icons.js"
 
@@ -200,11 +200,11 @@ export const alertBox = <Msg>(
     description:
       "Structured surface container with header, title, description, content, and footer.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "card.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const card = <Msg>(h: Html.H<Msg>, className?: string) =>
@@ -247,12 +247,12 @@ export const cardFooter = <Msg>(h: Html.H<Msg>, className?: string) =>
     description:
       "Consistent zero-data empty state composition with title, description, and actions.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "empty.ts",
-        content: `import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
+        content: `import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const emptyState = <Msg>(
@@ -287,11 +287,11 @@ export const emptyState = <Msg>(
     description:
       "Structured horizontal list row with media, title, description, and trailing actions.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "item.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const itemGroup = <Msg>(h: Html.H<Msg>, className?: string) =>
@@ -332,11 +332,11 @@ export const itemRow = <Msg>(
     description:
       "Keyboard shortcut keycap badge designed to pair with formatShortcut from effect-ui-extra/page.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "kbd.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const kbd = <Msg>(
@@ -371,11 +371,11 @@ export const kbdGroup = <Msg>(
     category: "primitives",
     description: "Reduced-motion-safe loading placeholder block.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "skeleton.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const skeleton = <Msg>(h: Html.H<Msg>, className?: string) =>
@@ -392,11 +392,11 @@ export const skeleton = <Msg>(h: Html.H<Msg>, className?: string) =>
     category: "primitives",
     description: "Accessible inline loading indicator with role=status.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "spinner.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const spinner = <Msg>(
@@ -425,11 +425,11 @@ export const spinner = <Msg>(
     description:
       "Accessible nav breadcrumb trail with aria-current=page on the active segment.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "breadcrumb.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export interface BreadcrumbSegment {
@@ -490,11 +490,11 @@ export const breadcrumb = <Msg>(
     description:
       "Joined horizontal or vertical group of related action buttons.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "buttonGroup.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const buttonGroup = <Msg>(
@@ -532,11 +532,11 @@ export const buttonGroup = <Msg>(
     description:
       "Text input framed with leading and trailing inline addons or action buttons.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "inputGroup.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export const inputGroup = <Msg>(h: Html.H<Msg>, className?: string) =>

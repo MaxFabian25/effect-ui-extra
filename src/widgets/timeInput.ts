@@ -1,5 +1,5 @@
-import { UiSchema } from "@effect/ui"
-import { Html, HtmlCommand, HtmlSubscription } from "@effect/ui/html"
+import { UiSchema } from "effect/ui"
+import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import * as Match from "effect/Match"
 import * as Schema from "effect/Schema"
 

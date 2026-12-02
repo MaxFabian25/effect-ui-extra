@@ -1,5 +1,5 @@
-import { Locator } from "@effect/ui/testing"
-import type { Play } from "@effect/ui/testing"
+import { Locator } from "effect/ui/testing"
+import type { Play } from "effect/ui/testing"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Option from "effect/Option"
@@ -35,11 +35,12 @@ const isPlayTarget = (target: A11yTarget): target is AnyHtmlPlay =>
   "root" in target &&
   typeof target.keydown === "function"
 
-const exactLocator = (root: NodeLike, node: NodeLike): Locator.Locator => ({
-  description: describeNode(root, node),
-  all: <N extends Locator.Node>(searchRoot: N): ReadonlyArray<N> =>
-    Locator.elements(searchRoot).filter((el) => Object.is(el, node))
-})
+const exactLocator = (root: NodeLike, node: NodeLike): Locator.Locator =>
+  Locator.make(
+    describeNode(root, node),
+    <N extends Locator.Node>(searchRoot: N): ReadonlyArray<N> =>
+      Locator.elements(searchRoot).filter((el) => Object.is(el, node))
+  )
 
 const hasPreventDefaultKeydown = (node: NodeLike): boolean => {
   if (!isTestElement(node)) return false

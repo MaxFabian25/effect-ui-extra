@@ -12,14 +12,14 @@ export const OVERLAY_REGISTRY_ITEMS: ReadonlyArray<RegistryItem> = [
     title: "Alert Dialog",
     category: "layout",
     description:
-      "Styled destructive confirmation modal wrapping @effect/ui-kit AlertDialog.",
+      "Styled destructive confirmation modal wrapping effect/ui/kit AlertDialog.",
     registryDependencies: ["cn", "button"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "alertDialog.ts",
-        content: `import { AlertDialog } from "@effect/ui-kit"
-import type { Html } from "@effect/ui/html"
+        content: `import { AlertDialog } from "effect/ui/kit"
+import type { Html } from "effect/ui/html"
 import { buttonClass } from "./button.js"
 import { cn } from "./cn.js"
 
@@ -48,7 +48,7 @@ export const styledAlertDialog = <Msg>(
     view: (parts) =>
       h.div.attrs({ "data-alert-dialog-root": "" }).children(
         parts.portal(
-          h.dialog.class("fixed inset-0 m-0 max-h-none max-w-none bg-transparent p-0")
+          h.div.class("fixed inset-0 m-0 max-h-none max-w-none bg-transparent p-0")
         )?.children(
           parts.backdrop(
             h.div.class("fixed inset-0 z-[var(--z-modal,200)] bg-black/50 transition-opacity duration-150 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0")
@@ -85,15 +85,15 @@ export const styledAlertDialog = <Msg>(
     title: "Drawer",
     category: "layout",
     description:
-      "Styled bottom/side swipeable drawer wrapping @effect/ui-kit Drawer.",
+      "Styled bottom/side swipeable drawer wrapping effect/ui/kit Drawer.",
     registryDependencies: ["cn", "button"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "drawer.ts",
-        content: `import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
-import { Drawer } from "@effect/ui-kit"
+        content: `import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { Drawer } from "effect/ui/kit"
 import { buttonClass } from "./button.js"
 import { cn } from "./cn.js"
 
@@ -139,7 +139,7 @@ export const styledDrawer = <Msg>(
     view: (parts) =>
       h.div.children(
         parts.trigger(h.button.attrs({ type: "button" }).class(buttonClass({ variant: "outline" }))).children(options.triggerLabel),
-        parts.portal(h.dialog.class("fixed inset-0 m-0 max-h-none max-w-none bg-transparent p-0"))?.children(
+        parts.portal(h.div.class("fixed inset-0 m-0 max-h-none max-w-none bg-transparent p-0"))?.children(
           parts.backdrop(h.div.class(drawerBackdropClass())),
           parts.viewport(h.div.class("fixed inset-0 z-[var(--z-modal,200)] flex items-end justify-center")).children(
             parts.popup(h.div.class(drawerPopupClass(options.className))).children(
@@ -166,15 +166,15 @@ export const styledDrawer = <Msg>(
     title: "Popover",
     category: "layout",
     description:
-      "Styled floating popover wrapping @effect/ui-kit Popover with trigger, popup, and arrow.",
+      "Styled floating popover wrapping effect/ui/kit Popover with trigger, popup, and arrow.",
     registryDependencies: ["cn", "button"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "popover.ts",
-        content: `import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
-import { Popover } from "@effect/ui-kit"
+        content: `import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { Popover } from "effect/ui/kit"
 import { buttonClass } from "./button.js"
 import { cn } from "./cn.js"
 
@@ -212,7 +212,7 @@ export const styledPopover = <Msg>(
     view: (parts) =>
       h.div.class("inline-block").children(
         parts.trigger({ element: h.button.attrs({ type: "button" }).class(buttonClass({ variant: "outline" })) }).children(options.triggerLabel),
-        parts.portal(h.dialog.class("m-0 border-0 bg-transparent p-0"))?.children(
+        parts.portal(h.div.class("m-0 border-0 bg-transparent p-0"))?.children(
           parts.positioner(h.div.key("pos")).children(
             parts.popup(h.div.class(popoverPopupClass(options.className))).children(
               parts.arrow(h.div.class(popoverArrowClass())),
@@ -231,14 +231,14 @@ export const styledPopover = <Msg>(
     name: "tooltip",
     title: "Tooltip",
     category: "layout",
-    description: "Styled floating tooltip wrapping @effect/ui-kit Tooltip.",
+    description: "Styled floating tooltip wrapping effect/ui/kit Tooltip.",
     registryDependencies: ["cn", "button"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "tooltip.ts",
-        content: `import type { Html } from "@effect/ui/html"
-import { Tooltip } from "@effect/ui-kit"
+        content: `import type { Html } from "effect/ui/html"
+import { Tooltip } from "effect/ui/kit"
 import { buttonClass } from "./button.js"
 import { cn } from "./cn.js"
 
@@ -284,15 +284,15 @@ export const styledTooltip = <Msg>(
     name: "hover-card",
     title: "Hover Card",
     category: "layout",
-    description: "Styled preview card wrapping @effect/ui-kit PreviewCard.",
+    description: "Styled preview card wrapping effect/ui/kit PreviewCard.",
     registryDependencies: ["cn", "popover"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "hoverCard.ts",
-        content: `import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
-import { PreviewCard } from "@effect/ui-kit"
+        content: `import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { PreviewCard } from "effect/ui/kit"
 import { popoverPopupClass } from "./popover.js"
 
 export const hoverCardPopupClass = (className?: string): string =>
@@ -337,14 +337,14 @@ export const styledHoverCard = <Msg>(
     name: "dropdown-menu",
     title: "Dropdown Menu",
     category: "layout",
-    description: "Styled dropdown menu wrapping @effect/ui-kit Menu.",
+    description: "Styled dropdown menu wrapping effect/ui/kit Menu.",
     registryDependencies: ["cn", "button"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "dropdownMenu.ts",
-        content: `import type { Html } from "@effect/ui/html"
-import { Menu } from "@effect/ui-kit"
+        content: `import type { Html } from "effect/ui/html"
+import { Menu } from "effect/ui/kit"
 import { buttonClass } from "./button.js"
 import { cn } from "./cn.js"
 
@@ -415,15 +415,15 @@ export const styledDropdownMenu = <Msg>(
     title: "Context Menu",
     category: "layout",
     description:
-      "Styled right-click context menu wrapping @effect/ui-kit ContextMenu.",
+      "Styled right-click context menu wrapping effect/ui/kit ContextMenu.",
     registryDependencies: ["dropdown-menu"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "contextMenu.ts",
-        content: `import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
-import { ContextMenu } from "@effect/ui-kit"
+        content: `import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { ContextMenu } from "effect/ui/kit"
 import { menuItemClass, menuPopupClass, type StyledMenuAction } from "./dropdownMenu.js"
 
 export {
@@ -474,15 +474,15 @@ export const styledContextMenu = <Msg>(
     title: "Menubar",
     category: "layout",
     description:
-      "Styled horizontal application menubar wrapping @effect/ui-kit Menubar.",
+      "Styled horizontal application menubar wrapping effect/ui/kit Menubar.",
     registryDependencies: ["cn", "dropdown-menu"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "menubar.ts",
-        content: `import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
-import { Menubar } from "@effect/ui-kit"
+        content: `import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { Menubar } from "effect/ui/kit"
 import { cn } from "./cn.js"
 export { menuItemClass, menuPopupClass } from "./dropdownMenu.js"
 
@@ -519,15 +519,15 @@ export const styledMenubar = <Msg>(
     title: "Navigation Menu",
     category: "layout",
     description:
-      "Styled top-level site navigation bar wrapping @effect/ui-kit NavigationMenu.",
+      "Styled top-level site navigation bar wrapping effect/ui/kit NavigationMenu.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "navigationMenu.ts",
-        content: `import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
-import { NavigationMenu } from "@effect/ui-kit"
+        content: `import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { NavigationMenu } from "effect/ui/kit"
 import { cn } from "./cn.js"
 
 export const navigationMenuListClass = (className?: string): string =>
@@ -603,15 +603,15 @@ export const styledNavigationMenu = <Msg>(
     title: "Toast",
     category: "layout",
     description:
-      "Styled top-layer toast viewport and cards wrapping @effect/ui-kit ToastProvider.",
+      "Styled top-layer toast viewport and cards wrapping effect/ui/kit ToastProvider.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "toast.ts",
-        content: `import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
-import { ToastProvider } from "@effect/ui-kit"
+        content: `import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
 import { cn } from "./cn.js"
 import { uiIcon } from "./icons.js"
 
@@ -673,15 +673,15 @@ export const styledToastProvider = <Msg>(
     title: "Sonner Stack",
     category: "layout",
     description:
-      "Stacked toast deck wrapping @effect/ui-kit ToastProvider with Sonner styling.",
+      "Stacked toast deck wrapping effect/ui/kit ToastProvider with Sonner styling.",
     registryDependencies: ["cn", "toast"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "sonner.ts",
-        content: `import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
-import { ToastProvider } from "@effect/ui-kit"
+        content: `import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
 import { cn } from "./cn.js"
 import { uiIcon } from "./icons.js"
 import { toastCardClass, toastViewportClass } from "./toast.js"
@@ -744,11 +744,11 @@ export const styledSonnerToaster = <Msg>(
     description:
       "Styled command palette wrapping Command from effect-ui-extra/widgets.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui", "effect-ui-extra"],
+    dependencies: ["effect", "effect-ui-extra"],
     files: [
       {
         path: "command.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { Command, type CommandProps } from "effect-ui-extra/widgets"
 import { cn } from "./cn.js"
 
@@ -800,15 +800,15 @@ export const styledCommand = <Msg>(
     title: "Dialog",
     category: "layout",
     description:
-      "Styled modal dialog wrapping @effect/ui-kit Dialog with overlay backdrop and accessible title.",
+      "Styled modal dialog wrapping effect/ui/kit Dialog with overlay backdrop and accessible title.",
     registryDependencies: ["cn", "button"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "dialog.ts",
-        content: `import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
-import { Dialog } from "@effect/ui-kit"
+        content: `import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { Dialog } from "effect/ui/kit"
 import { buttonClass } from "./button.js"
 import { cn } from "./cn.js"
 
@@ -847,7 +847,7 @@ export const renderDialog = <Msg>(
           .trigger(h.button.attrs({ type: "button" }).class(buttonClass({ variant: "outline" })))
           .children(options.triggerLabel),
         parts.portal(
-          h.dialog.class("fixed inset-0 m-0 max-h-none max-w-none bg-transparent p-0")
+          h.div.class("fixed inset-0 m-0 max-h-none max-w-none bg-transparent p-0")
         )?.children(
           parts.backdrop(
             h.div.class("fixed inset-0 z-[var(--z-modal,200)] bg-black/50 transition-opacity duration-150 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0")

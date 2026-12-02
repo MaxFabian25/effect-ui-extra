@@ -1,5 +1,5 @@
-import { UiSchema } from "@effect/ui"
-import { Html, HtmlCommand } from "@effect/ui/html"
+import { UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { resolveDir, starIcon } from "./internal.js"
 
@@ -79,7 +79,7 @@ export const Rating = Html.component({
           id: `${prefix}-${String(score).replace(".", "_")}`,
           type: "button",
           role: "radio",
-          "aria-checked": String(checked),
+          "aria-checked": checked ? "true" : "false",
           "aria-label": `${score} out of ${max}`,
           tabindex: p.disabled ? "-1" : isStop ? "0" : "-1",
           "data-filled": filled ? "true" : "false",

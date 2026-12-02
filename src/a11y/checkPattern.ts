@@ -1860,7 +1860,7 @@ const checkTree = Effect.fnUntraced(function* (ctx: AuditCtx) {
 // ---------------------------------------------------------------------------
 
 /**
- * Audits a mounted `@effect/ui` `HtmlPlay` or DOM container against a WAI-ARIA
+ * Audits a mounted `effect/ui` `HtmlPlay` or DOM container against a WAI-ARIA
  * APG pattern and returns every violation collected.
  */
 export const auditPattern = (
@@ -1922,7 +1922,7 @@ export const auditPattern = (
   })
 
 /**
- * Verifies a mounted `@effect/ui` `HtmlPlay` or DOM container against a
+ * Verifies a mounted `effect/ui` `HtmlPlay` or DOM container against a
  * WAI-ARIA APG pattern. Collects all violations into a single
  * `PatternViolationError`.
  */

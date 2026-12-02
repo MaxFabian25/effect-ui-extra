@@ -11,15 +11,15 @@ export const APP_REGISTRY_ITEMS: ReadonlyArray<RegistryItem> = [
     title: "Dialog Card",
     category: "layout",
     description:
-      "Styled accessible modal dialog wrapping @effect/ui-kit Dialog with starting/ending CSS transitions.",
+      "Styled accessible modal dialog wrapping effect/ui/kit Dialog with starting/ending CSS transitions.",
     registryDependencies: ["cn", "button"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "dialogCard.ts",
-        content: `import type { View } from "@effect/ui"
-import { Dialog } from "@effect/ui-kit"
-import type { Html } from "@effect/ui/html"
+        content: `import type { View } from "effect/ui"
+import { Dialog } from "effect/ui/kit"
+import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 import { buttonClass } from "./button.js"
 
@@ -51,7 +51,7 @@ export const dialogCard = <Msg>(
           ? [parts.trigger(h.button.class(buttonClass({ variant: "outline" }))).children(options.triggerLabel)]
           : []),
         parts.portal(
-          h.dialog.class("fixed inset-0 m-0 max-h-none max-w-none bg-transparent p-0")
+          h.div.class("fixed inset-0 m-0 max-h-none max-w-none bg-transparent p-0")
         )?.children(
             parts.backdrop(
               h.div.class(
@@ -88,15 +88,15 @@ export const dialogCard = <Msg>(
     title: "Sheet",
     category: "layout",
     description:
-      "Styled edge-docked side panel built on @effect/ui-kit Dialog with left, right, top, and bottom placements.",
+      "Styled edge-docked side panel built on effect/ui/kit Dialog with left, right, top, and bottom placements.",
     registryDependencies: ["cn", "button"],
-    dependencies: ["@effect/ui", "@effect/ui-kit"],
+    dependencies: ["effect"],
     files: [
       {
         path: "sheet.ts",
-        content: `import type { View } from "@effect/ui"
-import { Dialog } from "@effect/ui-kit"
-import type { Html } from "@effect/ui/html"
+        content: `import type { View } from "effect/ui"
+import { Dialog } from "effect/ui/kit"
+import type { Html } from "effect/ui/html"
 import { buttonClass } from "./button.js"
 import { cn } from "./cn.js"
 import { uiIcon } from "./icons.js"
@@ -135,7 +135,7 @@ export const sheet = <Msg>(
     view: (parts) =>
       h.div.attrs({ "data-sheet-root": "" }).children(
         parts.portal(
-          h.dialog.class("fixed inset-0 m-0 max-h-none max-w-none bg-transparent p-0")
+          h.div.class("fixed inset-0 m-0 max-h-none max-w-none bg-transparent p-0")
         )?.children(
           parts.backdrop(
             h.div.class(
@@ -182,12 +182,12 @@ export const sheet = <Msg>(
     description:
       "Collapsible application sidebar with state toggle, keyboard shortcut hint, navigation groups, and main inset.",
     registryDependencies: ["cn", "kbd"],
-    dependencies: ["@effect/ui", "effect"],
+    dependencies: ["effect"],
     files: [
       {
         path: "sidebar.ts",
-        content: `import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+        content: `import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { cn } from "./cn.js"
 import { uiIcon } from "./icons.js"
@@ -264,7 +264,7 @@ export const Sidebar = Html.component({
             .attrs({
               type: "button",
               "aria-label": model.collapsed ? "Expand sidebar" : "Collapse sidebar",
-              "aria-expanded": String(!model.collapsed)
+              "aria-expanded": !model.collapsed ? "true" : "false"
             })
             .class("inline-flex min-h-8 min-w-8 items-center justify-center gap-1.5 rounded-sm px-2 py-1 text-xs text-muted-foreground touch-manipulation select-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring")
             .on("click", () => SidebarMsg.Toggle())
@@ -333,12 +333,12 @@ export const Sidebar = Html.component({
     description:
       "Typed sortable, filterable, paginated, row-selectable DataTable built for Effect UI apps.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui", "effect", "effect-ui-extra"],
+    dependencies: ["effect", "effect-ui-extra"],
     files: [
       {
         path: "dataTable.ts",
-        content: `import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+        content: `import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { buildPaginationRange } from "effect-ui-extra/widgets"
 import { cn } from "./cn.js"
@@ -644,11 +644,11 @@ export const DataTable = Html.component({
     description:
       "Zero-dependency accessible responsive SVG bar and line chart container bound to theme chart tokens.",
     registryDependencies: ["cn"],
-    dependencies: ["@effect/ui"],
+    dependencies: ["effect"],
     files: [
       {
         path: "chart.ts",
-        content: `import type { Html } from "@effect/ui/html"
+        content: `import type { Html } from "effect/ui/html"
 import { cn } from "./cn.js"
 
 export interface ChartPoint {

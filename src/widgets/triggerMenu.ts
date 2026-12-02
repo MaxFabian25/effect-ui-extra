@@ -1,5 +1,5 @@
-import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { fuzzyFilter } from "./fuzzy.js"
 import { safeIdToken } from "./internal.js"
@@ -165,7 +165,7 @@ export const TriggerMenu = Html.component({
           role: "combobox",
           "aria-label": p.label,
           "aria-autocomplete": "list",
-          "aria-expanded": String(showList),
+          "aria-expanded": showList ? "true" : "false",
           ...(showList ? { "aria-controls": listId } : {}),
           ...(showList && activeItem !== undefined
             ? {
@@ -221,7 +221,7 @@ export const TriggerMenu = Html.component({
                   .attrs({
                     id: `${prefix}-opt-${safeIdToken(item.value)}`,
                     role: "option",
-                    "aria-selected": String(idx === clampedIndex)
+                    "aria-selected": idx === clampedIndex ? "true" : "false"
                   })
                   .on("click", () =>
                     TriggerMenuMsg.PickedSuggestion({ value: item.value })

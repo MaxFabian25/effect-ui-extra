@@ -1,5 +1,5 @@
-import { UiSchema } from "@effect/ui"
-import type { Component } from "@effect/ui"
+import { UiSchema } from "effect/ui"
+import type { Component } from "effect/ui"
 import {
   Accordion,
   AccordionItem,
@@ -14,8 +14,8 @@ import {
   Slider,
   Tabs,
   Toolbar
-} from "@effect/ui-kit"
-import { BrowserHost, Html } from "@effect/ui/html"
+} from "effect/ui/kit"
+import { BrowserHost, Html } from "effect/ui/html"
 import { afterAll, beforeAll, describe, it } from "bun:test"
 import { Effect, Schema } from "effect"
 import { GlobalWindow } from "happy-dom"
@@ -77,7 +77,7 @@ beforeAll(() => {
       }
     })
   }
-  // Minimal popover shim for happy-dom (matching @effect/ui-kit test utils)
+  // Minimal popover shim for happy-dom (matching effect/ui/kit test utils)
   const showing = new Set<Element>()
   const origMatches: unknown = Reflect.get(win.Element.prototype, "matches")
   Reflect.set(
@@ -170,7 +170,7 @@ const mountDom = <Props, Model, Msg, Events>(
       }),
       (el) => Effect.sync(() => el.remove())
     )
-    yield* BrowserHost.mountEffect(component, props, container)
+    yield* BrowserHost.mountEffect(component, Effect.succeed(props), container)
     yield* tick
     return { container, settle: tick }
   })
@@ -195,7 +195,7 @@ const DialogDomDemo = Html.component({
         h.div(
           d.trigger(h.button).children("Open dialog"),
           d
-            .portal(h.dialog)
+            .portal(h.div)
             ?.children(
               d.backdrop(h.div),
               d
@@ -235,7 +235,7 @@ const AlertDialogDomDemo = Html.component({
         h.div(
           d.trigger(h.button).children("Delete item"),
           d
-            .portal(h.dialog)
+            .portal(h.div)
             ?.children(
               d.backdrop(h.div),
               d
@@ -704,7 +704,7 @@ const AccordionDomDemo = Html.component({
     })
 })
 
-describe("@effect/ui-kit APG audit on BrowserHost (happy-dom, full onMount + activeElement)", () => {
+describe("effect/ui/kit APG audit on BrowserHost (happy-dom, full onMount + activeElement)", () => {
   it("Dialog passes APG dialog pattern including Escape dismissal", () =>
     Effect.runPromise(
       Effect.scoped(
