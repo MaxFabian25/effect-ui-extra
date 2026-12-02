@@ -740,7 +740,12 @@ describe("Registry catalog and CLI workflow", () => {
       Schema.Struct({ gates: Schema.Array(Schema.Unknown) }),
       JSON.parse(readMcpText(auditCall))
     )
-    expect(auditPayload.gates.length).toBe(4)
+    expect(auditPayload.gates).toContainEqual({
+      id: "markup-integrity",
+      module: "effect-ui-extra/a11y",
+      check: "checkMarkup(html)"
+    })
+    expect(auditPayload.gates).toHaveLength(5)
 
     // Parse error and unknown method
     const badLine = handleMcpLine("{not-json")

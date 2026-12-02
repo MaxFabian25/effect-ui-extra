@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs"
-import { resolve } from "node:path"
+import { basename, resolve } from "node:path"
 import { Schema } from "effect"
 
 const ROOT = resolve(import.meta.dir, "..")
@@ -77,12 +77,17 @@ const extractExports = (entryRel: string): ReadonlyArray<ExtractedExport> => {
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/\/\/.*$/gm, "")
   const items: Array<ExtractedExport> = []
-  const exportBlockPattern =
-    /\bexport\s+(type\s+)?\{([^}]*)\}\s*(?:from\s*["'][^"']+["'])?/g
+  const exportPattern =
+    /\bexport\s+(type\s+)?(?:\{([^}]*)\}|\*\s*as\s+([\w$]+))\s*(?:from\s*["'][^"']+["'])?/g
 
-  for (const match of stripped.matchAll(exportBlockPattern)) {
-    const blockIsTypeOnly = match[1] !== undefined
-    const body = match[2] ?? ""
+  for (const [, typeOnly, body = "", namespace] of stripped.matchAll(
+    exportPattern
+  )) {
+    const isTypeOnly = typeOnly !== undefined
+    if (namespace !== undefined) {
+      items.push({ name: namespace, kind: isTypeOnly ? "type" : "value" })
+      continue
+    }
     for (const rawEntry of body.split(",")) {
       const trimmed = rawEntry.trim()
       if (trimmed.length === 0) continue
@@ -93,7 +98,7 @@ const extractExports = (entryRel: string): ReadonlyArray<ExtractedExport> => {
       if (exportedName.length === 0) continue
       items.push({
         name: exportedName,
-        kind: blockIsTypeOnly || isTypeSpec ? "type" : "value"
+        kind: isTypeOnly || isTypeSpec ? "type" : "value"
       })
     }
   }
@@ -130,6 +135,12 @@ const renderLlmsTxt = (): string => {
     if (types.length > 0) {
       lines.push(`- **Types (${types.length}):** ${types.join(", ")}`)
     }
+    const testGlob = new Bun.Glob(`tests/${basename(spec.subpath)}/*.test.ts`)
+    const testPaths = [...testGlob.scanSync({ cwd: ROOT, dot: true })].sort()
+    if (testPaths.length > 0) {
+      const links = testPaths.map((path) => `[${basename(path)}](${path})`)
+      lines.push(`- **Tests:** ${links.join(", ")}`)
+    }
     lines.push("")
   }
 
@@ -163,9 +174,10 @@ Version: \`${pkg.version}\` (generated from \`src/\` via \`bun run gen:docs\`; r
 
 1. **Import by subpath.** Prefer \`effect-ui-extra/widgets\`, \`effect-ui-extra/page\`, \`effect-ui-extra/a11y\`, \`effect-ui-extra/direct\`, \`effect-ui-extra/theme\`, \`effect-ui-extra/theme/effect-ui.css\`, and \`effect-ui-extra/motion\` over the root barrel so unused modules stay out of client bundles.
 2. **Pair zero-FOUC theme persistence with the layered stylesheet.** Inline \`preferencesScript()\` from \`effect-ui-extra/page\` in SSR \`<head>\` and import \`effect-ui-extra/theme/effect-ui.css\`; both coordinate on \`:root[data-color-scheme="light"|"dark"]\`.
-3. **Run all four built-in audits in UI tests.** Under \`bun test\` with \`TestHost.layer()\`, \`A11yFocus.layer\`, and \`TestClock.layer()\`:
+3. **Run these audit gates under \`bun test\`.** Provide \`TestHost.layer()\`, \`A11yFocus.layer\`, and \`TestClock.layer()\` for the \`HtmlPlay\` checks:
    - \`checkPattern(play, pattern)\` and \`checkDirection(...)\` from \`effect-ui-extra/a11y\`
    - \`checkAccessibleNames(play)\` from \`effect-ui-extra/a11y\`
+   - \`checkMarkup(html)\` from \`effect-ui-extra/a11y\` on rendered HTML
    - \`checkServer(Component, props)\` from \`effect-ui-extra/page\`
    - \`auditThemeContrast(themeContrastPairs(tokens))\` from \`effect-ui-extra/theme\`
 4. **Keep secrets redacted.** Use \`PasswordInput\` (\`Schema.Redacted\`) and \`PageObserver\`/\`PageHistory\` redaction so secrets never serialize into SSR state or undo logs.
@@ -200,7 +212,7 @@ for (const target of targets) {
   if (checkMode) {
     if (existing !== target.content) {
       console.error(
-        `STALE DOC: ${target.path} is out of sync with src/. Run 'bun run gen:docs'.`
+        `STALE DOC: ${target.path} is out of sync. Run 'bun run gen:docs'.`
       )
       stale = true
     }
@@ -216,5 +228,5 @@ if (checkMode && stale) {
   process.exit(1)
 }
 if (checkMode) {
-  console.log("docs check passed: AGENTS.md and llms.txt match src/")
+  console.log("docs check passed: AGENTS.md and llms.txt are up to date")
 }

@@ -144,7 +144,7 @@ export const MCP_TOOL_DEFINITIONS: ReadonlyArray<McpToolDefinition> = [
   {
     name: "get_audit_checklist",
     description:
-      "Return the 4-gate accessibility, SSR purity, and WCAG contrast verification checklist for Effect UI.",
+      "Return the accessibility, rendered markup, SSR purity, and WCAG contrast audit checklist for Effect UI.",
     inputSchema: {
       type: "object",
       properties: {}
@@ -312,6 +312,11 @@ const callTool = (name: string, args: Record<string, unknown>) => {
             id: "accessible-names",
             module: "effect-ui-extra/a11y",
             check: "checkAccessibleNames(play)"
+          },
+          {
+            id: "markup-integrity",
+            module: "effect-ui-extra/a11y",
+            check: "checkMarkup(html)"
           },
           {
             id: "ssr-purity",
