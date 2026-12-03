@@ -1,6 +1,6 @@
 # Registry vs shadcn-effect
 
-Decision record, proposed on 2026-12-03. Nothing changes until the maintainer picks an option.
+Decision record, accepted on 2026-12-03. The maintainer chose option C, with option B as the fallback described under "Before you start".
 
 ## Question
 
@@ -130,7 +130,7 @@ Because the variable names differ, this package's presets cannot theme shadcn-ef
 
 ## Recommended change
 
-Option C, as two pull requests, after the open work on `src/registry/cli.ts` and `src/registry/presets.ts` lands. This record changes no code.
+Option C, as two pull requests. PR 1 starts after #19, which adds a command to `src/registry/cli.ts`, lands. This record changes no code.
 
 **PR 1: remove the blueprints.** Line counts are measured on `8c398b7`. Which parts survive is a design sketch.
 
@@ -147,7 +147,7 @@ Option C, as two pull requests, after the open work on `src/registry/cli.ts` and
 
 **PR 2 (optional): a shadcn variable adapter for presets.** `effect-ui preset --format shadcn` would write `--background`, `--card`, `--popover`, `--secondary`, `--sidebar-*` and `--chart-*`, so the 8 audited styles can theme shadcn-effect components. Its test would run `auditThemeContrast` on the written values. This is untested.
 
-**Outside this repository.** The maintainer's agent guidance for this stack describes the 82 blueprints and needs the same pointer. The "Teams" label bug could go to shadcn-effect as an issue, and filing it is the maintainer's call (option D).
+**Outside this repository.** The maintainer's agent guidance for this stack describes the 82 blueprints and needs the same pointer. The maintainer chose to report the "Teams" label bug to shadcn-effect as an issue (option D, alongside C).
 
 ## Limits
 

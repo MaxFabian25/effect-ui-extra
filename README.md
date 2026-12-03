@@ -27,7 +27,7 @@ bun run verify
 
 ## Decisions
 
-- [Registry vs shadcn-effect](docs/adr/registry-vs-shadcn-effect.md) (proposed 2026-12-03): whether to keep, narrow or drop the registry's blueprints now that `shadcn-labs/shadcn-effect` ports shadcn/ui to the same `effect/ui/kit`.
+- [Registry vs shadcn-effect](docs/adr/registry-vs-shadcn-effect.md) (accepted 2026-12-03): drop the registry's blueprints and keep its preset and theme layer, now that `shadcn-labs/shadcn-effect` ports shadcn/ui to the same `effect/ui/kit`.
 
 ## License
 
