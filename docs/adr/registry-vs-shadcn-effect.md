@@ -147,7 +147,7 @@ Option C, as two pull requests. PR 1 starts after #19, which adds a command to `
 
 **PR 2 (optional): a shadcn variable adapter for presets.** `effect-ui preset --format shadcn` would write `--background`, `--card`, `--popover`, `--secondary`, `--sidebar-*` and `--chart-*`, so the 8 audited styles can theme shadcn-effect components. Its test would run `auditThemeContrast` on the written values. This is untested.
 
-**Outside this repository.** The maintainer's agent guidance for this stack describes the 82 blueprints and needs the same pointer. The maintainer chose to report the "Teams" label bug to shadcn-effect as an issue (option D, alongside C).
+**Outside this repository.** The maintainer's agent guidance for this stack describes the 82 blueprints and needs the same pointer. The "Teams" label bug is reported upstream as [shadcn-labs/shadcn-effect#1](https://github.com/shadcn-labs/shadcn-effect/issues/1) (option D, alongside C).
 
 ## Limits
 
