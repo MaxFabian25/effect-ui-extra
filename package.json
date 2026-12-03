@@ -135,7 +135,7 @@
     "@oxlint/plugins": "1.96.0",
     "@types/bun": "1.4.5",
     "effect": "4.2.0",
-    "effect-config": "github:MaxFabian25/effect-config#e82afa6093681aa9b65800c67ba35e7a385c0b56",
+    "effect-config": "github:MaxFabian25/effect-config#bf709959e5a4b01860837d3c9d53d8739780ae05",
     "happy-dom": "21.0.4",
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",
