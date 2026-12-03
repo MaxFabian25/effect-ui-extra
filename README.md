@@ -25,6 +25,10 @@ bun run verify
 
 `bun run verify` runs `tsc --noEmit`, `tsc -p tsconfig.build.json`, `bun test`, `check:docs` (verifies `AGENTS.md` and `llms.txt` match `src/`), `check:consumer` (tests all 8 exports from an external consumer in both git-source and published-dist modes), and `check:size` (enforces per-subpath gzipped budgets in `size-budget.json`).
 
+## Decisions
+
+- [Registry vs shadcn-effect](docs/adr/registry-vs-shadcn-effect.md) (accepted 2026-12-03): drop the registry's blueprints and keep its preset and theme layer, now that `shadcn-labs/shadcn-effect` ports shadcn/ui to the same `effect/ui/kit`.
+
 ## License
 
 MIT
