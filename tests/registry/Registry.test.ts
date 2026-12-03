@@ -841,4 +841,54 @@ describe("Registry catalog and CLI workflow", () => {
       rmSync(tmp, { recursive: true, force: true })
     }
   })
+
+  it("keeps effect-ui-extra's own version when bundled inside a consumer app", async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "effect-ui-mcp-bundle-"))
+    try {
+      writeFileSync(
+        join(tmp, "package.json"),
+        JSON.stringify({ name: "consumer-app", version: "9.8.7" }),
+        "utf8"
+      )
+      const outDir = join(tmp, "dist", "server")
+      mkdirSync(outDir, { recursive: true })
+      const built = await Bun.build({
+        entrypoints: [resolve(ROOT, "src/registry/mcp.ts")],
+        outdir: outDir,
+        target: "bun",
+        format: "esm",
+        naming: "effect-ui.js"
+      })
+      expect(built.success).toBe(true)
+      const proc = Bun.spawnSync(
+        [
+          "bun",
+          "-e",
+          `import { handleMcpRequest } from ${JSON.stringify(join(outDir, "effect-ui.js"))}; console.log(JSON.stringify(handleMcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize" })))`
+        ],
+        { cwd: tmp }
+      )
+      expect(proc.exitCode).toBe(0)
+      const parsed = decodePartial(
+        Schema.Struct({
+          result: Schema.Struct({
+            serverInfo: Schema.Struct({
+              name: Schema.String,
+              version: Schema.String
+            })
+          })
+        }),
+        JSON.parse(proc.stdout.toString())
+      )
+      const pkg = decodePartial(
+        Schema.Struct({ version: Schema.String }),
+        JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8"))
+      )
+      expect(parsed.result.serverInfo.name).toBe("effect-ui-registry")
+      expect(parsed.result.serverInfo.version).toBe(pkg.version)
+      expect(parsed.result.serverInfo.version).not.toBe("9.8.7")
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
 })

@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs"
 import { createInterface } from "node:readline"
-import { Option, Schema } from "effect"
+import { Schema } from "effect"
 import {
   getRegistryItem,
   listRegistryItems,
@@ -10,6 +9,7 @@ import { formatItemDocs } from "./cli.js"
 import { encodePresetCode, listVisualPresets } from "./presets.js"
 import { decodePresetSpec, RegistryCategorySchema } from "./schema.js"
 import type { RegistryCategory } from "./schema.js"
+import { PACKAGE_VERSION } from "./version.js"
 
 export interface JsonRpcRequest {
   readonly jsonrpc?: string | undefined
@@ -37,25 +37,6 @@ export interface McpToolDefinition {
 }
 
 export const MCP_PROTOCOL_VERSION = "2024-11-05"
-
-const PackageVersionSchema = Schema.Struct({
-  version: Schema.String
-})
-
-const resolveMcpServerVersion = (): string => {
-  try {
-    const raw: unknown = JSON.parse(
-      readFileSync(new URL("../../package.json", import.meta.url), "utf8")
-    )
-    // oxlint-disable-next-line anti-slop/require-excess-property-error -- package.json carries standard npm fields beyond version
-    const decoded = Schema.decodeUnknownOption(PackageVersionSchema)(raw)
-    return Option.isSome(decoded) ? decoded.value.version : "0.0.0"
-  } catch {
-    return "0.0.0"
-  }
-}
-
-const MCP_SERVER_VERSION = resolveMcpServerVersion()
 
 export const MCP_TOOL_DEFINITIONS: ReadonlyArray<McpToolDefinition> = [
   {
@@ -385,7 +366,7 @@ export const handleMcpRequest = (raw: unknown): JsonRpcResponse | null => {
           capabilities: { tools: {} },
           serverInfo: {
             name: "effect-ui-registry",
-            version: MCP_SERVER_VERSION
+            version: PACKAGE_VERSION
           }
         }
       }

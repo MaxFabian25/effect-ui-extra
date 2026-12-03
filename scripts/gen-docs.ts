@@ -192,13 +192,17 @@ ${counts.join("\n")}
 `
 }
 
+const renderVersionTs = (): string =>
+  `// Generated from package.json via \`bun run gen:docs\`. Do not edit by hand.\nexport const PACKAGE_VERSION = ${JSON.stringify(pkg.version)}\n`
+
 const checkMode = process.argv.includes("--check")
 const targets: ReadonlyArray<{
   readonly path: string
   readonly content: string
 }> = [
   { path: resolve(ROOT, "llms.txt"), content: renderLlmsTxt() },
-  { path: resolve(ROOT, "AGENTS.md"), content: renderAgentsMd() }
+  { path: resolve(ROOT, "AGENTS.md"), content: renderAgentsMd() },
+  { path: resolve(ROOT, "src/registry/version.ts"), content: renderVersionTs() }
 ]
 
 let stale = false
