@@ -72,6 +72,8 @@ export {
   writeProjectUiConfig
 } from "./cli.js"
 
+export { formatAgentPrompt } from "./prompt.js"
+
 export {
   buildCustomRegistry,
   type CustomRegistryManifest,

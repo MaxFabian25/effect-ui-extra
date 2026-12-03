@@ -12,9 +12,19 @@ Install pinned to a commit SHA (`github:MaxFabian25/effect-ui-extra#<sha>`) and 
 - **`effect-ui-extra/direct`**: 2D spatial/grid focus, `CellRange` & `computeLassoSelection`, `SwipeActions`, `TestClock`-deterministic `holdEffect`/`repeatStream`, cycle-safe `TreeReorder`, cross-container Kanban `transferItem`, infinite-canvas `Viewport`/`Connect`, quadratic edge `computeAutoScroll`, `TimeSpan` math, `NumberScale` (linear/log/custom + locale formatting/parsing), `draftMove` controller, 2D `computeVirtualGrid`, CLDR `firstDayOfWeek` + `PlainDate` helpers, 2D `stepMove2D`/`stepResizeBox`/`computeDragPreview`, and `textEditor` caret-preserving helpers.
 - **`effect-ui-extra/theme`** & **`effect-ui-extra/theme/effect-ui.css`**: OKLCH / sRGB / Display-P3 gamut engine (`clampToGamut`, `mixOklch`, `generateScale`), `deltaEOK` perceptual distance, 148 CSS named colors, WCAG 2.1 + APCA contrast math (`wcagContrast`, `apcaContrast`, `auditThemeContrast`), `generateThemeCss`, and optional `@layer effect-ui` stylesheet with `light-dark()` and `[data-color-scheme]` integration.
 - **`effect-ui-extra/motion`**: closed-form analytical springs (`solveSpring`, `settleTime`, `springLinearEasing` CSS `linear(...)`), `createVelocityTracker`, `projectDistance`, `rubberBand`, `resolveSnapPoints`/`findSnapIndex`, `reduceSheet`, `reduceScrollHandoff`, radial `sectorOf`, popup `computeSafePolygon`/`isPointInSafePolygon`, `reducePresence`, and `reduceCarousel`.
-- **`effect-ui-extra/registry`** & **`effect-ui` CLI**: shadcn-style copy-paste styled Tailwind v4 + Effect UI registry with `82` fully wired items (`64/64` wired shadcn `base/ui` blueprints, `6` interactive SVG charts, `9` full page blocks, `cn`, `dialog-card`, `data-table`), `8` WCAG-audited OKLCH visual styles (`vega`, `nova`, `maia`, `lyra`, `mira`, `luma`, `rhea`, `sera`) + composable `v1-...` preset codes, icon-pack switching (`inline-svg`, `lucide`, `tabler`), namespaced `@org/item` local/HTTPS registry consumption, custom registry `validate`/`build`, 8-tool JSON-RPC 2.0 `effect-ui mcp` stdio server, and `bunx effect-ui init|list|search|view|docs|info|add|apply|diff|preset|icon-pack|registry|mcp`.
+- **`effect-ui-extra/registry`** & **`effect-ui` CLI**: shadcn-style copy-paste styled Tailwind v4 + Effect UI registry with `82` fully wired items (`64/64` wired shadcn `base/ui` blueprints, `6` interactive SVG charts, `9` full page blocks, `cn`, `dialog-card`, `data-table`), `8` WCAG-audited OKLCH visual styles (`vega`, `nova`, `maia`, `lyra`, `mira`, `luma`, `rhea`, `sera`) + composable `v1-...` preset codes, icon-pack switching (`inline-svg`, `lucide`, `tabler`), namespaced `@org/item` local/HTTPS registry consumption, custom registry `validate`/`build`, 8-tool JSON-RPC 2.0 `effect-ui mcp` stdio server, a preset-filled coding-agent setup prompt (`effect-ui prompt`), and `bunx effect-ui init|list|search|view|docs|info|prompt|add|apply|diff|preset|icon-pack|registry|mcp`.
 
 Namespace imports are also available from the root entry (`import { A11y, Page, Widgets, Direct, Theme, Motion, Registry } from "effect-ui-extra"`).
+
+## Agent setup prompt
+
+`effect-ui prompt` prints instructions a coding agent can follow to set up effect-ui-extra in an app. It fills in the preset, icon pack and UI directory you pass, using the same values as `effect-ui init`. Pass a style name or a `v1-...` code from `effect-ui preset encode`. Pipe the output to your clipboard tool and paste it into the agent.
+
+```bash
+bunx effect-ui prompt v1-sera-slate-emerald-lg --icon-pack lucide --dir src/ui
+```
+
+The prompt tells the agent to install the package pinned to a commit SHA, run `effect-ui init --preset sera --icon-pack lucide --dir src/ui` and `effect-ui preset apply v1-sera-slate-emerald-lg`, import the generated theme after Tailwind CSS v4, and add components with `effect-ui add`. An invalid preset exits with status 1 and names the part that failed, such as `Invalid preset "v1-nova-slate-purple-md"` followed by the allowed accents.
 
 ## Verification
 
