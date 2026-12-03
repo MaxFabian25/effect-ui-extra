@@ -424,6 +424,21 @@ describe("Registry catalog and CLI workflow", () => {
 
           yield* checkMarkup(settingsRendered.html)
 
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const play = yield* HtmlPlay.make(SettingsBlock, {})
+              const alerts = HtmlLocator.role("switch", {
+                name: "Email alerts"
+              })
+              yield* play.expect(alerts).toHaveAttribute("aria-checked", "true")
+              yield* play.click(alerts)
+              yield* play
+                .expect(alerts)
+                .toHaveAttribute("aria-checked", "false")
+              yield* play.expect(HtmlLocator.role("status")).toHaveText("")
+            })
+          )
+
           // Interactive DataTable sort + filter + selection
           yield* Effect.scoped(
             Effect.gen(function* () {

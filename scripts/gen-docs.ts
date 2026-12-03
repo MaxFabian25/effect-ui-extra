@@ -43,7 +43,7 @@ const SUBPATHS: ReadonlyArray<SubpathSpec> = [
     subpath: "effect-ui-extra/direct",
     entry: "src/direct/index.ts",
     summary:
-      "Pure 2D spatial/grid focus, CellRange and lasso selection, SwipeActions, TestClock-driven holdEffect/repeatStream, cycle-safe TreeReorder, cross-container Kanban transfer, infinite canvas Viewport/Connect, quadratic edge AutoScroll, TimeSpan math, NumberScale (log/custom + locale parsing), draftMove controller, 2D VirtualGrid math, CLDR firstDayOfWeek + PlainDate helpers, 2D move/8-handle resize/dragPreview, and textEditor caret-preserving helpers."
+      "Pure 2D spatial/grid focus, CellRange and lasso selection, SwipeActions, TestClock-driven holdEffect/repeatStream, cycle-safe TreeReorder, cross-container Kanban transfer, infinite canvas Viewport/Connect, quadratic edge AutoScroll, TimeSpan math, NumberScale (log/custom + locale parsing), draftMove controller, fixed-size grid geometry for caller-owned viewports (use effect/ui/kit VirtualGrid for rendered grids), CLDR firstDayOfWeek + PlainDate helpers, 2D move/8-handle resize/dragPreview, and textEditor caret-preserving helpers."
   },
   {
     subpath: "effect-ui-extra/theme",

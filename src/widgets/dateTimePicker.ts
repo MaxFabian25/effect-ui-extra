@@ -45,8 +45,8 @@ const DateTimePickerMsg = UiSchema.TaggedEnum({
 })
 
 /**
- * Combined Date + Time moment picker bridging `Effect-TS/ui#567` by pairing
- * native date input (with CLDR week-start metadata) and `TimeInput` spinbuttons.
+ * Combines a native date input and `TimeInput` spinbuttons into one local
+ * datetime value, with locale-specific week-start metadata.
  */
 export const DateTimePicker = Html.component({
   name: "DateTimePicker",
