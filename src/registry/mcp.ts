@@ -9,6 +9,7 @@ import { formatItemDocs } from "./cli.js"
 import { encodePresetCode, listVisualPresets } from "./presets.js"
 import { decodePresetSpec, RegistryCategorySchema } from "./schema.js"
 import type { RegistryCategory } from "./schema.js"
+import { PACKAGE_VERSION } from "./version.js"
 
 export interface JsonRpcRequest {
   readonly jsonrpc?: string | undefined
@@ -365,7 +366,7 @@ export const handleMcpRequest = (raw: unknown): JsonRpcResponse | null => {
           capabilities: { tools: {} },
           serverInfo: {
             name: "effect-ui-registry",
-            version: "0.5.0"
+            version: PACKAGE_VERSION
           }
         }
       }

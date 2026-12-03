@@ -139,7 +139,7 @@ const renderLlmsTxt = (): string => {
     const testPaths = [...testGlob.scanSync({ cwd: ROOT, dot: true })].sort()
     if (testPaths.length > 0) {
       const links = testPaths.map((path) => `[${basename(path)}](${path})`)
-      lines.push(`- **Tests:** ${links.join(", ")}`)
+      lines.push(`- **Tests (repository source):** ${links.join(", ")}`)
     }
     lines.push("")
   }
@@ -172,7 +172,7 @@ Version: \`${pkg.version}\` (generated from \`src/\` via \`bun run gen:docs\`; r
 
 ## Rules for agents using this package
 
-1. **Import by subpath.** Prefer \`effect-ui-extra/widgets\`, \`effect-ui-extra/page\`, \`effect-ui-extra/a11y\`, \`effect-ui-extra/direct\`, \`effect-ui-extra/theme\`, \`effect-ui-extra/theme/effect-ui.css\`, and \`effect-ui-extra/motion\` over the root barrel so unused modules stay out of client bundles.
+1. **Import by subpath.** Prefer \`effect-ui-extra/widgets\`, \`effect-ui-extra/page\`, \`effect-ui-extra/a11y\`, \`effect-ui-extra/direct\`, \`effect-ui-extra/theme\`, \`effect-ui-extra/theme/effect-ui.css\`, \`effect-ui-extra/motion\`, and \`effect-ui-extra/registry\` over the root barrel so unused modules stay out of client bundles.
 2. **Pair zero-FOUC theme persistence with the layered stylesheet.** Inline \`preferencesScript()\` from \`effect-ui-extra/page\` in SSR \`<head>\` and import \`effect-ui-extra/theme/effect-ui.css\`; both coordinate on \`:root[data-color-scheme="light"|"dark"]\`.
 3. **Run these audit gates under \`bun test\`.** Provide \`TestHost.layer()\`, \`A11yFocus.layer\`, and \`TestClock.layer()\` for the \`HtmlPlay\` checks:
    - \`checkPattern(play, pattern)\` and \`checkDirection(...)\` from \`effect-ui-extra/a11y\`
@@ -192,13 +192,17 @@ ${counts.join("\n")}
 `
 }
 
+const renderVersionTs = (): string =>
+  `// Generated from package.json via \`bun run gen:docs\`. Do not edit by hand.\nexport const PACKAGE_VERSION = ${JSON.stringify(pkg.version)}\n`
+
 const checkMode = process.argv.includes("--check")
 const targets: ReadonlyArray<{
   readonly path: string
   readonly content: string
 }> = [
   { path: resolve(ROOT, "llms.txt"), content: renderLlmsTxt() },
-  { path: resolve(ROOT, "AGENTS.md"), content: renderAgentsMd() }
+  { path: resolve(ROOT, "AGENTS.md"), content: renderAgentsMd() },
+  { path: resolve(ROOT, "src/registry/version.ts"), content: renderVersionTs() }
 ]
 
 let stale = false
