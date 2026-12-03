@@ -1,6 +1,6 @@
 # Registry vs shadcn-effect
 
-Decision record, accepted on 2026-12-03. The maintainer chose option C, with option B as the fallback described under "Before you start".
+Decision record, accepted on 2026-12-03. The maintainer chose option C. On 2026-12-04 the maintainer replaced the fallback to option B with the revisit trigger under [Recommended change](#recommended-change).
 
 ## Question
 
@@ -18,7 +18,7 @@ These findings decide it:
 
 The preset layer is what this package does better. effect-ui-extra's contrast audit finds 5 of 17 token pairs below WCAG 2.1 AA in shadcn-effect's light theme. The same audit passes all 8 of this package's styles in light and dark (measured, [C9], [C6]).
 
-The main risk is shadcn-effect's age. It is six days old, has one author and 8 stars. If it has gone quiet when the removal PR is ready, take option B below instead (see [Recommended change](#recommended-change)).
+The main risk is shadcn-effect's age. It is six days old, has one author and 8 stars. If it goes quiet for 60 days, restore option B's 18 items from git (see [Recommended change](#recommended-change)).
 
 ## Evidence
 
@@ -143,7 +143,8 @@ Option C, as two pull requests. PR 1 starts after #19, which adds a command to `
 - **Behaviour.** `effect-ui add`, `list`, `search`, `view`, `docs`, `apply`, `diff`, `icon-pack` and `registry` go away, along with the 5 item MCP tools. `VISUAL_PRESETS`, `generatePresetCss` and preset codes stay, so `effect-visual` keeps working.
 - **Tests.** `tests/registry/Registry.test.ts` (931 lines) keeps the 8-style contrast audit, preset codes, `init` and `preset`, the preset MCP tools and the version test. It drops the item compile, block, custom-registry and item MCP tests. `scripts/check-consumer.ts` line 154 drops its `REGISTRY_ITEMS.length >= 82`, `parseNamespacedItem`, `generateIconModule` and `validateCustomRegistry` checks. `size-budget.json` lowers the `effect-ui-extra/registry` budget (52,736 bytes). `scripts/verify-faults.ts` still targets `schema.ts` (measured), so its planted faults must still apply.
 - **Docs.** `README.md` line 15 and `package.json` `description` point to shadcn-effect for components. The summary in `scripts/gen-docs.ts` line 64 changes, then `bun run gen:docs` regenerates `AGENTS.md` and `llms.txt`.
-- **Before you start.** If shadcn-effect has had no commits since 2026-12-03 when PR 1 is ready, take option B instead. Check with `gh api 'repos/shadcn-labs/shadcn-effect/commits?since=2026-12-04T00:00:00Z' --jq length`.
+- **Revisit trigger.** If shadcn-effect has had no commits for 60 days, restore option B's 18 items and their dependencies from git, from the parent of the removal commit. Check the date of its newest commit with `gh api 'repos/shadcn-labs/shadcn-effect/commits?per_page=1' --jq '.[0].commit.committer.date'`.
+- **Why the fallback was replaced.** The first version of this record said to take option B if `gh api 'repos/shadcn-labs/shadcn-effect/commits?since=2026-12-04T00:00:00Z' --jq length` printed 0 when PR 1 was ready. Run at 00:16 CET on 2026-12-04, it printed 0. Its start time, 00:00 UTC, is 01:00 CET, so no commit could have counted yet. The newest commit was then `3fc495d` (2026-12-03 07:14 UTC), the one this record compares against. Sixteen quiet hours cannot show that a project has stopped, and the removal can be undone from git. So the maintainer chose C at once, with the trigger above.
 
 **PR 2 (optional): a shadcn variable adapter for presets.** `effect-ui preset --format shadcn` would write `--background`, `--card`, `--popover`, `--secondary`, `--sidebar-*` and `--chart-*`, so the 8 audited styles can theme shadcn-effect components. Its test would run `auditThemeContrast` on the written values. This is untested.
 
