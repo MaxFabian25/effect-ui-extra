@@ -23,6 +23,7 @@ import {
   generatePresetCss,
   listVisualPresets
 } from "./presets.js"
+import { formatAgentPrompt, parsePromptArgs, PROMPT_HELP } from "./prompt.js"
 import {
   decodeIconPack,
   decodePresetName,
@@ -476,6 +477,7 @@ Commands:
   view <name>
   docs <name>
   info
+  prompt [style|v1-code] [--icon-pack inline-svg|lucide|tabler] [--dir src/ui] [--help]
   add <name|@org/item...> [--overwrite]
   apply [name...] [--force]
   diff [name...]
@@ -580,6 +582,17 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
               `Installed: ${info.installedCount} item(s) (${info.modifiedCount} modified locally)`,
               `Custom registries: ${info.registries.join(", ") || "none"}`
             ].join("\n") + "\n",
+          stderr: ""
+        }
+      }
+      case "prompt": {
+        const parsed = parsePromptArgs(rest)
+        return {
+          exitCode: 0,
+          stdout:
+            parsed.kind === "help"
+              ? PROMPT_HELP
+              : `${formatAgentPrompt(parsed)}\n`,
           stderr: ""
         }
       }

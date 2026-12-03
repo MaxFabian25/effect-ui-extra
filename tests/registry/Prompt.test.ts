@@ -1,0 +1,196 @@
+import { describe, expect, it } from "bun:test"
+import { Schema } from "effect"
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { readProjectUiConfig, runCli } from "../../src/registry/index.js"
+
+const ROOT = resolve(import.meta.dir, "../..")
+const CLI_ENTRY = join(ROOT, "src/cli/index.ts")
+// Each printed command starts a Bun process; 5 s is too short on a loaded machine.
+const SHELL_TEST_TIMEOUT_MS = 30_000
+
+// oxlint-disable-next-line anti-slop/require-excess-property-error -- package.json carries many fields; the tests read only the repository URL and the effect peer range
+const pkg = Schema.decodeUnknownSync(
+  Schema.Struct({
+    repository: Schema.Struct({ url: Schema.String }),
+    peerDependencies: Schema.Struct({ effect: Schema.String })
+  })
+)(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")))
+
+const withTmp = <A>(f: (dir: string) => A): A => {
+  const dir = mkdtempSync(join(tmpdir(), "effect-ui-prompt-"))
+  try {
+    return f(dir)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const shell = (command: string, cwd: string) => {
+  const res = Bun.spawnSync(["sh", "-c", command], { cwd })
+  return {
+    exitCode: res.exitCode,
+    stdout: res.stdout.toString(),
+    stderr: res.stderr.toString()
+  }
+}
+
+/** Runs each printed `bunx effect-ui ...` line through `sh`, with the CLI entry of this checkout standing in for `bunx effect-ui`. */
+const runPrintedCliLines = (
+  prompt: string,
+  cwd: string
+): ReadonlyArray<string> => {
+  const lines = prompt
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("bunx effect-ui "))
+  for (const line of lines) {
+    const res = shell(
+      `bun '${CLI_ENTRY}' ${line.slice("bunx effect-ui ".length)}`,
+      cwd
+    )
+    expect({ line, ...res }).toMatchObject({ line, exitCode: 0 })
+  }
+  return lines
+}
+
+const prompt = (args: ReadonlyArray<string>) =>
+  runCli(["prompt", ...args], tmpdir())
+
+describe("effect-ui prompt", () => {
+  it(
+    "prints setup commands that install the chosen preset code and icon pack when run in a shell",
+    () => {
+      withTmp((dir) => {
+        const res = prompt([
+          "V1-Sera-Slate-Emerald-LG",
+          "--icon-pack",
+          "lucide"
+        ])
+        expect(res.exitCode).toBe(0)
+        expect(res.stderr).toBe("")
+        expect(res.stdout).toContain(
+          "with the preset v1-sera-slate-emerald-lg (style sera, base color slate, accent emerald, radius lg) and the lucide icon pack"
+        )
+        expect(runPrintedCliLines(res.stdout, dir)).toEqual([
+          "bunx effect-ui init --preset sera --icon-pack lucide --dir src/ui",
+          "bunx effect-ui preset apply v1-sera-slate-emerald-lg"
+        ])
+        const config = readProjectUiConfig(dir)
+        expect(config.presetCode).toBe("v1-sera-slate-emerald-lg")
+        expect(config.iconPack).toBe("lucide")
+        expect(readFileSync(join(dir, "src/ui/theme.css"), "utf8")).toContain(
+          "v1-sera-slate-emerald-lg"
+        )
+      })
+    },
+    SHELL_TEST_TIMEOUT_MS
+  )
+
+  it.each(["my ui", "it's ui", "src/ui;touch pwned"])(
+    "quotes --dir %p so the printed commands write into that directory",
+    (uiDir) => {
+      withTmp((dir) => {
+        const res = prompt(["v1-nova-slate-blue-md", "--dir", uiDir])
+        expect(res.exitCode).toBe(0)
+        expect(res.stdout).toContain(`Import \`${uiDir}/theme.css\``)
+        runPrintedCliLines(res.stdout, dir)
+        expect(readProjectUiConfig(dir).dir).toBe(uiDir)
+        expect(existsSync(join(dir, uiDir, "theme.css"))).toBe(true)
+        expect(existsSync(join(dir, "pwned"))).toBe(false)
+      })
+    },
+    SHELL_TEST_TIMEOUT_MS
+  )
+
+  it("names the package's repository and Effect peer range in the install step", () => {
+    const res = prompt([])
+    const repo = pkg.repository.url
+      .replace("https://github.com/", "")
+      .replace(/\.git$/, "")
+    expect(res.stdout).toContain(
+      `   git ls-remote ${pkg.repository.url} refs/heads/main\n`
+    )
+    expect(res.stdout).toContain(
+      `   bun add effect@${pkg.peerDependencies.effect} github:${repo}#`
+    )
+  })
+
+  it("uses a plain style name with flags before or after it, without a preset apply step", () => {
+    for (const args of [
+      ["--dir", "app/ui", "--icon-pack", "tabler", "lyra"],
+      ["--icon-pack", "tabler", "lyra", "--dir", "app/ui"],
+      ["lyra", "--icon-pack", "tabler", "--dir", "app/ui"]
+    ]) {
+      const res = prompt(args)
+      expect({ args, exitCode: res.exitCode }).toEqual({ args, exitCode: 0 })
+      expect(res.stdout).toContain(
+        "with the lyra style and the tabler icon pack"
+      )
+      expect(res.stdout).toContain(
+        "bunx effect-ui init --preset lyra --icon-pack tabler --dir app/ui"
+      )
+      expect(res.stdout).not.toContain("preset apply v1-")
+    }
+  })
+
+  it("defaults to the init defaults when no preset is given", () => {
+    const res = prompt([])
+    expect(res.exitCode).toBe(0)
+    expect(res.stdout).toContain(
+      "bunx effect-ui init --preset nova --icon-pack inline-svg --dir src/ui"
+    )
+  })
+
+  it.each([[["--help"]], [["-h"]], [["v1-nova-slate-blue-md", "--help"]]])(
+    "prints help instead of a prompt for %p",
+    (args) => {
+      const res = prompt(args)
+      expect(res.exitCode).toBe(0)
+      expect(res.stdout).toStartWith("Usage: effect-ui prompt")
+      expect(res.stdout).not.toContain("Set up effect-ui-extra")
+    }
+  )
+
+  it.each([
+    ["v1-nova-slate-purple-md", 'at ["accent"]'],
+    ["v1-nova", "Expected format: v1-<style>-<baseColor>-<accent>-<radius>"],
+    ["neon", '"vega" | "nova"']
+  ])(
+    "rejects the invalid preset %s with a message naming it",
+    (preset, detail) => {
+      const res = prompt([preset])
+      expect(res.exitCode).toBe(1)
+      expect(res.stdout).toBe("")
+      expect(res.stderr).toContain(`Invalid preset "${preset}".`)
+      expect(res.stderr).toContain("Pass a style (vega, nova")
+      expect(res.stderr).toContain(detail)
+    }
+  )
+
+  it.each([
+    [["--icon-pack", "nope"], 'Invalid icon pack "nope"'],
+    [["--icon-pack=lucide"], 'Unknown option "--icon-pack=lucide"'],
+    [["--dir=app/ui"], 'Unknown option "--dir=app/ui"'],
+    [["--icon-pack"], "Missing value for --icon-pack"],
+    [["lyra", "--dir"], "Missing value for --dir"],
+    [["--dir", "--icon-pack", "lucide"], "Missing value for --dir"],
+    [["--dir", ""], 'Invalid --dir ""'],
+    [["--dir", "a", "--dir", "b"], "--dir was given twice"],
+    [["nova", "--preset", "vega"], 'Unknown option "--preset"'],
+    [["nova", "sera"], 'Unexpected argument "sera"'],
+    [["--style", "sera", "--base", "slate"], 'Unknown option "--style"'],
+    [["sera", "--accent", "emerald"], 'Unknown option "--accent"']
+  ])("rejects %p with a message naming the input", (args, message) => {
+    const res = prompt(args)
+    expect(res.exitCode).toBe(1)
+    expect(res.stdout).toBe("")
+    expect(res.stderr).toContain(message)
+  })
+
+  it("points preset encode flags at a preset code", () => {
+    const res = prompt(["--style", "sera"])
+    expect(res.stderr).toContain("effect-ui preset encode --style")
+  })
+})
