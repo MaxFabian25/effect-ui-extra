@@ -1,6 +1,7 @@
 import { UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
+import { ListNavigation } from "effect/ui/kit"
 import * as Schema from "effect/Schema"
 import { recoverFocusKey } from "./focusRecovery.js"
 import { chevronRightIcon, resolveDir, safeIdToken } from "./internal.js"
@@ -311,31 +312,20 @@ export const Tree = Html.component({
             "keydown",
             ({ key }) => {
               if (node.disabled) return undefined
-              const idx = visibleKeys.indexOf(node.value)
-              const firstKey = visibleKeys[0]
-              const lastKey = visibleKeys[visibleKeys.length - 1]
-              if (key === "ArrowDown" && idx !== -1) {
-                const next =
-                  visibleKeys[Math.min(visibleKeys.length - 1, idx + 1)]
-                if (next !== undefined)
-                  return TreeMsg.MovedFocus({ value: next })
-              }
-              if (key === "ArrowUp" && idx !== -1) {
-                const prev = visibleKeys[Math.max(0, idx - 1)]
-                if (prev !== undefined)
-                  return TreeMsg.MovedFocus({ value: prev })
-              }
-              if (key === "Home" && firstKey !== undefined) {
-                return TreeMsg.MovedFocus({ value: firstKey })
-              }
-              if (key === "End" && lastKey !== undefined) {
-                return TreeMsg.MovedFocus({
-                  value: lastKey
-                })
-              }
-              const isRtl = resolveDir(p.dir) === "rtl"
-              const expandKey = isRtl ? "ArrowLeft" : "ArrowRight"
-              const collapseKey = isRtl ? "ArrowRight" : "ArrowLeft"
+              const target = ListNavigation.target(key, {
+                at: visibleKeys.indexOf(node.value),
+                last: visibleKeys.length - 1,
+                loop: "none"
+              })
+              const value =
+                target === undefined ? undefined : visibleKeys[target]
+              if (value !== undefined) return TreeMsg.MovedFocus({ value })
+
+              const { next: expandKey, previous: collapseKey } =
+                ListNavigation.arrowKeys(
+                  "horizontal",
+                  resolveDir(p.dir) === "rtl"
+                )
               if (key === expandKey) {
                 if (isBranch && !isExpanded) {
                   return TreeMsg.ExpandedBranch({ value: node.value })

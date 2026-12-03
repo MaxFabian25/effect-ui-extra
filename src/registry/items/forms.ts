@@ -241,14 +241,14 @@ export const styledCheckboxRow = <Msg>(
     name: "switch",
     title: "Switch",
     category: "primitives",
-    description:
-      "Styled toggle switch track and thumb classes for effect/ui/kit Switch.",
+    description: "Styled switch track and thumb using effect/ui/kit Switch.",
     registryDependencies: ["cn"],
     dependencies: ["effect"],
     files: [
       {
         path: "switch.ts",
         content: `import type { Html } from "effect/ui/html"
+import { Switch } from "effect/ui/kit"
 import { cn } from "./cn.js"
 
 export const switchTrackClass = (className?: string): string =>
@@ -276,22 +276,13 @@ export const styledSwitch = <Msg>(
     readonly className?: string | undefined
   }
 ) =>
-  h.button
-    .attrs({
-      type: "button",
-      role: "switch",
-      "aria-checked": options.checked ? "true" : "false",
-      "aria-label": options.label,
-      ...(options.checked ? { "data-checked": "" } : {}),
-      ...(options.disabled === true ? { disabled: "" } : {})
-    })
-    .class(switchTrackClass(options.className))
-    .on("click", () => options.onToggle)
-    .children(
-      h.span
-        .attrs(options.checked ? { "data-checked": "" } : {})
-        .class(switchThumbClass())
-    )
+  Switch(h, {
+    props: { checked: options.checked, disabled: options.disabled },
+    onToggle: () => options.onToggle,
+    view: (parts) =>
+      parts.root(h.button.class(switchTrackClass(options.className)).attr("aria-label", options.label))
+        .children(parts.thumb(h.span.class(switchThumbClass())))
+  })
 `
       }
     ]

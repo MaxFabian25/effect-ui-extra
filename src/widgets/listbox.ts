@@ -1,5 +1,6 @@
 import { UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
+import { ListNavigation } from "effect/ui/kit"
 import * as Schema from "effect/Schema"
 import { recoverFocusKey } from "./focusRecovery.js"
 import { safeIdToken } from "./internal.js"
@@ -241,48 +242,18 @@ export const Listbox = Html.component({
                 ) {
                   return ListboxMsg.SelectedAll()
                 }
-                const idx = enabled.indexOf(item.value)
-                const firstEnabled = enabled[0]
-                const lastEnabled = enabled[enabled.length - 1]
-                if (
-                  idx === -1 ||
-                  firstEnabled === undefined ||
-                  lastEnabled === undefined
-                ) {
-                  return undefined
-                }
-                if (key === "ArrowDown") {
-                  const next =
-                    enabled[Math.min(enabled.length - 1, idx + 1)] ??
-                    lastEnabled
-                  return ListboxMsg.MovedFocus({
-                    value: next,
-                    selectRange: shift
-                  })
-                }
-                if (key === "ArrowUp") {
-                  const prev = enabled[Math.max(0, idx - 1)] ?? firstEnabled
-                  return ListboxMsg.MovedFocus({
-                    value: prev,
-                    selectRange: shift
-                  })
-                }
-                if (key === "Home") {
-                  return ListboxMsg.MovedFocus({
-                    value: firstEnabled,
-                    selectRange: shift
-                  })
-                }
-                if (key === "End") {
-                  return ListboxMsg.MovedFocus({
-                    value: lastEnabled,
-                    selectRange: shift
-                  })
-                }
                 if (key === " " || key === "Enter") {
                   return ListboxMsg.ActivatedOption({ value: item.value })
                 }
-                return undefined
+                const target = ListNavigation.target(key, {
+                  at: enabled.indexOf(item.value),
+                  last: enabled.length - 1,
+                  loop: "none"
+                })
+                const value = target === undefined ? undefined : enabled[target]
+                return value === undefined
+                  ? undefined
+                  : ListboxMsg.MovedFocus({ value, selectRange: shift })
               },
               { preventDefault: true }
             )

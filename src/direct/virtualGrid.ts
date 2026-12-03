@@ -36,9 +36,8 @@ export interface VirtualGridLayout {
 }
 
 /**
- * Pure 2D multi-column virtualized grid math complementing `effect/ui/kit`'s
- * single-lane `VirtualList` for spreadsheets, asset galleries, and dense ERP
- * matrices.
+ * Computes fixed-size cell coordinates and gaps for a caller-owned viewport.
+ * Use `VirtualGrid` from `effect/ui/kit` when Effect UI owns scrolling and focus.
  */
 export const computeVirtualGrid = (
   config: VirtualGridConfig,

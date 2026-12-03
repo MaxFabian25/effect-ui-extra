@@ -1,6 +1,7 @@
 import { UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { ListNavigation } from "effect/ui/kit"
 import * as Schema from "effect/Schema"
 import { fuzzyFilter } from "./fuzzy.js"
 import type { FuzzyRange } from "./fuzzy.js"
@@ -123,11 +124,11 @@ export const Command = Html.component({
 
     const orderedMatches = Array.from(grouped.values()).flat()
     const enabledMatches = orderedMatches.filter((m) => !m.item.disabled)
-    const active =
-      enabledMatches.find((m) => m.item.value === model.activeValue)?.item
-        .value ??
-      enabledMatches[0]?.item.value ??
-      null
+    const activeIndex = enabledMatches.findIndex(
+      (m) => m.item.value === model.activeValue
+    )
+    const at = Math.max(0, activeIndex)
+    const active = enabledMatches[at]?.item.value ?? null
     const activeOptionId =
       active !== null ? `${prefix}-opt-${safeIdToken(active)}` : undefined
 
@@ -193,37 +194,18 @@ export const Command = Html.component({
             if (key === "Escape") {
               return CommandMsg.PressedClose()
             }
-            const firstMatch = enabledMatches[0]
-            const lastMatch = enabledMatches[enabledMatches.length - 1]
-            if (firstMatch === undefined || lastMatch === undefined)
-              return undefined
-            const idx = enabledMatches.findIndex((m) => m.item.value === active)
-            if (key === "ArrowDown") {
-              const next =
-                enabledMatches[
-                  (idx + 1 + enabledMatches.length) % enabledMatches.length
-                ] ?? firstMatch
-              return CommandMsg.Highlighted({ value: next.item.value })
-            }
-            if (key === "ArrowUp") {
-              const prev =
-                enabledMatches[
-                  (idx - 1 + enabledMatches.length) % enabledMatches.length
-                ] ?? lastMatch
-              return CommandMsg.Highlighted({ value: prev.item.value })
-            }
-            if (key === "Home") {
-              return CommandMsg.Highlighted({ value: firstMatch.item.value })
-            }
-            if (key === "End") {
-              return CommandMsg.Highlighted({
-                value: lastMatch.item.value
-              })
-            }
             if (key === "Enter" && active !== null) {
               return CommandMsg.Executed({ value: active })
             }
-            return undefined
+            const target = ListNavigation.target(key, {
+              at,
+              last: enabledMatches.length - 1
+            })
+            const match =
+              target === undefined ? undefined : enabledMatches[target]
+            return match === undefined
+              ? undefined
+              : CommandMsg.Highlighted({ value: match.item.value })
           },
           { preventDefault: true }
         ),

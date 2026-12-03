@@ -1,5 +1,6 @@
 import { UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
+import { ListNavigation } from "effect/ui/kit"
 import * as Schema from "effect/Schema"
 import { resolveDir, safeIdToken } from "./internal.js"
 
@@ -130,57 +131,24 @@ export const SegmentedControl = Html.component({
             .on(
               "keydown",
               ({ key }) => {
-                if (opt.disabled || enabled.length === 0) return undefined
-                const idx = enabled.findIndex((o) => o.value === opt.value)
-                if (idx === -1) return undefined
-
-                const isRtl = resolveDir(p.dir) === "rtl"
-                const nextKey =
-                  orientation === "vertical"
-                    ? "ArrowDown"
-                    : isRtl
-                      ? "ArrowLeft"
-                      : "ArrowRight"
-                const prevKey =
-                  orientation === "vertical"
-                    ? "ArrowUp"
-                    : isRtl
-                      ? "ArrowRight"
-                      : "ArrowLeft"
-
-                const firstEnabled = enabled[0]
-                const lastEnabled = enabled[enabled.length - 1]
-                if (firstEnabled === undefined || lastEnabled === undefined)
-                  return undefined
-                if (
-                  key === nextKey ||
-                  (orientation === "horizontal" && key === "ArrowDown")
-                ) {
-                  const next =
-                    enabled[(idx + 1) % enabled.length] ?? firstEnabled
-                  return SegmentedMsg.Selected({ value: next.value })
-                }
-                if (
-                  key === prevKey ||
-                  (orientation === "horizontal" && key === "ArrowUp")
-                ) {
-                  const prev =
-                    enabled[(idx - 1 + enabled.length) % enabled.length] ??
-                    lastEnabled
-                  return SegmentedMsg.Selected({ value: prev.value })
-                }
-                if (key === "Home") {
-                  return SegmentedMsg.Selected({ value: firstEnabled.value })
-                }
-                if (key === "End") {
-                  return SegmentedMsg.Selected({
-                    value: lastEnabled.value
-                  })
-                }
+                if (opt.disabled) return undefined
                 if (key === " " || key === "Enter") {
                   return SegmentedMsg.Selected({ value: opt.value })
                 }
-                return undefined
+                const target = ListNavigation.target(key, {
+                  at: enabled.findIndex((option) => option.value === opt.value),
+                  last: enabled.length - 1,
+                  orientation:
+                    key === "ArrowUp" || key === "ArrowDown"
+                      ? "vertical"
+                      : orientation,
+                  rtl: resolveDir(p.dir) === "rtl"
+                })
+                const option =
+                  target === undefined ? undefined : enabled[target]
+                return option === undefined
+                  ? undefined
+                  : SegmentedMsg.Selected({ value: option.value })
               },
               { preventDefault: true }
             )

@@ -1,5 +1,6 @@
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { ListNavigation } from "effect/ui/kit"
 import * as Schema from "effect/Schema"
 import { fuzzyFilter } from "./fuzzy.js"
 import { safeIdToken } from "./internal.js"
@@ -185,14 +186,13 @@ export const TriggerMenu = Html.component({
           ({ key, composing }) => {
             if (composing) return undefined
             if (!showList) return undefined
-            if (key === "ArrowDown") {
+            if (key === "ArrowDown" || key === "ArrowUp") {
               return TriggerMenuMsg.MovedActive({
-                index: (clampedIndex + 1) % filtered.length
-              })
-            }
-            if (key === "ArrowUp") {
-              return TriggerMenuMsg.MovedActive({
-                index: (clampedIndex - 1 + filtered.length) % filtered.length
+                index: ListNavigation.step(
+                  clampedIndex,
+                  filtered.length - 1,
+                  key === "ArrowDown" ? 1 : -1
+                )
               })
             }
             if (key === "Enter" && activeItem !== undefined) {

@@ -337,13 +337,15 @@ export const styledProgress = <Msg>(
     name: "separator",
     title: "Separator",
     category: "primitives",
-    description: "Accessible horizontal or vertical visual divider line.",
+    description:
+      "Styled horizontal or vertical divider using effect/ui/kit Separator for semantic dividers.",
     registryDependencies: ["cn"],
     dependencies: ["effect"],
     files: [
       {
         path: "separator.ts",
         content: `import type { Html } from "effect/ui/html"
+import { Separator } from "effect/ui/kit"
 import { cn } from "./cn.js"
 
 export const styledSeparator = <Msg>(
@@ -354,14 +356,11 @@ export const styledSeparator = <Msg>(
     readonly className?: string | undefined
   }
 ) => {
-  const vertical = options?.orientation === "vertical"
-  return h.div
-    .attrs(
-      options?.decorative === true
-        ? { "aria-hidden": "true" }
-        : { role: "separator", "aria-orientation": vertical ? "vertical" : "horizontal" }
-    )
-    .class(cn("shrink-0 bg-border", vertical ? "h-full w-px" : "h-px w-full", options?.className))
+  const orientation = options?.orientation ?? "horizontal"
+  const divider = options?.decorative === true
+    ? h.div.attr("aria-hidden", "true")
+    : Separator(h, { props: { orientation } })
+  return divider.class(cn("shrink-0 bg-border", orientation === "vertical" ? "h-full w-px" : "h-px w-full", options?.className))
 }
 `
       }
