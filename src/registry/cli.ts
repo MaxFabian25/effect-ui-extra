@@ -23,7 +23,7 @@ import {
   generatePresetCss,
   listVisualPresets
 } from "./presets.js"
-import { formatAgentPrompt } from "./prompt.js"
+import { formatAgentPrompt, parsePromptArgs, PROMPT_HELP } from "./prompt.js"
 import {
   decodeIconPack,
   decodePresetName,
@@ -477,7 +477,7 @@ Commands:
   view <name>
   docs <name>
   info
-  prompt [style|v1-code] [--icon-pack inline-svg|lucide|tabler] [--dir src/ui]
+  prompt [style|v1-code] [--icon-pack inline-svg|lucide|tabler] [--dir src/ui] [--help]
   add <name|@org/item...> [--overwrite]
   apply [name...] [--force]
   diff [name...]
@@ -586,19 +586,15 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
         }
       }
       case "prompt": {
-        const preset = rest.find(
-          (a, i) =>
-            !a.startsWith("--") &&
-            (i === 0 || !["--icon-pack", "--dir"].includes(rest[i - 1] ?? ""))
-        )
-        const iconPackRaw = getFlag(rest, "--icon-pack")
-        const prompt = formatAgentPrompt({
-          preset,
-          iconPack:
-            iconPackRaw !== undefined ? decodeIconPack(iconPackRaw) : undefined,
-          dir: getFlag(rest, "--dir")
-        })
-        return { exitCode: 0, stdout: `${prompt}\n`, stderr: "" }
+        const parsed = parsePromptArgs(rest)
+        return {
+          exitCode: 0,
+          stdout:
+            parsed.kind === "help"
+              ? PROMPT_HELP
+              : `${formatAgentPrompt(parsed)}\n`,
+          stderr: ""
+        }
       }
       case "apply": {
         const force = rest.includes("--force")

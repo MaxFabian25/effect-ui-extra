@@ -24,7 +24,7 @@ Namespace imports are also available from the root entry (`import { A11y, Page, 
 bunx effect-ui prompt v1-sera-slate-emerald-lg --icon-pack lucide --dir src/ui
 ```
 
-The prompt tells the agent to install the package pinned to a commit SHA, run `effect-ui init --preset sera --icon-pack lucide --dir src/ui` and `effect-ui preset apply v1-sera-slate-emerald-lg`, import the generated theme after Tailwind CSS v4, and add components with `effect-ui add`. An invalid preset exits with status 1 and names the part that failed, such as `Invalid preset "v1-nova-slate-purple-md"` followed by the allowed accents.
+The prompt tells the agent to install the package pinned to a commit SHA, run `effect-ui init --preset sera --icon-pack lucide --dir src/ui` and `effect-ui preset apply v1-sera-slate-emerald-lg`, import the generated theme after Tailwind CSS v4, and add components with `effect-ui add`. An invalid preset exits with status 1 and names the part that failed, such as `Invalid preset "v1-nova-slate-purple-md"` followed by the allowed accents. `prompt` also exits with status 1 for an invalid icon pack, an empty `--dir`, a flag without a value, a `--flag=value` form, a second preset, or any other option, such as the `--style` and `--accent` flags of `preset encode`. `effect-ui prompt --help` prints its usage. A `--dir` with spaces or shell characters is quoted in the printed commands.
 
 ## Verification
 
