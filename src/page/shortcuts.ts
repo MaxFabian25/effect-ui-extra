@@ -119,27 +119,24 @@ const ariaSingleCombo = (
 }
 
 /**
- * Produces a WAI-ARIA `aria-keyshortcuts` attribute string (for example
- * `"Control+K Meta+K"` for `{ mod: true, key: "k" }`).
+ * Produces a WAI-ARIA `aria-keyshortcuts` attribute string for a single-chord
+ * shortcut (for example `"Control+K Meta+K"` for `{ mod: true, key: "k" }`).
+ * Returns `""` for multi-key timed sequences (`keys.length > 1`), because
+ * WAI-ARIA 1.2 interprets space-separated values as alternative shortcuts
+ * rather than sequential keystrokes; expose sequences via `formatShortcut` in
+ * visible help or a description instead.
  */
 export const ariaKeyshortcuts = (binding: ShortcutBinding): string => {
-  const sequence =
-    binding.keys !== undefined && binding.keys.length > 0
-      ? binding.keys
-      : binding.key !== undefined
-        ? [binding.key]
-        : []
-  if (sequence.length === 0) return ""
+  if (binding.keys !== undefined && binding.keys.length > 1) return ""
+  const key =
+    binding.keys !== undefined && binding.keys.length === 1
+      ? binding.keys[0]
+      : binding.key
+  if (key === undefined) return ""
   if (binding.mod) {
-    const ctrl = sequence
-      .map((k) => ariaSingleCombo(binding, k, "Control"))
-      .join(" ")
-    const meta = sequence
-      .map((k) => ariaSingleCombo(binding, k, "Meta"))
-      .join(" ")
-    return `${ctrl} ${meta}`
+    return `${ariaSingleCombo(binding, key, "Control")} ${ariaSingleCombo(binding, key, "Meta")}`
   }
-  return sequence.map((k) => ariaSingleCombo(binding, k)).join(" ")
+  return ariaSingleCombo(binding, key)
 }
 
 const signatureOf = (binding: ShortcutBinding): string => {
@@ -239,9 +236,11 @@ export interface DocumentedShortcut<Msg> extends HtmlKeyboard.Shortcut<Msg> {
 }
 
 /**
- * Turns a single source-of-truth table of documented shortcuts into both an
- * `effect/ui` `HtmlKeyboard.shortcuts` handler and metadata entries for
- * `ShortcutRegistry` and `aria-keyshortcuts`.
+ * Turns a single source-of-truth table of documented single-chord shortcuts
+ * into both an `effect/ui` `HtmlKeyboard.shortcuts` handler and metadata
+ * entries for `ShortcutRegistry` and `aria-keyshortcuts`. For timed multi-key
+ * sequences, use `HtmlSubscription.keySequences` and register sequence metadata
+ * directly in `ShortcutRegistry`.
  */
 export const createShortcutTable = <
   const Rows extends ReadonlyArray<DocumentedShortcut<unknown>>

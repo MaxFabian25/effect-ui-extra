@@ -93,10 +93,12 @@ describe("Shortcut discovery, formatting, aria-keyshortcuts, and conflict detect
     expect(formatShortcut({ keys: ["g", "d"] }, "mac")).toBe("G then D")
   })
 
-  it("generates standard WAI-ARIA aria-keyshortcuts strings", () => {
+  it("generates standard WAI-ARIA aria-keyshortcuts strings and omits timed sequences", () => {
     expect(ariaKeyshortcuts({ mod: true, key: "k" })).toBe("Control+K Meta+K")
     expect(ariaKeyshortcuts({ shift: true, key: "?" })).toBe("Shift+?")
-    expect(ariaKeyshortcuts({ keys: ["g", "d"] })).toBe("G D")
+    expect(ariaKeyshortcuts({ keys: ["k"] })).toBe("K")
+    expect(ariaKeyshortcuts({ keys: ["g", "d"] })).toBe("")
+    expect(ariaKeyshortcuts({ mod: true, keys: ["g", "d"] })).toBe("")
     expect(ariaKeyshortcuts({ ctrl: true, key: " " })).toBe("Control+Space")
   })
 

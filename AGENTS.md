@@ -4,7 +4,7 @@ Version: `0.5.1` (generated from `src/` via `bun run gen:docs`; read `llms.txt` 
 
 ## Rules for agents using this package
 
-1. **Import by subpath.** Prefer `effect-ui-extra/widgets`, `effect-ui-extra/page`, `effect-ui-extra/a11y`, `effect-ui-extra/direct`, `effect-ui-extra/theme`, `effect-ui-extra/theme/effect-ui.css`, and `effect-ui-extra/motion` over the root barrel so unused modules stay out of client bundles.
+1. **Import by subpath.** Prefer `effect-ui-extra/widgets`, `effect-ui-extra/page`, `effect-ui-extra/a11y`, `effect-ui-extra/direct`, `effect-ui-extra/theme`, `effect-ui-extra/theme/effect-ui.css`, `effect-ui-extra/motion`, and `effect-ui-extra/registry` over the root barrel so unused modules stay out of client bundles.
 2. **Pair zero-FOUC theme persistence with the layered stylesheet.** Inline `preferencesScript()` from `effect-ui-extra/page` in SSR `<head>` and import `effect-ui-extra/theme/effect-ui.css`; both coordinate on `:root[data-color-scheme="light"|"dark"]`.
 3. **Run these audit gates under `bun test`.** Provide `TestHost.layer()`, `A11yFocus.layer`, and `TestClock.layer()` for the `HtmlPlay` checks:
    - `checkPattern(play, pattern)` and `checkDirection(...)` from `effect-ui-extra/a11y`

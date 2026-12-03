@@ -9,7 +9,8 @@ test("lists the A11yFocus namespace as a value export", () => {
   expect(a11ySection).toMatch(/^- \*\*Values \(\d+\):\*\* .*`A11yFocus`/m)
 })
 
-test("links to the subpath's runnable tests in path order", () => {
+test("links to the subpath's runnable repository source tests in path order", () => {
+  expect(a11ySection).toContain("- **Tests (repository source):** ")
   const expectedPaths = readdirSync(new URL("./a11y/", import.meta.url), {
     withFileTypes: true
   })
@@ -22,7 +23,8 @@ test("links to the subpath's runnable tests in path order", () => {
   expect(paths).toEqual(expectedPaths)
 })
 
-test("includes the rendered markup check in the agent checklist", () => {
+test("includes registry subpath in rule 1 and rendered markup check in AGENTS.md", () => {
   const agents = readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8")
+  expect(agents).toMatch(/^1\. .*`effect-ui-extra\/registry`/m)
   expect(agents).toContain("`checkMarkup(html)` from `effect-ui-extra/a11y`")
 })

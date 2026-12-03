@@ -627,10 +627,20 @@ describe("Registry catalog and CLI workflow", () => {
     })
     expect(init?.error).toBeUndefined()
     const initResult = decodePartial(
-      Schema.Struct({ serverInfo: Schema.Struct({ name: Schema.String }) }),
+      Schema.Struct({
+        serverInfo: Schema.Struct({
+          name: Schema.String,
+          version: Schema.String
+        })
+      }),
       init?.result
     )
+    const pkg = decodePartial(
+      Schema.Struct({ version: Schema.String }),
+      JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8"))
+    )
     expect(initResult.serverInfo.name).toBe("effect-ui-registry")
+    expect(initResult.serverInfo.version).toBe(pkg.version)
 
     expect(
       handleMcpRequest({ jsonrpc: "2.0", method: "notifications/initialized" })
