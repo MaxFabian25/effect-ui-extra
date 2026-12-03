@@ -3,14 +3,11 @@ export {
   AccentColorSchema,
   type BaseColor,
   BaseColorSchema,
-  decodeIconPack,
   decodePresetName,
   decodePresetSpec,
   decodeProjectUiConfig,
   DEFAULT_UI_CONFIG,
   encodeProjectUiConfig,
-  type IconPack,
-  IconPackSchema,
   type PresetName,
   PresetNameSchema,
   type PresetSpec,
@@ -18,16 +15,8 @@ export {
   type ProjectUiConfig,
   ProjectUiConfigSchema,
   type RadiusScale,
-  RadiusScaleSchema,
-  type RegistryCategory,
-  RegistryCategorySchema,
-  type RegistryFile,
-  RegistryFileSchema,
-  type RegistryItem,
-  RegistryItemSchema
+  RadiusScaleSchema
 } from "./schema.js"
-
-export { generateIconModule, type UiIconName } from "./icons.js"
 
 export {
   composeVisualPreset,
@@ -42,30 +31,12 @@ export {
 } from "./presets.js"
 
 export {
-  diffRegistryContent,
-  type FileDiffSummary,
-  getRegistryItem,
-  listRegistryItems,
-  REGISTRY_ITEMS,
-  type ResolvedRegistryPlan,
-  resolveRegistryTree
-} from "./catalog.js"
-
-export {
-  type AddResult,
-  type ApplyResult,
   type CliResult,
   CONFIG_FILENAME,
-  formatItemDocs,
   type InitResult,
   type ProjectInfoSummary,
   readProjectUiConfig,
-  runAdd,
-  runAddAsync,
-  runApply,
   runCli,
-  runDiff,
-  runIconPack,
   runInfo,
   runInit,
   runPreset,
@@ -73,19 +44,6 @@ export {
 } from "./cli.js"
 
 export { formatAgentPrompt } from "./prompt.js"
-
-export {
-  buildCustomRegistry,
-  type CustomRegistryManifest,
-  CustomRegistryManifestSchema,
-  loadNamespacedItemAsync,
-  loadNamespacedItemSync,
-  type NamespacedRef,
-  parseNamespacedItem,
-  type RegistryBuildResult,
-  type RegistryValidationResult,
-  validateCustomRegistry
-} from "./customRegistry.js"
 
 export {
   handleMcpLine,

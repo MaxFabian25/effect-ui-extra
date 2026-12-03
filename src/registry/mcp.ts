@@ -1,14 +1,6 @@
 import { createInterface } from "node:readline"
-import { Schema } from "effect"
-import {
-  getRegistryItem,
-  listRegistryItems,
-  resolveRegistryTree
-} from "./catalog.js"
-import { formatItemDocs } from "./cli.js"
 import { encodePresetCode, listVisualPresets } from "./presets.js"
-import { decodePresetSpec, RegistryCategorySchema } from "./schema.js"
-import type { RegistryCategory } from "./schema.js"
+import { decodePresetSpec } from "./schema.js"
 import { PACKAGE_VERSION } from "./version.js"
 
 export interface JsonRpcRequest {
@@ -39,48 +31,6 @@ export interface McpToolDefinition {
 export const MCP_PROTOCOL_VERSION = "2024-11-05"
 
 export const MCP_TOOL_DEFINITIONS: ReadonlyArray<McpToolDefinition> = [
-  {
-    name: "list_items",
-    description:
-      "List styled Effect UI registry blueprints, optionally filtered by category or search text.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        category: {
-          type: "string",
-          enum: ["primitives", "layout", "data", "ai", "blocks"]
-        },
-        search: { type: "string" }
-      }
-    }
-  },
-  {
-    name: "search_items",
-    description:
-      "Search the Effect UI registry by name, title, or description.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        query: { type: "string" }
-      },
-      required: ["query"]
-    }
-  },
-  {
-    name: "view_items",
-    description:
-      "Return full metadata and source files for one or more registry items.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        names: {
-          type: "array",
-          items: { type: "string" }
-        }
-      },
-      required: ["names"]
-    }
-  },
   {
     name: "list_presets",
     description:
@@ -115,34 +65,6 @@ export const MCP_TOOL_DEFINITIONS: ReadonlyArray<McpToolDefinition> = [
     }
   },
   {
-    name: "get_item_docs",
-    description:
-      "Return exported symbols, file paths, dependencies, and install command for a registry item.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        name: { type: "string" }
-      },
-      required: ["name"]
-    }
-  },
-  {
-    name: "get_add_command",
-    description:
-      "Resolve transitive registry dependencies and return the exact `effect-ui add` CLI command.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        names: {
-          type: "array",
-          items: { type: "string" }
-        },
-        overwrite: { type: "boolean" }
-      },
-      required: ["names"]
-    }
-  },
-  {
     name: "get_audit_checklist",
     description:
       "Return the accessibility, rendered markup, SSR purity, and WCAG contrast audit checklist for Effect UI.",
@@ -157,14 +79,6 @@ const textResult = (payload: unknown, isError = false) => ({
   content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
   ...(isError ? { isError: true } : {})
 })
-
-const readStringArray = (value: unknown): ReadonlyArray<string> | undefined => {
-  if (!Array.isArray(value)) return undefined
-  if (!value.every((v) => typeof v === "string")) return undefined
-  return value
-}
-
-const isRegistryCategory = Schema.is(RegistryCategorySchema)
 
 const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -186,59 +100,6 @@ const parseJsonRpcRequest = (raw: unknown): JsonRpcRequest | undefined => {
 
 const callTool = (name: string, args: Record<string, unknown>) => {
   switch (name) {
-    case "list_items": {
-      const rawCat =
-        typeof args.category === "string" ? args.category : undefined
-      let category: RegistryCategory | undefined
-      if (rawCat !== undefined) {
-        if (!isRegistryCategory(rawCat)) {
-          return textResult({ error: `Invalid category: ${rawCat}` }, true)
-        }
-        category = rawCat
-      }
-      const search = typeof args.search === "string" ? args.search : undefined
-      const items = listRegistryItems({
-        category,
-        search
-      }).map((i) => ({
-        name: i.name,
-        title: i.title,
-        category: i.category,
-        description: i.description,
-        files: i.files.map((f) => f.path)
-      }))
-      return textResult({ count: items.length, items })
-    }
-    case "search_items": {
-      const query = typeof args.query === "string" ? args.query : ""
-      const items = listRegistryItems({ search: query }).map((i) => ({
-        name: i.name,
-        title: i.title,
-        category: i.category,
-        description: i.description
-      }))
-      return textResult({ query, count: items.length, items })
-    }
-    case "view_items": {
-      const names = readStringArray(args.names)
-      if (names === undefined || names.length === 0) {
-        return textResult(
-          { error: "Expected non-empty string array `names`." },
-          true
-        )
-      }
-      const found = []
-      const missing: Array<string> = []
-      for (const n of names) {
-        const item = getRegistryItem(n)
-        if (item === undefined) missing.push(n)
-        else found.push(item)
-      }
-      return textResult(
-        { items: found, missing },
-        missing.length > 0 && found.length === 0
-      )
-    }
     case "list_presets": {
       const presets = listVisualPresets().map((p) => ({
         name: p.name,
@@ -261,7 +122,7 @@ const callTool = (name: string, args: Record<string, unknown>) => {
         return textResult({
           code,
           spec,
-          applyCommand: `bunx effect-ui preset apply ${code}`
+          applyCommand: `bunx --no-install effect-ui preset apply ${code}`
         })
       } catch (err) {
         return textResult(
@@ -269,37 +130,6 @@ const callTool = (name: string, args: Record<string, unknown>) => {
           true
         )
       }
-    }
-    case "get_item_docs": {
-      const target = typeof args.name === "string" ? args.name : ""
-      const docs = formatItemDocs(target)
-      if (docs === undefined) {
-        return textResult({ error: `Unknown registry item: ${target}` }, true)
-      }
-      return textResult({ name: target, docs })
-    }
-    case "get_add_command": {
-      const names = readStringArray(args.names)
-      if (names === undefined || names.length === 0) {
-        return textResult(
-          { error: "Expected non-empty string array `names`." },
-          true
-        )
-      }
-      const overwrite = args.overwrite === true
-      const plan = resolveRegistryTree(names)
-      if (plan.missing.length > 0) {
-        return textResult(
-          { error: "Unknown registry items", missing: plan.missing },
-          true
-        )
-      }
-      const cmd = `bunx effect-ui add ${names.join(" ")}${overwrite ? " --overwrite" : ""}`
-      return textResult({
-        command: cmd,
-        resolvedItems: plan.items.map((i) => i.name),
-        dependencies: plan.dependencies
-      })
     }
     case "get_audit_checklist": {
       return textResult({

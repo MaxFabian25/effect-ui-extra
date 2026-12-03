@@ -135,7 +135,7 @@ import { AreaPicker, buildPaginationRange, Carousel, ColorPicker, DateTimePicker
 import { computeAutoScroll, computeVirtualGrid, firstDayOfWeek, moveGridFocus, replaceTextRange, stepMove2D, stepResizeBox, transferItem, valueToRatio } from "effect-ui-extra/direct"
 import { auditThemeContrast, DEFAULT_LIGHT_TOKENS, deltaEOK, resolveCssNamedColor, themeContrastPairs } from "effect-ui-extra/theme"
 import { isPointInSafePolygon, reduceCarousel, reduceScrollHandoff, sectorOf, solveSpring, springLinearEasing } from "effect-ui-extra/motion"
-import { decodePresetCode, encodePresetCode, generateIconModule, generatePresetCss, handleMcpRequest, listVisualPresets, parseNamespacedItem, REGISTRY_ITEMS, runCli, validateCustomRegistry } from "effect-ui-extra/registry"
+import { decodePresetCode, encodePresetCode, generatePresetCss, handleMcpRequest, listVisualPresets, MCP_TOOL_DEFINITIONS, runCli, VISUAL_PRESETS } from "effect-ui-extra/registry"
 
 const cssPath = Bun.resolveSync("effect-ui-extra/theme/effect-ui.css", import.meta.dir)
 const css = readFileSync(cssPath, "utf8")
@@ -151,7 +151,7 @@ if (typeof moveGridFocus !== "function" || typeof computeAutoScroll !== "functio
 if (auditThemeContrast(themeContrastPairs(DEFAULT_LIGHT_TOKENS)).length !== 0 || resolveCssNamedColor("rebeccapurple") === undefined || deltaEOK("#663399", "rebeccapurple") !== 0) throw new Error("theme failed")
 if (!springLinearEasing().easing.startsWith("linear(")) throw new Error("motion easing failed")
 if (solveSpring(0, 0, 1).position !== 0 || typeof reduceCarousel !== "function" || typeof reduceScrollHandoff !== "function" || sectorOf(40, 0, 4) !== 1 || !isPointInSafePolygon({ x: 150, y: 120 }, { x: 100, y: 100 }, { left: 200, top: 40, right: 300, bottom: 200 })) throw new Error("motion failed")
-if (REGISTRY_ITEMS.length < 82 || listVisualPresets().length !== 8 || decodePresetCode(encodePresetCode({ style: "luma", baseColor: "slate", accent: "blue", radius: "md" })).style !== "luma" || parseNamespacedItem("@acme/banner")?.namespace !== "@acme" || !generatePresetCss("luma").includes("@theme inline") || !generateIconModule("lucide").includes("lucide:check") || runCli(["--help"], ".").exitCode !== 0 || typeof validateCustomRegistry !== "function" || handleMcpRequest({ jsonrpc: "2.0", id: 1, method: "ping" })?.error !== undefined) throw new Error("registry failed")
+if (Object.keys(VISUAL_PRESETS).length !== 8 || listVisualPresets().length !== 8 || decodePresetCode(encodePresetCode({ style: "luma", baseColor: "slate", accent: "blue", radius: "md" })).style !== "luma" || !generatePresetCss("luma").includes("@theme inline") || !runCli(["--help"], ".").stdout.includes("Components come from shadcn-effect") || runCli(["add", "button"], ".").exitCode !== 1 || MCP_TOOL_DEFINITIONS.map((t) => t.name).join() !== "list_presets,compose_preset,get_audit_checklist" || handleMcpRequest({ jsonrpc: "2.0", id: 1, method: "ping" })?.error !== undefined) throw new Error("registry failed")
 
 console.log("CONSUMER_OK:${mode}")
 `
