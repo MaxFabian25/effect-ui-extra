@@ -123,6 +123,7 @@
     "check:docs": "bun scripts/gen-docs.ts --check",
     "check:consumer": "bun scripts/check-consumer.ts",
     "check:size": "bun scripts/check-size.ts",
+    "check:fluid-hover": "bun scripts/check-fluid-hover.ts",
     "doctor": "effect-doctor --strict .",
     "verify:faults": "bun scripts/verify-faults.ts",
     "verify": "bun run check && bun run lint && bun run format:check && bun run build && bun test && bun run check:docs && bun run check:consumer && bun run check:size && bun run doctor && bun run verify:faults"
@@ -139,6 +140,7 @@
     "happy-dom": "21.0.4",
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",
+    "playwright": "1.65.0",
     "typescript": "7.0.2"
   }
 }

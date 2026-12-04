@@ -401,6 +401,52 @@
   [role="slider"]:not(input[type="range"]),
   [role="group"][data-orientation] [data-index] { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; min-width: 1.5rem; min-height: 1.5rem; border: 2px solid var(--eui-primary); border-radius: var(--eui-radius-full); background-color: var(--eui-bg); cursor: grab; touch-action: none; }
 
+  /* Fluid hover: one highlight glides to the hovered link, else the keyboard-focused one, else aria-current.
+     Markup and gapless layout contract: README "Fluid hover". The highlight is a real span, not ::before,
+     because WebKit drops a pseudo-element's transition when a :has() rule re-checks its container. */
+  @supports (anchor-name: --a) {
+    [data-fluid-hover] {
+      position: relative;
+      isolation: isolate;
+      anchor-scope: --eui-fluid-hover;
+      --eui-fluid-hover-glide: 376ms;
+      --eui-fluid-hover-ease: linear(0, 0.0634, 0.1963, 0.345, 0.4841, 0.6034, 0.7006, 0.7772, 0.836, 0.8804, 0.9134, 0.9378, 0.9555, 0.9683, 0.9776, 0.9842, 0.9888, 0.9922, 0.9945, 0.9962, 0.9973, 0.9981, 0.9987, 0.9991, 0.9994, 0.9996, 0.9997, 0.9998, 0.9999, 0.9999, 0.9999, 1, 1);
+      --eui-fluid-hover-hold: 150ms;
+    }
+    [data-fluid-hover] > [data-fluid-hover-highlight] {
+      position: absolute; z-index: -1; pointer-events: none;
+      position-anchor: --eui-fluid-hover;
+      top: calc(anchor(top) + var(--eui-fluid-hover-inset-block, 0px));
+      bottom: calc(anchor(bottom) + var(--eui-fluid-hover-inset-block, 0px));
+      left: calc(anchor(left) + var(--eui-fluid-hover-inset-inline, 0px));
+      right: calc(anchor(right) + var(--eui-fluid-hover-inset-inline, 0px));
+      border-radius: var(--eui-radius-sm); background-color: var(--eui-muted);
+      transition: inset var(--eui-fluid-hover-glide) var(--eui-fluid-hover-ease), opacity 120ms ease-out;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      [data-fluid-hover] a:hover { anchor-name: --eui-fluid-hover; }
+      [data-fluid-hover]:not(:has(a:hover)) a:focus-visible { anchor-name: --eui-fluid-hover; }
+      [data-fluid-hover]:not(:has(a:hover, a:focus-visible)) a[aria-current]:not([aria-current="false"]) { anchor-name: --eui-fluid-hover; }
+      [data-fluid-hover]:hover:not(:has(a:hover)) > [data-fluid-hover-highlight] { transition-delay: var(--eui-fluid-hover-hold), 0s; }
+    }
+    @media not ((hover: hover) and (pointer: fine)) {
+      [data-fluid-hover] a:focus-visible { anchor-name: --eui-fluid-hover; }
+      [data-fluid-hover]:not(:has(a:focus-visible)) a[aria-current]:not([aria-current="false"]) { anchor-name: --eui-fluid-hover; }
+    }
+    [data-fluid-hover]:not(:has(a:hover, a:focus-visible, a[aria-current]:not([aria-current="false"]))) > [data-fluid-hover-highlight] {
+      opacity: 0;
+      transition: inset 0s 80ms, opacity 80ms ease-out;
+      transition-behavior: allow-discrete;
+    }
+    [data-fluid-hover]:hover:not(:has(a:hover, a:focus-visible, a[aria-current]:not([aria-current="false"]))) > [data-fluid-hover-highlight] {
+      transition-delay: calc(var(--eui-fluid-hover-hold) + 80ms), var(--eui-fluid-hover-hold);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      /* !important in the layer beats a site's unlayered --eui-fluid-hover-glide, so reduced motion always wins. */
+      [data-fluid-hover] { --eui-fluid-hover-glide: 0s !important; }
+    }
+  }
+
   @media (pointer: coarse) {
     :is(button:not([role]), [role="button"], input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select, [role="tab"], [role="menuitem"], [role="option"], [role="treeitem"] > span, [data-segmented-control] [role="radio"]) { min-height: 2.75rem; }
     [data-pagination] button, [data-carousel-indicators] button { min-width: 2.75rem; min-height: 2.75rem; }
