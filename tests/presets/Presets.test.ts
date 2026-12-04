@@ -286,6 +286,9 @@ describe("effect-ui-extra theme CLI", () => {
   it("prints help that sends readers to shadcn-effect and lists only the kept commands", () => {
     const res = runCli(["--help"], tmpdir())
     expect(res.exitCode).toBe(0)
+    expect(res.stdout).toStartWith(
+      "effect-ui-extra — audited theme presets, agent setup prompt and MCP server for effect/ui\n"
+    )
     expect(res.stdout).toContain(`\n${SHADCN_EFFECT_LINE}\n`)
     const commands = res.stdout
       .split("Commands:\n")[1]
@@ -319,6 +322,49 @@ describe("effect-ui-extra theme CLI", () => {
         expect(stderr).toContain(`\n${SHADCN_EFFECT_LINE}\n`)
         expect(stderr).toContain("\nCommands:\n")
         expect(listFiles(dir)).toEqual(["registry.json"])
+      })
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS
+  )
+
+  it.each(
+    [
+      ["init"],
+      ["init", "--preset", "lyra"],
+      ["info"],
+      ["prompt"],
+      ["preset"],
+      ["preset", "apply"],
+      ["preset", "apply", "nova"],
+      ["preset", "encode"],
+      ["preset", "decode"],
+      ["mcp"]
+    ].flatMap((argv) => [[[...argv, "--help"]], [[...argv, "-h"]]])
+  )(
+    "%p prints its usage, exits 0 and changes no file in an initialized app",
+    (argv) => {
+      withTmp((dir) => {
+        expect(
+          runCli(["preset", "apply", "v1-sera-slate-emerald-lg"], dir).exitCode
+        ).toBe(0)
+        const snapshot = () =>
+          listFiles(dir).map((file) => [
+            file,
+            readFileSync(join(dir, file), "utf8")
+          ])
+        const before = snapshot()
+        const proc = Bun.spawnSync(["bun", CLI_ENTRY, ...argv], {
+          cwd: dir,
+          stdin: "ignore"
+        })
+        expect({
+          exitCode: proc.exitCode,
+          stderr: proc.stderr.toString()
+        }).toEqual({ exitCode: 0, stderr: "" })
+        expect(proc.stdout.toString()).toStartWith(
+          `Usage: effect-ui-extra ${argv[0]}`
+        )
+        expect(snapshot()).toEqual(before)
       })
     },
     SUBPROCESS_TEST_TIMEOUT_MS
