@@ -6,22 +6,23 @@ const EFFECT_PEER_RANGE = "^4.2.0"
 
 const REPO_URL = "https://github.com/MaxFabian25/effect-ui-extra.git"
 
-// npm has an unrelated package named `effect-ui`. `--no-install` makes bunx
-// fail instead of fetching and running it when this package is not installed.
-const CLI = "bunx --no-install effect-ui"
+// The bin has the package's name, so bunx resolves it to this package with or
+// without a local install.
+const CLI = "bunx effect-ui-extra"
 
 const SHADCN_EFFECT_GUIDE =
   "https://github.com/shadcn-labs/shadcn-effect/blob/main/src/docs/installation.md"
 const SHADCN_EFFECT_INIT = "https://shadcn-effect.com/r/init.json"
 
-const PROMPT_USAGE = "Usage: effect-ui prompt [style|v1-code] [--dir <path>]"
+const PROMPT_USAGE =
+  "Usage: effect-ui-extra prompt [style|v1-code] [--dir <path>]"
 
 export const PROMPT_HELP = `${PROMPT_USAGE}
 
 Prints setup instructions for a coding agent with the preset and theme
 directory filled in. Pass a style (vega, nova, maia, lyra, mira, luma, rhea,
-sera) or a code from \`effect-ui preset encode\`, such as v1-nova-slate-blue-md.
-Defaults match \`effect-ui init\`: nova, src/ui.
+sera) or a code from \`effect-ui-extra preset encode\`, such as
+v1-nova-slate-blue-md. Defaults match \`effect-ui-extra init\`: nova, src/ui.
 `
 
 export interface AgentPromptOptions {
@@ -45,7 +46,7 @@ const decodePresetChoice = (raw: string): PresetChoice => {
     return { kind: "style", style: decodePresetName(raw) }
   } catch (err) {
     throw new Error(
-      `Invalid preset "${raw}". Pass a style (vega, nova, maia, lyra, mira, luma, rhea, sera) or a code from \`effect-ui preset encode\`, such as v1-nova-slate-blue-md.\n${errorDetail(err)}`
+      `Invalid preset "${raw}". Pass a style (vega, nova, maia, lyra, mira, luma, rhea, sera) or a code from \`effect-ui-extra preset encode\`, such as v1-nova-slate-blue-md.\n${errorDetail(err)}`
     )
   }
 }
@@ -62,13 +63,13 @@ const rejectOption = (arg: string): never => {
   const hint = isValueFlag(name)
     ? `Write ${name} <value> with a space instead of "=".`
     : ENCODE_FLAGS.has(name)
-      ? `prompt takes a preset code instead. Build one with \`effect-ui preset encode ${name} ...\` and pass the code.`
+      ? `prompt takes a preset code instead. Build one with \`effect-ui-extra preset encode ${name} ...\` and pass the code.`
       : PROMPT_USAGE
-  throw new Error(`Unknown option "${arg}" for effect-ui prompt. ${hint}`)
+  throw new Error(`Unknown option "${arg}" for effect-ui-extra prompt. ${hint}`)
 }
 
 /**
- * Parses `effect-ui prompt` arguments strictly: one optional preset, and
+ * Parses `effect-ui-extra prompt` arguments strictly: one optional preset, and
  * `--dir` at most once with a value. Anything else throws a message naming
  * the input.
  */
@@ -103,8 +104,9 @@ export const parsePromptArgs = (
   return { kind: "prompt", preset, dir: values.get("--dir") }
 }
 
+// `=` stays out of the safe set: zsh expands a leading `=word` to a command path.
 const shellQuote = (value: string): string =>
-  /^[\w./@%+=:,-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`
+  /^[\w./@%+:,-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`
 
 /**
  * Formats a prompt a coding agent can follow to install effect-ui-extra in an
@@ -133,7 +135,7 @@ export const formatAgentPrompt = (options?: AgentPromptOptions): string => {
   return [
     `Set up effect-ui-extra in my application with ${presetLabel}.`,
     "",
-    "effect-ui-extra is a companion toolkit for effect/ui on Bun and Effect 4: accessibility checks, page helpers, headless widgets, motion and 8 contrast-audited theme presets. Its effect-ui CLI writes the theme. Components come from shadcn-effect, a port of shadcn/ui onto effect/ui/kit.",
+    "effect-ui-extra is a companion toolkit for effect/ui on Bun and Effect 4: accessibility checks, page helpers, headless widgets, motion and 8 contrast-audited theme presets. Its effect-ui-extra CLI writes the theme. Components come from shadcn-effect, a port of shadcn/ui onto effect/ui/kit.",
     "",
     "1. Install the package pinned to the current commit on main, with Effect 4 as its peer:",
     `   git ls-remote ${REPO_URL} refs/heads/main`,
@@ -147,6 +149,6 @@ export const formatAgentPrompt = (options?: AgentPromptOptions): string => {
     `   ${CLI} preset apply ${choice.kind === "code" ? choice.code : style} --format shadcn`,
     `7. If you support MCP, register \`${CLI} mcp\` as a stdio server so you can list and compose presets and read the audit checklist as tools.`,
     "",
-    `Import effect-ui-extra by subpath (effect-ui-extra/widgets, effect-ui-extra/page, effect-ui-extra/a11y) instead of the root entry. Change the preset later with \`${CLI} preset apply <style|code>\` instead of editing \`${dir}/theme.css\` by hand. Finish by running \`${CLI} info\` and the audit gates from AGENTS.md under bun test.`
+    `Import effect-ui-extra by subpath (effect-ui-extra/widgets, effect-ui-extra/page, effect-ui-extra/a11y, effect-ui-extra/presets) instead of the root entry. Change the preset later with \`${CLI} preset apply <style|code>\` instead of editing \`${dir}/theme.css\` by hand. Finish by running \`${CLI} info\` and the audit gates from AGENTS.md under bun test.`
   ].join("\n")
 }

@@ -25,8 +25,8 @@ const TARGETS: ReadonlyArray<SizeTarget> = [
   },
   { key: "effect-ui-extra/motion", entry: "src/motion/index.ts", kind: "ts" },
   {
-    key: "effect-ui-extra/registry",
-    entry: "src/registry/index.ts",
+    key: "effect-ui-extra/presets",
+    entry: "src/presets/index.ts",
     kind: "ts"
   }
 ]

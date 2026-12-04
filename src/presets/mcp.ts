@@ -122,7 +122,7 @@ const callTool = (name: string, args: Record<string, unknown>) => {
         return textResult({
           code,
           spec,
-          applyCommand: `bunx --no-install effect-ui preset apply ${code}`
+          applyCommand: `bunx effect-ui-extra preset apply ${code}`
         })
       } catch (err) {
         return textResult(
@@ -168,7 +168,7 @@ const callTool = (name: string, args: Record<string, unknown>) => {
 }
 
 /**
- * Pure JSON-RPC 2.0 dispatcher for the `effect-ui mcp` server. Returns `null`
+ * Pure JSON-RPC 2.0 dispatcher for the `effect-ui-extra mcp` server. Returns `null`
  * for notifications that expect no response.
  */
 export const handleMcpRequest = (raw: unknown): JsonRpcResponse | null => {
@@ -195,7 +195,7 @@ export const handleMcpRequest = (raw: unknown): JsonRpcResponse | null => {
           protocolVersion: MCP_PROTOCOL_VERSION,
           capabilities: { tools: {} },
           serverInfo: {
-            name: "effect-ui-registry",
+            name: "effect-ui-extra",
             version: PACKAGE_VERSION
           }
         }
@@ -245,7 +245,7 @@ export const handleMcpLine = (line: string): string | null => {
   return res === null ? null : JSON.stringify(res)
 }
 
-/** Runs the `effect-ui mcp` JSON-RPC 2.0 server over line-delimited stdio. */
+/** Runs the `effect-ui-extra mcp` JSON-RPC 2.0 server over line-delimited stdio. */
 export const runMcpServer = async (
   input: NodeJS.ReadableStream = process.stdin,
   output: NodeJS.WritableStream = process.stdout
