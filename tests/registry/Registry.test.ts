@@ -1,55 +1,28 @@
-import type { Component } from "effect/ui"
-import type { Html } from "effect/ui/html"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "bun:test"
-import { Effect, Layer, Schema } from "effect"
-import { TestClock } from "effect/testing"
+import { Schema } from "effect"
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
-  symlinkSync,
   writeFileSync
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { join, relative, resolve } from "node:path"
 import {
-  A11yFocus,
-  checkAccessibleNames,
-  checkMarkup
-} from "../../src/a11y/index.js"
-import { checkServer } from "../../src/page/index.js"
-import {
-  buildCustomRegistry,
   composeVisualPreset,
   decodePresetCode,
   decodeProjectUiConfig,
   encodePresetCode,
   generateCustomPresetCss,
-  generateIconModule,
   generatePresetCss,
   handleMcpLine,
   handleMcpRequest,
-  listRegistryItems,
   listVisualPresets,
-  loadNamespacedItemSync,
-  MCP_TOOL_DEFINITIONS,
-  REGISTRY_ITEMS,
-  resolveRegistryTree,
-  runAdd,
-  runAddAsync,
-  runApply,
   runCli,
-  runDiff,
-  runIconPack,
-  runInfo,
-  runInit,
-  runPreset,
-  validateCustomRegistry,
-  writeProjectUiConfig
+  VISUAL_PRESETS
 } from "../../src/registry/index.js"
 import type { JsonRpcResponse } from "../../src/registry/index.js"
 import {
@@ -58,52 +31,12 @@ import {
 } from "../../src/theme/index.js"
 
 const ROOT = resolve(import.meta.dir, "../..")
+const CLI_ENTRY = join(ROOT, "src/cli/index.ts")
+// Each removed command starts a Bun process; 5 s is too short on a loaded machine.
+const SUBPROCESS_TEST_TIMEOUT_MS = 30_000
 
-const playLayer = Layer.mergeAll(
-  TestHost.layer(),
-  A11yFocus.layer,
-  TestClock.layer()
-)
-
-type PlayServices = Layer.Success<typeof playLayer>
-
-const runPlay = <A, E>(eff: Effect.Effect<A, E, PlayServices>) =>
-  Effect.runPromise(eff.pipe(Effect.provide(playLayer)))
-
-type DynamicHtmlComponent<Props> = Component.Members<
-  string,
-  Props,
-  unknown,
-  unknown,
-  unknown,
-  never,
-  Html.Elements,
-  unknown
->
-
-const isDynamicHtmlComponent = <Props>(
-  value: unknown
-): value is DynamicHtmlComponent<Props> =>
-  typeof value === "function" &&
-  "name" in value &&
-  typeof Reflect.get(value, "name") === "string"
-
-const importComponent = async <Props>(
-  filePath: string,
-  exportName: string
-): Promise<DynamicHtmlComponent<Props>> => {
-  const mod: unknown = await import(filePath)
-  if (typeof mod !== "object" || mod === null) {
-    throw new Error(`Expected module object from ${filePath}`)
-  }
-  const exported: unknown = Reflect.get(mod, exportName)
-  if (!isDynamicHtmlComponent<Props>(exported)) {
-    throw new Error(
-      `Expected Effect UI component export "${exportName}" from ${filePath}`
-    )
-  }
-  return exported
-}
+const SHADCN_EFFECT_LINE =
+  "Components come from shadcn-effect: bunx shadcn@latest add @shadcn-effect/<name> (https://shadcn-effect.com)."
 
 const McpContentSchema = Schema.Struct({
   content: Schema.Array(Schema.Struct({ text: Schema.String }))
@@ -122,6 +55,32 @@ const readMcpText = (res: JsonRpcResponse | null): string => {
   if (first === undefined) throw new Error("Expected MCP text content")
   return first.text
 }
+
+const callTool = (name: string, args: Record<string, unknown> = {}) =>
+  handleMcpRequest({
+    jsonrpc: "2.0",
+    id: name,
+    method: "tools/call",
+    params: { name, arguments: args }
+  })
+
+const withTmp = <A>(f: (dir: string) => A): A => {
+  const dir = mkdtempSync(join(tmpdir(), "effect-ui-cli-"))
+  try {
+    return f(dir)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const listFiles = (dir: string): ReadonlyArray<string> =>
+  readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(dir, join(entry.parentPath, entry.name)))
+    .sort()
+
+const readJson = (path: string): unknown =>
+  JSON.parse(readFileSync(path, "utf8"))
 
 describe("Visual presets WCAG 2.1 AA audit", () => {
   it("audits all 8 visual presets and composed accent/baseColor presets with zero contrast failures", () => {
@@ -165,96 +124,79 @@ describe("Visual presets WCAG 2.1 AA audit", () => {
       expect(generateCustomPresetCss(code)).toContain(code)
     }
   })
+
+  it("keeps VISUAL_PRESETS and every style's theme CSS byte-identical to 0.5.1", () => {
+    // SHA-256 of each output at b80a1a7 (0.5.1). effect-visual imports
+    // VISUAL_PRESETS, so change a hash only with a deliberate preset change.
+    const sha256 = (text: string) =>
+      new Bun.CryptoHasher("sha256").update(text).digest("hex")
+    const actual: Record<string, string> = {
+      VISUAL_PRESETS: sha256(JSON.stringify(VISUAL_PRESETS)),
+      ...Object.fromEntries(
+        listVisualPresets().map((p) => [
+          p.name,
+          sha256(generatePresetCss(p.name))
+        ])
+      ),
+      "v1-rhea-stone-violet-lg": sha256(
+        generateCustomPresetCss(decodePresetCode("v1-rhea-stone-violet-lg"))
+      )
+    }
+    expect(actual).toEqual({
+      VISUAL_PRESETS:
+        "b6e4a6c4b98591dc25367202f8cc674e98b6f9c897151be65c0a853cf56a9829",
+      nova: "2eea230a933eda4c4a4b9e78ae426cde6ec4d3de3102117bad4088525301d291",
+      vega: "e563d99c99e9658d191f9acab552f51e11ca785d7787af591ff4f25cd1e61486",
+      maia: "b2994d0b8d100eced573bdae7b53f8be14d7bf768348d4e121c882230f6a1287",
+      lyra: "58c0c77a3d0b35fe96f7900e9245a70974fae0035bb0d7f8f8dc47315efe7bb5",
+      mira: "e5cb9639b7184b7ba0803e91e76f9b240bba56fa24b97b1ed41aae740dd321fe",
+      luma: "4a985209020f98081c45ef25dd82aba962acf40299ba58aedfb756ca1041c7ad",
+      rhea: "3c847379d918c1ff92be945fd4913be34933b46ba95dd082320e830132b4464d",
+      sera: "486521daa001f7ecf1dee266adc917b4a332ebf12605908e651b6fd9a3b02869",
+      "v1-rhea-stone-violet-lg":
+        "cd54b9136dc4da104442c4688ed5df1a4b44806af195a4d014b994e81679e04f"
+    })
+  })
 })
 
-describe("Registry catalog and CLI workflow", () => {
-  it("resolves transitive registry dependencies cleanly and supports init, add, preset, diff, list, view", () => {
-    const plan = resolveRegistryTree(["block-dashboard", "block-ai-chat"])
-    expect(plan.missing).toEqual([])
-    const names = plan.items.map((i) => i.name)
-    expect(names.indexOf("cn")).toBeLessThan(names.indexOf("sidebar"))
-    expect(names.indexOf("sidebar")).toBeLessThan(
-      names.indexOf("block-dashboard")
-    )
-    expect(names.indexOf("code-block")).toBeLessThan(
-      names.indexOf("block-ai-chat")
-    )
-    expect(listRegistryItems({ category: "ai" }).length).toBe(8)
-    expect(listRegistryItems({ category: "blocks" }).length).toBe(9)
-    expect(REGISTRY_ITEMS.length).toBe(82)
-
-    const tmp = mkdtempSync(join(tmpdir(), "effect-ui-cli-"))
-    try {
-      const initRes = runInit(tmp, {
-        preset: "mira",
-        dir: "src/ui",
-        iconPack: "lucide"
+describe("effect-ui theme CLI", () => {
+  it("init in an empty folder writes exactly the theme CSS and effect-ui.json", () => {
+    withTmp((dir) => {
+      const res = runCli(["init", "--preset", "mira", "--dir", "app/ui"], dir)
+      expect(res).toEqual({
+        exitCode: 0,
+        stdout:
+          "Initialized effect-ui (mira) -> app/ui/theme.css, effect-ui.json\n",
+        stderr: ""
       })
-      expect(initRes.preset).toBe("mira")
-      expect(initRes.iconPack).toBe("lucide")
-      expect(existsSync(join(tmp, "effect-ui.json"))).toBe(true)
-      expect(existsSync(join(tmp, "src/ui/theme.css"))).toBe(true)
-      expect(existsSync(join(tmp, "src/ui/icons.ts"))).toBe(true)
-      expect(existsSync(join(tmp, "src/ui/cn.ts"))).toBe(true)
-      expect(readFileSync(join(tmp, "src/ui/icons.ts"), "utf8")).toContain(
-        "lucide:chevron-down"
+      expect(listFiles(dir)).toEqual(["app/ui/theme.css", "effect-ui.json"])
+      expect(readFileSync(join(dir, "app/ui/theme.css"), "utf8")).toBe(
+        generatePresetCss("mira")
+      )
+      expect(readJson(join(dir, "effect-ui.json"))).toEqual({
+        preset: "mira",
+        dir: "app/ui",
+        cssPath: "app/ui/theme.css"
+      })
+    })
+  })
+
+  it("applies styles and preset codes, and info reports them", () => {
+    withTmp((dir) => {
+      expect(runCli(["init"], dir).exitCode).toBe(0)
+      expect(runCli(["info"], dir).stdout).toBe(
+        "Preset: nova\nDirectory: src/ui (CSS: src/ui/theme.css)\n"
       )
 
-      // Switch icon pack to tabler
-      const iconSwitch = runIconPack(tmp, "tabler")
-      expect(iconSwitch.iconPack).toBe("tabler")
-      expect(readFileSync(join(tmp, "src/ui/icons.ts"), "utf8")).toContain(
-        "tabler:chevron-down"
-      )
-      expect(generateIconModule("inline-svg")).toContain(
-        'ICON_PACK = "inline-svg"'
-      )
-
-      const addRes = runAdd(tmp, ["button", "sidebar"])
-      expect(addRes.missing).toEqual([])
-      expect(addRes.addedItems).toEqual(["cn", "button", "kbd", "sidebar"])
-      expect(addRes.skippedFiles).toContain("src/ui/cn.ts")
-
-      // Clean diff right after add
-      expect(runDiff(tmp).every((d) => d.status === "same")).toBe(true)
-
-      // Mutate local button.ts and verify diff catches it
-      const btnPath = join(tmp, "src/ui/button.ts")
-      writeFileSync(
-        btnPath,
-        `${readFileSync(btnPath, "utf8")}\n// local tweak\n`,
-        "utf8"
-      )
-      const diffs = runDiff(tmp, ["button"])
-      expect(
-        diffs.some(
-          (d) => d.status === "modified" && d.path === "src/ui/button.ts"
-        )
-      ).toBe(true)
-
-      // Preset switch updates theme.css
-      const pRes = runPreset(tmp, "lyra")
-      expect(pRes.preset).toBe("lyra")
-      expect(readFileSync(join(tmp, "src/ui/theme.css"), "utf8")).toContain(
-        "preset: lyra"
+      expect(runCli(["preset", "apply", "lyra"], dir)).toEqual({
+        exitCode: 0,
+        stdout: 'Applied preset "lyra" -> src/ui/theme.css\n',
+        stderr: ""
+      })
+      expect(readFileSync(join(dir, "src/ui/theme.css"), "utf8")).toBe(
+        generatePresetCss("lyra")
       )
 
-      // CLI entrypoints
-      expect(runCli(["list", "--category", "ai"], tmp).exitCode).toBe(0)
-      expect(runCli(["search", "chart-pie"], tmp).stdout).toContain("chart-pie")
-      expect(runCli(["docs", "tabs"], tmp).stdout).toContain("styledTabs")
-      expect(runCli(["info"], tmp).stdout).toContain(
-        "Modified".toLowerCase().slice(0, 8)
-      )
-      expect(runInfo(tmp).modifiedCount).toBe(1)
-
-      // apply skips locally modified button.ts unless force=true
-      const softApply = runApply(tmp)
-      expect(softApply.skippedModified).toContain("src/ui/button.ts")
-      const forceApply = runApply(tmp, { force: true })
-      expect(forceApply.updatedFiles).toContain("src/ui/button.ts")
-
-      // Preset code encode/decode/apply via CLI
       const encoded = runCli(
         [
           "preset",
@@ -268,578 +210,227 @@ describe("Registry catalog and CLI workflow", () => {
           "--radius",
           "lg"
         ],
-        tmp
+        dir
       )
-      expect(encoded.exitCode).toBe(0)
-      const code = encoded.stdout.trim()
-      expect(code).toBe("v1-sera-slate-emerald-lg")
-      expect(runCli(["preset", "decode", code], tmp).exitCode).toBe(0)
-      expect(runCli(["preset", "apply", code], tmp).exitCode).toBe(0)
-      expect(readFileSync(join(tmp, "src/ui/theme.css"), "utf8")).toContain(
-        code
-      )
-
-      expect(runCli(["view", "data-table"], tmp).exitCode).toBe(0)
-      expect(runCli(["add", "does-not-exist"], tmp).exitCode).toBe(1)
-      expect(runCli(["preset", "list"], tmp).exitCode).toBe(0)
-    } finally {
-      rmSync(tmp, { recursive: true, force: true })
-    }
-  })
-
-  it("compiles all 82 materialized blueprints and icons.ts under strict TypeScript and passes live HtmlPlay + SSR + markup checks", async () => {
-    const tmp = mkdtempSync(join(tmpdir(), "effect-ui-compile-"))
-    try {
-      runInit(tmp, { preset: "nova", dir: "src/ui" })
-      const allNames = REGISTRY_ITEMS.map((i) => i.name)
-      const added = runAdd(tmp, allNames, { overwrite: true })
-      expect(added.missing).toEqual([])
-      expect(added.addedItems.length).toBe(REGISTRY_ITEMS.length)
-
-      // Wire node_modules symlinks so tsc checks against real Effect + Effect UI + effect-ui-extra
-      const nm = join(tmp, "node_modules")
-      mkdirSync(nm, { recursive: true })
-      for (const dep of ["effect", "@effect", "typescript", "@types"]) {
-        const src = resolve(ROOT, "node_modules", dep)
-        if (existsSync(src)) symlinkSync(src, join(nm, dep))
-      }
-      symlinkSync(ROOT, join(nm, "effect-ui-extra"))
-
-      writeFileSync(
-        join(tmp, "package.json"),
-        JSON.stringify(
-          { name: "registry-compile-smoke", type: "module" },
-          null,
-          2
-        )
-      )
-      writeFileSync(
-        join(tmp, "tsconfig.json"),
-        JSON.stringify(
-          {
-            compilerOptions: {
-              target: "ES2022",
-              module: "NodeNext",
-              moduleResolution: "NodeNext",
-              lib: ["ES2022", "DOM"],
-              strict: true,
-              exactOptionalPropertyTypes: true,
-              noUncheckedIndexedAccess: true,
-              skipLibCheck: true,
-              noEmit: true
-            },
-            include: ["src/ui/**/*.ts"]
-          },
-          null,
-          2
-        )
-      )
-
-      const tsc = Bun.spawnSync(
-        [resolve(ROOT, "node_modules/.bin/tsc"), "--noEmit"],
-        {
-          cwd: tmp,
-          stdout: "pipe",
-          stderr: "pipe"
-        }
-      )
-      if (tsc.exitCode !== 0) {
-        throw new Error(
-          `Materialized registry failed strict tsc:\n${tsc.stdout.toString()}\n${tsc.stderr.toString()}`
-        )
-      }
-
-      // Live behavioral & SSR checks on materialized components
-      const DataTable = await importComponent<{
-        readonly label: string
-        readonly selectable: boolean
-        readonly columns: ReadonlyArray<{
-          readonly key: string
-          readonly header: string
-        }>
-        readonly rows: ReadonlyArray<{
-          readonly id: string
-          readonly cells: Readonly<Record<string, string>>
-        }>
-      }>(join(tmp, "src/ui/dataTable.ts"), "DataTable")
-      const Questionnaire = await importComponent<{
-        readonly label: string
-        readonly questions: ReadonlyArray<{
-          readonly id: string
-          readonly title: string
-          readonly choices: ReadonlyArray<{
-            readonly id: string
-            readonly label: string
-          }>
-        }>
-      }>(join(tmp, "src/ui/questionnaire.ts"), "Questionnaire")
-      const DashboardBlock = await importComponent<Record<string, never>>(
-        join(tmp, "src/ui/blocks/dashboard.ts"),
-        "DashboardBlock"
-      )
-      const AuthBlock = await importComponent<Record<string, never>>(
-        join(tmp, "src/ui/blocks/auth.ts"),
-        "AuthBlock"
-      )
-      const AiChatBlock = await importComponent<Record<string, never>>(
-        join(tmp, "src/ui/blocks/aiChat.ts"),
-        "AiChatBlock"
-      )
-      const SettingsBlock = await importComponent<Record<string, never>>(
-        join(tmp, "src/ui/blocks/settings.ts"),
-        "SettingsBlock"
-      )
-      const SignupBlock = await importComponent<Record<string, never>>(
-        join(tmp, "src/ui/blocks/signup.ts"),
-        "SignupBlock"
-      )
-      const OtpBlock = await importComponent<Record<string, never>>(
-        join(tmp, "src/ui/blocks/otp.ts"),
-        "OtpBlock"
-      )
-      const SidebarInsetBlock = await importComponent<Record<string, never>>(
-        join(tmp, "src/ui/blocks/sidebarInset.ts"),
-        "SidebarInsetBlock"
-      )
-      const SidebarIconsBlock = await importComponent<Record<string, never>>(
-        join(tmp, "src/ui/blocks/sidebarIcons.ts"),
-        "SidebarIconsBlock"
-      )
-      const CalendarPresetsBlock = await importComponent<Record<string, never>>(
-        join(tmp, "src/ui/blocks/calendarPresets.ts"),
-        "CalendarPresetsBlock"
-      )
-
-      await runPlay(
-        Effect.gen(function* () {
-          yield* checkServer(DashboardBlock, {})
-          yield* checkServer(AuthBlock, {})
-          yield* checkServer(AiChatBlock, {})
-          const settingsRendered = yield* checkServer(SettingsBlock, {})
-          yield* checkServer(SignupBlock, {})
-          yield* checkServer(OtpBlock, {})
-          yield* checkServer(SidebarInsetBlock, {})
-          yield* checkServer(SidebarIconsBlock, {})
-          yield* checkServer(CalendarPresetsBlock, {})
-
-          yield* checkMarkup(settingsRendered.html)
-
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const play = yield* HtmlPlay.make(SettingsBlock, {})
-              const alerts = HtmlLocator.role("switch", {
-                name: "Email alerts"
-              })
-              yield* play.expect(alerts).toHaveAttribute("aria-checked", "true")
-              yield* play.click(alerts)
-              yield* play
-                .expect(alerts)
-                .toHaveAttribute("aria-checked", "false")
-              yield* play.expect(HtmlLocator.role("status")).toHaveText("")
-            })
-          )
-
-          // Interactive DataTable sort + filter + selection
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const play = yield* HtmlPlay.make(DataTable, {
-                label: "Invoices",
-                selectable: true,
-                columns: [
-                  { key: "id", header: "ID" },
-                  { key: "customer", header: "Customer" }
-                ],
-                rows: [
-                  { id: "1", cells: { id: "INV-2", customer: "Beta" } },
-                  { id: "2", cells: { id: "INV-1", customer: "Alpha" } }
-                ]
-              })
-              yield* checkAccessibleNames(play)
-              const sortBtn = HtmlLocator.role("button", { name: "Customer" })
-              yield* play.click(sortBtn)
-              const selectRow = HtmlLocator.role("checkbox", {
-                name: "Select row 1"
-              })
-              yield* play.click(selectRow)
-            })
-          )
-
-          // Interactive Questionnaire validation + step progression
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const play = yield* HtmlPlay.make(Questionnaire, {
-                label: "Setup",
-                questions: [
-                  {
-                    id: "q1",
-                    title: "Pick preset",
-                    choices: [
-                      { id: "nova", label: "Nova" },
-                      { id: "mira", label: "Mira" }
-                    ]
-                  }
-                ]
-              })
-              yield* checkAccessibleNames(play)
-              const submit = HtmlLocator.role("button", { name: "Submit" })
-              yield* play.click(submit)
-              yield* play
-                .expect(HtmlLocator.role("alert"))
-                .toHaveText("Select an option to continue.")
-              yield* play.click(HtmlLocator.role("radio", { name: "Nova" }))
-              yield* play.click(submit)
-            })
-          )
-        })
-      )
-    } finally {
-      rmSync(tmp, { recursive: true, force: true })
-    }
-  }, 45_000)
-
-  it("validates, builds, and consumes local and remote namespaced custom registries via API and CLI", async () => {
-    const tmp = mkdtempSync(join(tmpdir(), "effect-ui-custom-reg-"))
-    try {
-      const validManifest = {
-        name: "acme-ui",
-        homepage: "https://acme.example",
-        items: [
-          {
-            name: "acme-banner",
-            title: "Acme Banner",
-            category: "primitives",
-            description: "Company announcement banner.",
-            registryDependencies: ["cn"],
-            dependencies: ["effect"],
-            files: [
-              { path: "acmeBanner.ts", content: "export const banner = 'ok'\n" }
-            ]
-          }
-        ]
-      }
-      const manifestPath = join(tmp, "registry.json")
-      writeFileSync(
-        manifestPath,
-        JSON.stringify(validManifest, null, 2),
-        "utf8"
-      )
-
-      const validRes = validateCustomRegistry(tmp)
-      expect(validRes.valid).toBe(true)
-      expect(validRes.errors).toEqual([])
-
-      const outDir = join(tmp, "dist/registry")
-      const built = buildCustomRegistry(tmp, outDir)
-      expect(built.ok).toBe(true)
-      expect(built.itemCount).toBe(1)
-      expect(existsSync(join(outDir, "index.json"))).toBe(true)
-      expect(existsSync(join(outDir, "items/acme-banner.json"))).toBe(true)
-
-      expect(runCli(["registry", "validate"], tmp).exitCode).toBe(0)
+      expect(encoded.stdout).toBe("v1-sera-slate-emerald-lg\n")
       expect(
-        runCli(["registry", "build", "--out", "built"], tmp).exitCode
-      ).toBe(0)
-      expect(runCli(["icon-pack", "lucide"], tmp).exitCode).toBe(0)
+        runCli(["preset", "decode", "v1-sera-slate-emerald-lg"], dir).stdout
+      ).toBe(
+        '{"style":"sera","baseColor":"slate","accent":"emerald","radius":"lg"}\n'
+      )
 
-      // Consume @acme/acme-banner from the local built registry
-      runInit(tmp, { preset: "nova", dir: "src/ui" })
-      writeProjectUiConfig(tmp, {
-        preset: "nova",
+      expect(
+        runCli(["preset", "apply", "v1-sera-slate-emerald-lg"], dir).exitCode
+      ).toBe(0)
+      expect(readFileSync(join(dir, "src/ui/theme.css"), "utf8")).toBe(
+        generateCustomPresetCss(decodePresetCode("v1-sera-slate-emerald-lg"))
+      )
+      expect(readJson(join(dir, "effect-ui.json"))).toEqual({
+        preset: "sera",
         dir: "src/ui",
         cssPath: "src/ui/theme.css",
-        iconPack: "inline-svg",
-        installed: ["cn"],
-        registries: {
-          "@acme": "./built",
-          "@remote": "https://acme.example/r/{name}.json"
-        }
+        presetCode: "v1-sera-slate-emerald-lg"
       })
-      const localInstall = runAdd(tmp, ["@acme/acme-banner"])
-      expect(localInstall.missing).toEqual([])
-      expect(existsSync(join(tmp, "src/ui/acmeBanner.ts"))).toBe(true)
+      expect(runCli(["info"], dir).stdout).toBe(
+        "Preset: sera (v1-sera-slate-emerald-lg)\nDirectory: src/ui (CSS: src/ui/theme.css)\n"
+      )
 
-      // Consume @remote/remote-pill via mocked HTTPS fetch
-      const remoteItem = {
-        name: "remote-pill",
-        title: "Remote Pill",
-        category: "primitives",
-        description: "Fetched over HTTPS.",
-        registryDependencies: ["cn"],
-        dependencies: ["effect"],
-        files: [
-          { path: "remotePill.ts", content: "export const pill = 'remote'\n" }
-        ]
-      }
-      const remoteInstall = await runAddAsync(tmp, ["@remote/remote-pill"], {
-        fetchImpl: async (url) => {
-          const urlStr =
-            typeof url === "string"
-              ? url
-              : url instanceof URL
-                ? url.href
-                : url.url
-          expect(urlStr).toBe("https://acme.example/r/remote-pill.json")
-          return new Response(JSON.stringify(remoteItem), { status: 200 })
-        }
+      // A plain style drops the stored code again.
+      expect(runCli(["preset", "apply", "nova"], dir).exitCode).toBe(0)
+      expect(readJson(join(dir, "effect-ui.json"))).toEqual({
+        preset: "nova",
+        dir: "src/ui",
+        cssPath: "src/ui/theme.css"
       })
-      expect(remoteInstall.missing).toEqual([])
-      expect(existsSync(join(tmp, "src/ui/remotePill.ts"))).toBe(true)
 
-      // Path traversal and missing dependency fail validation
-      const badPath = join(tmp, "bad.json")
+      const list = runCli(["preset", "list"], dir)
+      expect(list.stdout.trimEnd().split("\n")).toHaveLength(8)
+      expect(runCli(["preset", "apply", "neon"], dir).exitCode).toBe(1)
+    })
+  })
+
+  it("prints help that sends readers to shadcn-effect and lists only the kept commands", () => {
+    const res = runCli(["--help"], tmpdir())
+    expect(res.exitCode).toBe(0)
+    expect(res.stdout).toContain(`\n${SHADCN_EFFECT_LINE}\n`)
+    const commands = res.stdout
+      .split("Commands:\n")[1]
+      ?.trimEnd()
+      .split("\n")
+      .map((line) => line.trim().split(" ")[0])
+    expect(commands).toEqual(["init", "info", "prompt", "preset", "mcp"])
+  })
+
+  it.each([
+    [["add", "button"]],
+    [["add", "@acme/banner"]],
+    [["list"]],
+    [["search", "button"]],
+    [["view", "button"]],
+    [["docs", "button"]],
+    [["apply"]],
+    [["diff"]],
+    [["icon-pack", "lucide"]],
+    [["registry", "build"]]
+  ])(
+    "the removed command %p exits 1, prints the usage and writes nothing",
+    (argv) => {
+      withTmp((dir) => {
+        writeFileSync(join(dir, "registry.json"), '{"name":"acme","items":[]}')
+        const proc = Bun.spawnSync(["bun", CLI_ENTRY, ...argv], { cwd: dir })
+        expect(proc.exitCode).toBe(1)
+        expect(proc.stdout.toString()).toBe("")
+        const stderr = proc.stderr.toString()
+        expect(stderr).toStartWith(`Unknown command: ${argv[0]}\n`)
+        expect(stderr).toContain(`\n${SHADCN_EFFECT_LINE}\n`)
+        expect(stderr).toContain("\nCommands:\n")
+        expect(listFiles(dir)).toEqual(["registry.json"])
+      })
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS
+  )
+
+  it("rejects excess and removed keys in effect-ui.json", () => {
+    const base = {
+      preset: "nova",
+      dir: "src/ui",
+      cssPath: "src/ui/theme.css"
+    } as const
+    expect(decodeProjectUiConfig(base)).toEqual(base)
+    for (const extra of [
+      { unexpectedKey: true },
+      { iconPack: "inline-svg" },
+      { installed: ["cn"] },
+      { registries: { "@acme": "./reg" } }
+    ]) {
+      expect(() => decodeProjectUiConfig({ ...base, ...extra })).toThrow()
+    }
+    withTmp((dir) => {
+      mkdirSync(join(dir, "src/ui"), { recursive: true })
       writeFileSync(
-        badPath,
-        JSON.stringify({
-          name: "bad-reg",
-          items: [
-            {
-              name: "escape",
-              title: "Escape",
-              category: "primitives",
-              description: "Bad path",
-              registryDependencies: ["nonexistent-item"],
-              dependencies: [],
-              files: [{ path: "../evil.ts", content: "export const x = 1" }]
-            }
-          ]
-        }),
-        "utf8"
+        join(dir, "effect-ui.json"),
+        JSON.stringify({ ...base, iconPack: "lucide", installed: ["cn"] })
       )
-      const invalid = validateCustomRegistry(badPath)
-      expect(invalid.valid).toBe(false)
-      expect(invalid.errors.some((e) => e.includes("unsafe file path"))).toBe(
-        true
+      const res = runCli(["preset", "apply", "lyra"], dir)
+      expect(res.exitCode).toBe(1)
+      expect(res.stderr).toContain("iconPack")
+      expect(existsSync(join(dir, "src/ui/theme.css"))).toBe(false)
+    })
+  })
+})
+
+describe("effect-ui MCP server", () => {
+  it("lists exactly the preset and audit tools", () => {
+    const tools = decodePartial(
+      Schema.Struct({
+        tools: Schema.Array(Schema.Struct({ name: Schema.String }))
+      }),
+      handleMcpRequest({ jsonrpc: "2.0", id: 3, method: "tools/list" })?.result
+    )
+    expect(tools.tools.map((t) => t.name)).toEqual([
+      "list_presets",
+      "compose_preset",
+      "get_audit_checklist"
+    ])
+  })
+
+  it("serves the preset and audit tools and refuses the removed item tools", () => {
+    const presets = decodePartial(
+      Schema.Struct({
+        presets: Schema.Array(Schema.Struct({ name: Schema.String }))
+      }),
+      JSON.parse(readMcpText(callTool("list_presets")))
+    )
+    expect(presets.presets.map((p) => p.name)).toEqual(
+      listVisualPresets().map((p) => p.name)
+    )
+
+    expect(
+      JSON.parse(
+        readMcpText(
+          callTool("compose_preset", {
+            style: "rhea",
+            baseColor: "stone",
+            accent: "violet",
+            radius: "lg"
+          })
+        )
       )
-      expect(invalid.errors.some((e) => e.includes("nonexistent-item"))).toBe(
-        true
-      )
-      expect(runCli(["registry", "validate", "bad.json"], tmp).exitCode).toBe(1)
-    } finally {
-      rmSync(tmp, { recursive: true, force: true })
+    ).toEqual({
+      code: "v1-rhea-stone-violet-lg",
+      spec: {
+        style: "rhea",
+        baseColor: "stone",
+        accent: "violet",
+        radius: "lg"
+      },
+      applyCommand:
+        "bunx --no-install effect-ui preset apply v1-rhea-stone-violet-lg"
+    })
+    const badCompose = callTool("compose_preset", { style: "neon" })
+    expect(badCompose?.result).toMatchObject({ isError: true })
+
+    const audit = decodePartial(
+      Schema.Struct({ gates: Schema.Array(Schema.Unknown) }),
+      JSON.parse(readMcpText(callTool("get_audit_checklist")))
+    )
+    expect(audit.gates).toContainEqual({
+      id: "markup-integrity",
+      module: "effect-ui-extra/a11y",
+      check: "checkMarkup(html)"
+    })
+    expect(audit.gates).toHaveLength(5)
+
+    for (const removed of [
+      "list_items",
+      "search_items",
+      "view_items",
+      "get_item_docs",
+      "get_add_command"
+    ]) {
+      const res = callTool(removed, { names: ["button"], name: "button" })
+      expect(res?.result).toMatchObject({ isError: true })
+      expect(readMcpText(res)).toContain(`Unknown tool: ${removed}`)
     }
   })
 
-  it("serves JSON-RPC 2.0 MCP tools for registry discovery, add commands, presets, and audit checklist", () => {
-    const init = handleMcpRequest({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "initialize"
-    })
-    expect(init?.error).toBeUndefined()
-    const initResult = decodePartial(
+  it("answers initialize, ping, notifications, parse errors and unknown methods", () => {
+    const init = decodePartial(
       Schema.Struct({
         serverInfo: Schema.Struct({
           name: Schema.String,
           version: Schema.String
         })
       }),
-      init?.result
+      handleMcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize" })?.result
     )
     const pkg = decodePartial(
       Schema.Struct({ version: Schema.String }),
-      JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8"))
+      readJson(resolve(ROOT, "package.json"))
     )
-    expect(initResult.serverInfo.name).toBe("effect-ui-registry")
-    expect(initResult.serverInfo.version).toBe(pkg.version)
-
+    expect(init.serverInfo).toEqual({
+      name: "effect-ui-registry",
+      version: pkg.version
+    })
     expect(
       handleMcpRequest({ jsonrpc: "2.0", method: "notifications/initialized" })
     ).toBeNull()
     expect(
       handleMcpRequest({ jsonrpc: "2.0", id: 2, method: "ping" })?.result
     ).toEqual({})
-
-    const tools = handleMcpRequest({
-      jsonrpc: "2.0",
-      id: 3,
-      method: "tools/list"
-    })
-    const toolsResult = decodePartial(
-      Schema.Struct({ tools: Schema.Array(Schema.Unknown) }),
-      tools?.result
-    )
-    expect(toolsResult.tools.length).toBe(MCP_TOOL_DEFINITIONS.length)
-
-    const listCall = handleMcpRequest({
-      jsonrpc: "2.0",
-      id: 4,
-      method: "tools/call",
-      params: { name: "list_items", arguments: { category: "blocks" } }
-    })
-    const listPayload = decodePartial(
-      Schema.Struct({ count: Schema.Finite }),
-      JSON.parse(readMcpText(listCall))
-    )
-    expect(listPayload.count).toBe(9)
-
-    const searchCall = handleMcpRequest({
-      jsonrpc: "2.0",
-      id: 5,
-      method: "tools/call",
-      params: { name: "search_items", arguments: { query: "accordion" } }
-    })
-    expect(readMcpText(searchCall)).toContain("accordion")
-
-    const viewCall = handleMcpRequest({
-      jsonrpc: "2.0",
-      id: 6,
-      method: "tools/call",
-      params: { name: "view_items", arguments: { names: ["dialog", "bubble"] } }
-    })
-    const viewPayload = decodePartial(
-      Schema.Struct({ items: Schema.Array(Schema.Unknown) }),
-      JSON.parse(readMcpText(viewCall))
-    )
-    expect(viewPayload.items.length).toBe(2)
-
-    const addCall = handleMcpRequest({
-      jsonrpc: "2.0",
-      id: 7,
-      method: "tools/call",
-      params: {
-        name: "get_add_command",
-        arguments: { names: ["block-dashboard"] }
-      }
-    })
-    const addPayload = decodePartial(
-      Schema.Struct({
-        command: Schema.String,
-        resolvedItems: Schema.Array(Schema.String)
-      }),
-      JSON.parse(readMcpText(addCall))
-    )
-    expect(addPayload.command).toBe("bunx effect-ui add block-dashboard")
-    expect(addPayload.resolvedItems).toContain("sidebar")
-
-    const presetsCall = handleMcpRequest({
-      jsonrpc: "2.0",
-      id: 8,
-      method: "tools/call",
-      params: { name: "list_presets", arguments: {} }
-    })
-    const presetsPayload = decodePartial(
-      Schema.Struct({ presets: Schema.Array(Schema.Unknown) }),
-      JSON.parse(readMcpText(presetsCall))
-    )
-    expect(presetsPayload.presets.length).toBe(8)
-
-    const composeCall = handleMcpRequest({
-      jsonrpc: "2.0",
-      id: 81,
-      method: "tools/call",
-      params: {
-        name: "compose_preset",
-        arguments: {
-          style: "rhea",
-          baseColor: "stone",
-          accent: "violet",
-          radius: "lg"
-        }
-      }
-    })
-    const composePayload = decodePartial(
-      Schema.Struct({ code: Schema.String }),
-      JSON.parse(readMcpText(composeCall))
-    )
-    expect(composePayload.code).toBe("v1-rhea-stone-violet-lg")
-
-    const docsCall = handleMcpRequest({
-      jsonrpc: "2.0",
-      id: 82,
-      method: "tools/call",
-      params: { name: "get_item_docs", arguments: { name: "chart-radar" } }
-    })
-    const docsPayload = decodePartial(
-      Schema.Struct({ docs: Schema.String }),
-      JSON.parse(readMcpText(docsCall))
-    )
-    expect(docsPayload.docs).toContain("radarChart")
-
-    const auditCall = handleMcpRequest({
-      jsonrpc: "2.0",
-      id: 9,
-      method: "tools/call",
-      params: { name: "get_audit_checklist", arguments: {} }
-    })
-    const auditPayload = decodePartial(
-      Schema.Struct({ gates: Schema.Array(Schema.Unknown) }),
-      JSON.parse(readMcpText(auditCall))
-    )
-    expect(auditPayload.gates).toContainEqual({
-      id: "markup-integrity",
-      module: "effect-ui-extra/a11y",
-      check: "checkMarkup(html)"
-    })
-    expect(auditPayload.gates).toHaveLength(5)
-
-    // Parse error and unknown method
     const badLine = handleMcpLine("{not-json")
-    if (badLine === null)
+    if (badLine === null) {
       throw new Error("Expected JSON-RPC parse error response")
-    const parseErrPayload = decodePartial(
-      Schema.Struct({ error: Schema.Struct({ code: Schema.Finite }) }),
-      JSON.parse(badLine)
-    )
-    expect(parseErrPayload.error.code).toBe(-32700)
+    }
+    expect(
+      decodePartial(
+        Schema.Struct({ error: Schema.Struct({ code: Schema.Finite }) }),
+        JSON.parse(badLine)
+      ).error.code
+    ).toBe(-32700)
     expect(
       handleMcpRequest({ jsonrpc: "2.0", id: 10, method: "nope" })?.error?.code
     ).toBe(-32601)
-  })
-
-  it("rejects excess properties in project UI config, custom registry manifests, and registry items", () => {
-    expect(() =>
-      decodeProjectUiConfig({
-        preset: "nova",
-        dir: "src/ui",
-        cssPath: "src/ui/theme.css",
-        iconPack: "inline-svg",
-        installed: [],
-        unexpectedKey: true
-      })
-    ).toThrow()
-
-    const tmp = mkdtempSync(join(tmpdir(), "effect-ui-excess-prop-"))
-    try {
-      const manifestWithExcess = join(tmp, "manifest-excess.json")
-      writeFileSync(
-        manifestWithExcess,
-        JSON.stringify({
-          name: "acme-ui",
-          extraManifestKey: "nope",
-          items: []
-        }),
-        "utf8"
-      )
-      const manifestResult = validateCustomRegistry(manifestWithExcess)
-      expect(manifestResult.valid).toBe(false)
-      expect(
-        manifestResult.errors.some((e) =>
-          e.includes("Schema validation failed")
-        )
-      ).toBe(true)
-
-      const itemsDir = join(tmp, "reg", "items")
-      mkdirSync(itemsDir, { recursive: true })
-      writeFileSync(
-        join(itemsDir, "extra-item.json"),
-        JSON.stringify({
-          name: "extra-item",
-          title: "Extra Item",
-          category: "primitives",
-          description: "Has unknown property.",
-          registryDependencies: [],
-          dependencies: [],
-          files: [{ path: "extraItem.ts", content: "export const x = 1\n" }],
-          unexpectedItemKey: 123
-        }),
-        "utf8"
-      )
-      expect(() =>
-        loadNamespacedItemSync(tmp, { "@acme": "./reg" }, "@acme/extra-item")
-      ).toThrow()
-    } finally {
-      rmSync(tmp, { recursive: true, force: true })
-    }
   })
 
   it("keeps effect-ui-extra's own version when either CLI entry point is bundled inside a consumer app", async () => {
@@ -852,7 +443,7 @@ describe("Registry catalog and CLI workflow", () => {
       )
       const pkg = decodePartial(
         Schema.Struct({ version: Schema.String }),
-        JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8"))
+        readJson(resolve(ROOT, "package.json"))
       )
       const repoDistCli = resolve(ROOT, "dist/cli/index.js")
       let distCli = repoDistCli
@@ -874,20 +465,11 @@ describe("Registry catalog and CLI workflow", () => {
 
       const initPayload = `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" })}\n`
       const entrypoints: ReadonlyArray<{
-        readonly label: string
         readonly entry: string
         readonly outName: string
       }> = [
-        {
-          label: "src-cli",
-          entry: resolve(ROOT, "src/cli/index.ts"),
-          outName: "effect-ui-src.js"
-        },
-        {
-          label: "dist-cli",
-          entry: distCli,
-          outName: "effect-ui-dist.js"
-        }
+        { entry: CLI_ENTRY, outName: "effect-ui-src.js" },
+        { entry: distCli, outName: "effect-ui-dist.js" }
       ]
 
       const outDir = join(tmp, "dist", "server")

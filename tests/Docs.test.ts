@@ -23,6 +23,28 @@ test("links to the subpath's runnable repository source tests in path order", ()
   expect(paths).toEqual(expectedPaths)
 })
 
+test("describes the registry as the theme layer and names no removed component feature", () => {
+  for (const file of [
+    "README.md",
+    "AGENTS.md",
+    "llms.txt",
+    "package.json",
+    "scripts/gen-docs.ts"
+  ]) {
+    const text = readFileSync(new URL(`../${file}`, import.meta.url), "utf8")
+    const removed = [
+      /blueprint/i,
+      /REGISTRY_ITEMS/,
+      /effect-ui add/,
+      /icon-pack/
+    ].filter((term) => term.test(text))
+    expect({ file, removed }).toEqual({ file, removed: [] })
+    expect({ file, namesShadcnEffect: text.includes("shadcn-effect") }).toEqual(
+      { file, namesShadcnEffect: true }
+    )
+  }
+})
+
 test("includes registry subpath in rule 1 and rendered markup check in AGENTS.md", () => {
   const agents = readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8")
   expect(agents).toMatch(/^1\. .*`effect-ui-extra\/registry`/m)

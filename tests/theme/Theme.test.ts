@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import {
   composeVisualPreset,
-  generateIconModule,
   generatePresetCss,
   listVisualPresets,
   VISUAL_PRESETS
@@ -450,13 +449,5 @@ describe("Default OKLCH theme tokens and @layer effect-ui stylesheet", () => {
         }
       }
     }
-
-    const icons = generateIconModule("lucide")
-    expect(icons).toContain("chevronLeft")
-    expect(icons).toContain("chevronUp")
-    expect(icons).toContain("alertCircle")
-    expect(icons).toContain("arrowUpDown")
-    expect(icons).toContain("M11 4a7 7 0 100 14 7 7 0 000-14zM21 21l-4-4")
-    expect(icons).toContain("rtl:-scale-x-100")
   })
 })
