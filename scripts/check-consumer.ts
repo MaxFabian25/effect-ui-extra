@@ -12,13 +12,11 @@ import {
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { Schema } from "effect"
+import { checkTarball } from "./check-tarball.js"
+import { packTarball } from "./pack.js"
 
 const ROOT = resolve(import.meta.dir, "..")
 const PackageJsonSchema = Schema.Record(Schema.String, Schema.Unknown)
-const PublishConfigSchema = Schema.Struct({
-  exports: Schema.optional(Schema.Unknown),
-  bin: Schema.optional(Schema.Unknown)
-})
 const BIN_NAME = "effect-ui-extra"
 const BinSchema = Schema.Struct({ [BIN_NAME]: Schema.String })
 const tmpBase = mkdtempSync(join(tmpdir(), "effect-ui-extra-consumer-"))
@@ -37,34 +35,56 @@ const run = (cmd: ReadonlyArray<string>, cwd: string) => {
   return proc.stdout.toString()
 }
 
+// oxlint-disable-next-line anti-slop/require-excess-property-error -- package.json carries standard npm fields beyond the subset validated here
+const rawPkg = Schema.decodeUnknownSync(PackageJsonSchema)(
+  JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8"))
+)
+// oxlint-disable-next-line anti-slop/require-excess-property-error -- devDependencies lists every tool; only effect's pin is read here
+const effectVersion = Schema.decodeUnknownSync(
+  Schema.Struct({ effect: Schema.String })
+)(rawPkg["devDependencies"]).effect
+
+/** The tarball passed as `--tarball <path>`, or a fresh pack of `dist/`. */
+const resolveTarball = (): string => {
+  const args = process.argv.slice(2)
+  const idx = args.indexOf("--tarball")
+  if (idx !== -1) {
+    const given = args[idx + 1]
+    if (given === undefined) throw new Error("--tarball needs a path")
+    return resolve(given)
+  }
+  if (!existsSync(resolve(ROOT, "dist/index.js"))) {
+    throw new Error(
+      "dist/ is missing. Run 'bun run build' before check:consumer."
+    )
+  }
+  return packTarball({ outDir: join(tmpBase, "pack"), build: false })
+}
+
 try {
-  // Verify BOTH git-install mode (source-first exports) and published dist mode
-  for (const mode of ["git-source", "published-dist"] as const) {
+  // Verify the git-install mode (source-first exports) and the exact tarball
+  // a release publishes, installed into a fresh project.
+  for (const mode of ["git-source", "tarball"] as const) {
     const dir = join(tmpBase, mode)
     const nm = join(dir, "node_modules")
     const pkgDir = join(nm, "effect-ui-extra")
-    mkdirSync(pkgDir, { recursive: true })
-
-    // Share peer/dev deps from repo node_modules so no network access is needed
-    for (const dep of [
-      "effect",
-      "@effect",
-      "typescript",
-      "@types",
-      "happy-dom"
-    ]) {
-      const src = resolve(ROOT, "node_modules", dep)
-      if (existsSync(src)) {
-        symlinkSync(src, join(nm, dep))
-      }
-    }
-
-    // oxlint-disable-next-line anti-slop/require-excess-property-error -- package.json carries standard npm fields beyond the subset validated here
-    const rawPkg = Schema.decodeUnknownSync(PackageJsonSchema)(
-      JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8"))
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ name: "consumer-smoke", type: "module" }, null, 2)
     )
 
-    if (mode === "git-source") {
+    if (mode === "tarball") {
+      const tarball = resolveTarball()
+      const problems = checkTarball(tarball)
+      if (problems.length > 0) {
+        throw new Error(`Tarball check failed:\n${problems.join("\n")}`)
+      }
+      // A real install: bun reads the packed manifest and links its bin.
+      run(["bun", "add", tarball, `effect@${effectVersion}`], dir)
+      console.log(`INSTALLED:${tarball}`)
+    } else {
+      mkdirSync(pkgDir, { recursive: true })
       // Simulate github: install where dist/ is absent
       cpSync(resolve(ROOT, "src"), join(pkgDir, "src"), { recursive: true })
       cpSync(resolve(ROOT, "styles"), join(pkgDir, "styles"), {
@@ -74,52 +94,35 @@ try {
         join(pkgDir, "package.json"),
         JSON.stringify(rawPkg, null, 2)
       )
-    } else {
-      // Simulate npm publish where publishConfig.exports replaces exports and only dist/ + styles/ ship
-      if (!existsSync(resolve(ROOT, "dist/index.js"))) {
+      // Link the bin the way a package manager does: from the manifest.
+      // oxlint-disable-next-line anti-slop/require-excess-property-error -- package.json carries every npm field; only bin is read here
+      const installed = Schema.decodeUnknownSync(
+        Schema.Struct({ bin: BinSchema })
+      )(rawPkg)
+      const binTarget = join(pkgDir, installed.bin[BIN_NAME])
+      if (!existsSync(binTarget)) {
         throw new Error(
-          "dist/ is missing. Run 'bun run build' before check:consumer."
+          `bin ${BIN_NAME} points at a missing file: ${binTarget}`
         )
       }
-      cpSync(resolve(ROOT, "dist"), join(pkgDir, "dist"), { recursive: true })
-      cpSync(resolve(ROOT, "styles"), join(pkgDir, "styles"), {
-        recursive: true
-      })
-      const publishConfig =
-        rawPkg["publishConfig"] !== undefined
-          ? // oxlint-disable-next-line anti-slop/require-excess-property-error -- publishConfig may carry standard registry fields alongside exports
-            Schema.decodeUnknownSync(PublishConfigSchema)(
-              rawPkg["publishConfig"]
-            )
-          : undefined
-      const publishedPkg = {
-        ...rawPkg,
-        exports: publishConfig?.exports ?? rawPkg["exports"],
-        bin: publishConfig?.bin ?? rawPkg["bin"]
+      chmodSync(binTarget, 0o755)
+      mkdirSync(join(nm, ".bin"), { recursive: true })
+      symlinkSync(binTarget, join(nm, ".bin", BIN_NAME))
+    }
+
+    // Share peer and type deps from the repo so tsc and the smoke file run.
+    for (const dep of [
+      "effect",
+      "@effect",
+      "typescript",
+      "@types",
+      "happy-dom"
+    ]) {
+      const src = resolve(ROOT, "node_modules", dep)
+      if (existsSync(src) && !existsSync(join(nm, dep))) {
+        symlinkSync(src, join(nm, dep))
       }
-      writeFileSync(
-        join(pkgDir, "package.json"),
-        JSON.stringify(publishedPkg, null, 2)
-      )
     }
-
-    // Link the bin the way a package manager does: from the installed manifest.
-    // oxlint-disable-next-line anti-slop/require-excess-property-error -- the installed package.json carries every npm field; only bin is read here
-    const installed = Schema.decodeUnknownSync(
-      Schema.Struct({ bin: BinSchema })
-    )(JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8")))
-    const binTarget = join(pkgDir, installed.bin[BIN_NAME])
-    if (!existsSync(binTarget)) {
-      throw new Error(`bin ${BIN_NAME} points at a missing file: ${binTarget}`)
-    }
-    chmodSync(binTarget, 0o755)
-    mkdirSync(join(nm, ".bin"), { recursive: true })
-    symlinkSync(binTarget, join(nm, ".bin", BIN_NAME))
-
-    writeFileSync(
-      join(dir, "package.json"),
-      JSON.stringify({ name: "consumer-smoke", type: "module" }, null, 2)
-    )
     writeFileSync(
       join(dir, "tsconfig.json"),
       JSON.stringify(
