@@ -15,8 +15,20 @@ export {
   type ProjectUiConfig,
   ProjectUiConfigSchema,
   type RadiusScale,
-  RadiusScaleSchema
+  RadiusScaleSchema,
+  type ThemeFormat,
+  ThemeFormatSchema
 } from "./schema.js"
+
+export {
+  generateShadcnCss,
+  SHADCN_COLOR_VARIABLES,
+  type ShadcnColors,
+  type ShadcnColorVariable,
+  shadcnContrastPairs,
+  type ShadcnTheme,
+  shadcnTheme
+} from "./shadcn.js"
 
 export {
   composeVisualPreset,

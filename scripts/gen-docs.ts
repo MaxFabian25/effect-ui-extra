@@ -61,7 +61,7 @@ const SUBPATHS: ReadonlyArray<SubpathSpec> = [
     subpath: "effect-ui-extra/registry",
     entry: "src/registry/index.ts",
     summary:
-      "Theme layer for Effect UI apps: 8 WCAG-audited OKLCH styles plus composable v1 preset codes written as Tailwind v4 theme CSS (VISUAL_PRESETS, generatePresetCss), a preset-filled coding-agent setup prompt, a 3-tool JSON-RPC 2.0 effect-ui mcp server (list_presets, compose_preset, get_audit_checklist), and the effect-ui CLI (init, info, prompt, preset, mcp). Components come from shadcn-effect (bunx shadcn@latest add @shadcn-effect/<name>)."
+      "Theme layer for Effect UI apps: 8 WCAG-audited OKLCH styles plus composable v1 preset codes written as Tailwind v4 theme CSS (VISUAL_PRESETS, generatePresetCss) or as shadcn's variables for shadcn-effect (shadcnTheme, generateShadcnCss, --format shadcn), a preset-filled coding-agent setup prompt, a 3-tool JSON-RPC 2.0 effect-ui mcp server (list_presets, compose_preset, get_audit_checklist), and the effect-ui CLI (init, info, prompt, preset, mcp). Components come from shadcn-effect (bunx shadcn@latest add @shadcn-effect/<name>)."
   }
 ]
 
