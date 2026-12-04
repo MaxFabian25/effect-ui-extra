@@ -442,7 +442,8 @@
       transition-delay: calc(var(--eui-fluid-hover-hold) + 80ms), var(--eui-fluid-hover-hold);
     }
     @media (prefers-reduced-motion: reduce) {
-      [data-fluid-hover] { --eui-fluid-hover-glide: 0s; }
+      /* !important in the layer beats a site's unlayered --eui-fluid-hover-glide, so reduced motion always wins. */
+      [data-fluid-hover] { --eui-fluid-hover-glide: 0s !important; }
     }
   }
 

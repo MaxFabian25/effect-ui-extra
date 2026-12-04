@@ -31,7 +31,11 @@ const listeners =
   fault === "listeners"
     ? `<script>for (const t of ["click", "pointermove"]) document.getElementById("nav").addEventListener(t, () => {})</script>`
     : ""
-const html = `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style><style>
+// `siteCss` is extra unlayered page CSS, such as a site's own `--eui-fluid-hover-glide`.
+const html = (
+  siteCss = ""
+) => `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style><style>
+${siteCss}
 body { margin: 0; padding: 40px; font: 16px/1.4 sans-serif; }
 #nav { display: flex; width: max-content; }
 #nav a, #toc a { color: inherit; text-decoration: none; }
@@ -138,7 +142,7 @@ const gapStart = async (page: Page) => {
 }
 
 type Check = (
-  open: (o?: BrowserContextOptions) => Promise<Page>
+  open: (o?: BrowserContextOptions, siteCss?: string) => Promise<Page>
 ) => Promise<Array<string>>
 
 const expectLit = async (
@@ -210,10 +214,20 @@ const checks: Record<string, Check> = {
       : [`glide: ${frames} intermediate positions, want at least 3`]
   },
   "reduced-motion": async (open) => {
-    const frames = await glideFrames(await open({ reducedMotion: "reduce" }))
-    return frames === 0
-      ? []
-      : [`reduced motion: ${frames} intermediate positions, want 0`]
+    const out: Array<string> = []
+    // The second page sets the glide in its own unlayered CSS, as the README invites a site to do.
+    for (const [label, siteCss] of [
+      ["default glide", ""],
+      ["site glide 110ms", "#nav { --eui-fluid-hover-glide: 110ms; }"]
+    ] as const) {
+      const page = await open({ reducedMotion: "reduce" }, siteCss)
+      const frames = await glideFrames(page)
+      if (frames !== 0)
+        out.push(
+          `reduced motion, ${label}: ${frames} intermediate positions, want 0`
+        )
+    }
+    return out
   },
   gap: async (open) => {
     const page = await open()
@@ -257,14 +271,14 @@ for (const name of values.engines.split(",")) {
   const browser: Browser = await engine.launch()
   for (const [check, run] of Object.entries(checks)) {
     const contexts: Array<{ close: () => Promise<void> }> = []
-    const open = async (o: BrowserContextOptions = {}) => {
+    const open = async (o: BrowserContextOptions = {}, siteCss = "") => {
       const ctx = await browser.newContext({
         viewport: { width: 900, height: 600 },
         ...o
       })
       contexts.push(ctx)
       const page = await ctx.newPage()
-      await page.setContent(html)
+      await page.setContent(html(siteCss))
       return page
     }
     const problems = await run(open).catch((e: unknown) => [
