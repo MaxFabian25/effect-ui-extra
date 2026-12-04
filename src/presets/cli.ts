@@ -235,6 +235,18 @@ const getFormat = (args: ReadonlyArray<string>): ThemeFormat | undefined => {
   return decodeThemeFormat(raw)
 }
 
+const COMMAND_USAGE = {
+  init: "init [--preset nova|vega|maia|lyra|mira|luma|rhea|sera] [--dir src/ui] [--format eui|shadcn]",
+  info: "info",
+  prompt: "prompt [style|v1-code] [--dir src/ui] [--help]",
+  preset:
+    "preset list | apply <style|v1-code> [--format eui|shadcn] | encode --style <name> [--base ...] [--accent ...] [--radius ...] | decode <code>",
+  mcp: "mcp"
+} as const
+
+const isCommand = (cmd: string): cmd is keyof typeof COMMAND_USAGE =>
+  Object.hasOwn(COMMAND_USAGE, cmd)
+
 const HELP_TEXT = `effect-ui-extra — audited theme presets, agent setup prompt and MCP server for effect/ui
 
 Components come from shadcn-effect (https://shadcn-effect.com). Run its init once, then add components:
@@ -242,17 +254,26 @@ Components come from shadcn-effect (https://shadcn-effect.com). Run its init onc
   bunx shadcn@latest add @shadcn-effect/<name>
 
 Commands:
-  init [--preset nova|vega|maia|lyra|mira|luma|rhea|sera] [--dir src/ui] [--format eui|shadcn]
-  info
-  prompt [style|v1-code] [--dir src/ui] [--help]
-  preset list | apply <style|v1-code> [--format eui|shadcn] | encode --style <name> [--base ...] [--accent ...] [--radius ...] | decode <code>
-  mcp
+${Object.values(COMMAND_USAGE)
+  .map((usage) => `  ${usage}`)
+  .join("\n")}
 `
+
+const isHelpFlag = (arg: string): boolean => arg === "--help" || arg === "-h"
 
 export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
   const [cmd, ...rest] = argv
-  if (cmd === undefined || cmd === "help" || cmd === "--help" || cmd === "-h") {
+  if (cmd === undefined || cmd === "help" || isHelpFlag(cmd)) {
     return { exitCode: 0, stdout: HELP_TEXT, stderr: "" }
+  }
+  // `<command> --help` prints that command's usage and writes nothing.
+  // prompt prints its own longer help below.
+  if (cmd !== "prompt" && rest.some(isHelpFlag) && isCommand(cmd)) {
+    return {
+      exitCode: 0,
+      stdout: `Usage: effect-ui-extra ${COMMAND_USAGE[cmd]}\n`,
+      stderr: ""
+    }
   }
 
   try {
