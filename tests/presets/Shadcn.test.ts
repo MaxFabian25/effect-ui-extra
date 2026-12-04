@@ -11,13 +11,12 @@ import {
   generateShadcnCss,
   PresetNameSchema,
   RadiusScaleSchema,
-  readProjectUiConfig,
-  runCli,
   SHADCN_COLOR_VARIABLES,
   shadcnContrastPairs,
   shadcnTheme
-} from "../../src/registry/index.js"
-import type { ShadcnColors } from "../../src/registry/index.js"
+} from "../../src/presets/index.js"
+import type { ShadcnColors } from "../../src/presets/index.js"
+import { readProjectUiConfig, runCli } from "../../src/presets/cli.js"
 import {
   auditThemeContrast,
   formatOklch,
@@ -281,7 +280,7 @@ describe("shadcn variable adapter", () => {
   })
 })
 
-describe("effect-ui --format shadcn", () => {
+describe("effect-ui-extra --format shadcn", () => {
   it("init --format shadcn writes shadcn variables and records the format", () => {
     withTmp((dir) => {
       const res = runCli(
@@ -291,7 +290,7 @@ describe("effect-ui --format shadcn", () => {
       expect(res).toEqual({
         exitCode: 0,
         stdout:
-          "Initialized effect-ui (sera) -> src/ui/theme.css, effect-ui.json\n",
+          "Initialized effect-ui-extra (sera) -> src/ui/theme.css, effect-ui.json\n",
         stderr: ""
       })
       expect(readFileSync(join(dir, "src/ui/theme.css"), "utf8")).toBe(

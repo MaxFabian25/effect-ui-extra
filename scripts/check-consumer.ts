@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -15,8 +16,11 @@ import { Schema } from "effect"
 const ROOT = resolve(import.meta.dir, "..")
 const PackageJsonSchema = Schema.Record(Schema.String, Schema.Unknown)
 const PublishConfigSchema = Schema.Struct({
-  exports: Schema.optional(Schema.Unknown)
+  exports: Schema.optional(Schema.Unknown),
+  bin: Schema.optional(Schema.Unknown)
 })
+const BIN_NAME = "effect-ui-extra"
+const BinSchema = Schema.Struct({ [BIN_NAME]: Schema.String })
 const tmpBase = mkdtempSync(join(tmpdir(), "effect-ui-extra-consumer-"))
 
 const run = (cmd: ReadonlyArray<string>, cwd: string) => {
@@ -90,13 +94,27 @@ try {
           : undefined
       const publishedPkg = {
         ...rawPkg,
-        exports: publishConfig?.exports ?? rawPkg["exports"]
+        exports: publishConfig?.exports ?? rawPkg["exports"],
+        bin: publishConfig?.bin ?? rawPkg["bin"]
       }
       writeFileSync(
         join(pkgDir, "package.json"),
         JSON.stringify(publishedPkg, null, 2)
       )
     }
+
+    // Link the bin the way a package manager does: from the installed manifest.
+    // oxlint-disable-next-line anti-slop/require-excess-property-error -- the installed package.json carries every npm field; only bin is read here
+    const installed = Schema.decodeUnknownSync(
+      Schema.Struct({ bin: BinSchema })
+    )(JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8")))
+    const binTarget = join(pkgDir, installed.bin[BIN_NAME])
+    if (!existsSync(binTarget)) {
+      throw new Error(`bin ${BIN_NAME} points at a missing file: ${binTarget}`)
+    }
+    chmodSync(binTarget, 0o755)
+    mkdirSync(join(nm, ".bin"), { recursive: true })
+    symlinkSync(binTarget, join(nm, ".bin", BIN_NAME))
 
     writeFileSync(
       join(dir, "package.json"),
@@ -135,14 +153,16 @@ import { AreaPicker, buildPaginationRange, Carousel, ColorPicker, DateTimePicker
 import { computeAutoScroll, computeVirtualGrid, firstDayOfWeek, moveGridFocus, replaceTextRange, stepMove2D, stepResizeBox, transferItem, valueToRatio } from "effect-ui-extra/direct"
 import { auditThemeContrast, DEFAULT_LIGHT_TOKENS, deltaEOK, resolveCssNamedColor, themeContrastPairs } from "effect-ui-extra/theme"
 import { isPointInSafePolygon, reduceCarousel, reduceScrollHandoff, sectorOf, solveSpring, springLinearEasing } from "effect-ui-extra/motion"
-import { decodePresetCode, encodePresetCode, generatePresetCss, handleMcpRequest, listVisualPresets, MCP_TOOL_DEFINITIONS, runCli, VISUAL_PRESETS } from "effect-ui-extra/registry"
+import * as Presets from "effect-ui-extra/presets"
+import { decodePresetCode, encodePresetCode, formatAgentPrompt, generatePresetCss, generateShadcnCss, listVisualPresets, shadcnTheme, VISUAL_PRESETS } from "effect-ui-extra/presets"
 
 const cssPath = Bun.resolveSync("effect-ui-extra/theme/effect-ui.css", import.meta.dir)
 const css = readFileSync(cssPath, "utf8")
 if (!css.includes("@layer effect-ui")) throw new Error("CSS layer missing")
 
 if (typeof Root.A11y.checkPattern !== "function") throw new Error("Root.A11y missing")
-if (typeof Root.Registry.runCli !== "function") throw new Error("Root.Registry missing")
+if (typeof Root.Presets.generatePresetCss !== "function") throw new Error("Root.Presets missing")
+if ("runCli" in Presets || "handleMcpRequest" in Presets || "runMcpServer" in Presets) throw new Error("presets still exports the CLI or MCP entry points")
 if (typeof checkPattern !== "function" || typeof auditAccessibleNames !== "function" || auditMarkup("<div id='a'></div>").length !== 0) throw new Error("a11y missing")
 if (typeof checkServer !== "function" || typeof preferencesScript !== "function" || typeof cspLayer !== "function" || typeof reduceIosTouchGuard !== "function" || typeof getTabbables !== "function" || typeof reduceFormValidation !== "function" || typeof createHistoryStage !== "function" || typeof createMarkRegistry !== "function") throw new Error("page missing")
 if (typeof TimeInput !== "function" || typeof ColorPicker !== "function" || typeof Carousel !== "function" || typeof ImageCropper !== "function" || typeof Timeline !== "function" || typeof Waterfall !== "function" || typeof AreaPicker !== "function" || typeof ScrollPicker !== "function" || typeof DateTimePicker !== "function") throw new Error("widgets missing")
@@ -151,7 +171,7 @@ if (typeof moveGridFocus !== "function" || typeof computeAutoScroll !== "functio
 if (auditThemeContrast(themeContrastPairs(DEFAULT_LIGHT_TOKENS)).length !== 0 || resolveCssNamedColor("rebeccapurple") === undefined || deltaEOK("#663399", "rebeccapurple") !== 0) throw new Error("theme failed")
 if (!springLinearEasing().easing.startsWith("linear(")) throw new Error("motion easing failed")
 if (solveSpring(0, 0, 1).position !== 0 || typeof reduceCarousel !== "function" || typeof reduceScrollHandoff !== "function" || sectorOf(40, 0, 4) !== 1 || !isPointInSafePolygon({ x: 150, y: 120 }, { x: 100, y: 100 }, { left: 200, top: 40, right: 300, bottom: 200 })) throw new Error("motion failed")
-if (Object.keys(VISUAL_PRESETS).length !== 8 || listVisualPresets().length !== 8 || decodePresetCode(encodePresetCode({ style: "luma", baseColor: "slate", accent: "blue", radius: "md" })).style !== "luma" || !generatePresetCss("luma").includes("@theme inline") || !runCli(["--help"], ".").stdout.includes("Components come from shadcn-effect") || runCli(["add", "button"], ".").exitCode !== 1 || MCP_TOOL_DEFINITIONS.map((t) => t.name).join() !== "list_presets,compose_preset,get_audit_checklist" || handleMcpRequest({ jsonrpc: "2.0", id: 1, method: "ping" })?.error !== undefined) throw new Error("registry failed")
+if (Object.keys(VISUAL_PRESETS).length !== 8 || listVisualPresets().length !== 8 || decodePresetCode(encodePresetCode({ style: "luma", baseColor: "slate", accent: "blue", radius: "md" })).style !== "luma" || !generatePresetCss("luma").includes("@theme inline") || !generateShadcnCss("luma").includes("--popover:") || shadcnTheme("v1-luma-slate-blue-md").preset !== "v1-luma-slate-blue-md" || !formatAgentPrompt({ preset: "luma" }).includes("bunx effect-ui-extra init --preset luma")) throw new Error("presets failed")
 
 console.log("CONSUMER_OK:${mode}")
 `
@@ -160,6 +180,21 @@ console.log("CONSUMER_OK:${mode}")
     run([resolve(ROOT, "node_modules/.bin/tsc"), "--noEmit"], dir)
     const out = run(["bun", "smoke.ts"], dir).trim()
     console.log(out)
+
+    const bin = join(nm, ".bin", BIN_NAME)
+    const help = run([bin, "--help"], dir)
+    if (!help.startsWith(`${BIN_NAME} — `)) {
+      throw new Error(`${BIN_NAME} --help printed:\n${help}`)
+    }
+    run([bin, "init", "--preset", "luma", "--format", "shadcn"], dir)
+    if (
+      !readFileSync(join(dir, "src/ui/theme.css"), "utf8").includes(
+        "--popover:"
+      )
+    ) {
+      throw new Error(`${BIN_NAME} init --format shadcn wrote no shadcn theme`)
+    }
+    console.log(`BIN_OK:${mode}`)
   }
 } finally {
   rmSync(tmpBase, { recursive: true, force: true })

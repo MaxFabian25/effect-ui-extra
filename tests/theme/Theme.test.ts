@@ -6,7 +6,7 @@ import {
   generatePresetCss,
   listVisualPresets,
   VISUAL_PRESETS
-} from "../../src/registry/index.js"
+} from "../../src/presets/index.js"
 import {
   DEFAULT_DARK_TOKENS,
   DEFAULT_LIGHT_TOKENS,

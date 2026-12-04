@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-import { runCli } from "../registry/cli.js"
-import { runMcpServer } from "../registry/mcp.js"
+import { runCli } from "../presets/cli.js"
+import { runMcpServer } from "../presets/mcp.js"
 
 const argv = process.argv.slice(2)
 if (argv[0] === "mcp") {
