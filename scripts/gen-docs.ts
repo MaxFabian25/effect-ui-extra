@@ -147,7 +147,7 @@ const renderLlmsTxt = (): string => {
   lines.push("### `effect-ui-extra/theme/effect-ui.css`")
   lines.push("")
   lines.push(
-    'Optional `@layer effect-ui` default stylesheet with native `light-dark()` OKLCH tokens, `[data-color-scheme="light"|"dark"]` overrides for `effect-ui-extra/page`, `prefers-reduced-motion`, `forced-colors`, and zero CSS `content:` icon hacks.'
+    'Optional `@layer effect-ui` default stylesheet with native `light-dark()` OKLCH tokens, `[data-color-scheme="light"|"dark"]` overrides for `effect-ui-extra/page`, `prefers-reduced-motion`, `forced-colors`, a CSS-only anchor-positioned fluid hover (`[data-fluid-hover]` container, `[data-fluid-hover-highlight]` span as its last child, gapless layout; see README), and zero CSS `content:` icon hacks.'
   )
   lines.push("")
   lines.push("### `effect-ui-extra` (root namespace export)")

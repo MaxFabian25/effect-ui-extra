@@ -10,7 +10,7 @@ Install pinned to a commit SHA (`github:MaxFabian25/effect-ui-extra#<sha>`) and 
 - **`effect-ui-extra/page`**: zero-FOUC SSR `Preferences` / `ColorScheme` / `preferencesScript()`, `CspContext` nonce helpers, iOS modal touch jitter guard, `Deferred`-backed `Overlays` & `OverlayHost`, `LiveAnnouncer` & `LiveRegion`, scoped `ShortcutRegistry`, `checkServer` SSR purity verifier, semantic `PageObserver` & `PageHistory` with `undoAgent()`, transactional `createHistoryStage` & `createMarkRegistry`, `InputModalityTracker` (`PointerKind`), `hidden="until-found"` / `beforematch` helpers, `createThemeColorDimmer`, DOM `getTabbables`/`preserveFocusAcrossUpdate` walker, and `Form` `validationMode` + server-error focus helper.
 - **`effect-ui-extra/widgets`**: headless `Command` (+ `fuzzyMatch`/`fuzzyFilter`), `Tree` (+ `recoverFocusKey`, tri-state `TreeChecked`), `Resizable`, `Listbox`, `PasswordInput` (`Schema.Redacted`), `TimeInput`, `DateTimePicker`, `TokenInput`, `Pagination`, `SegmentedControl` (+ `computeIndicatorGeometry`), `InlineEdit`, `Rating`, `ColorPicker`, `AreaPicker` (2D XY), `ScrollPicker` (momentum wheel), `Carousel`, `ImageCropper`, `Timeline`, `Waterfall`, `StickToBottom`, `TriggerMenu`, `InputHistory`, `inputHints`, `makeAsyncOptionsLoader`, and structured prompt tokens.
 - **`effect-ui-extra/direct`**: 2D spatial/grid focus, `CellRange` & `computeLassoSelection`, `SwipeActions`, `TestClock`-deterministic `holdEffect`/`repeatStream`, cycle-safe `TreeReorder`, cross-container Kanban `transferItem`, infinite-canvas `Viewport`/`Connect`, quadratic edge `computeAutoScroll`, `TimeSpan` math, `NumberScale` (linear/log/custom + locale formatting/parsing), `draftMove` controller, 2D `computeVirtualGrid`, CLDR `firstDayOfWeek` + `PlainDate` helpers, 2D `stepMove2D`/`stepResizeBox`/`computeDragPreview`, and `textEditor` caret-preserving helpers.
-- **`effect-ui-extra/theme`** & **`effect-ui-extra/theme/effect-ui.css`**: OKLCH / sRGB / Display-P3 gamut engine (`clampToGamut`, `mixOklch`, `generateScale`), `deltaEOK` perceptual distance, 148 CSS named colors, WCAG 2.1 + APCA contrast math (`wcagContrast`, `apcaContrast`, `auditThemeContrast`), `generateThemeCss`, and optional `@layer effect-ui` stylesheet with `light-dark()` and `[data-color-scheme]` integration.
+- **`effect-ui-extra/theme`** & **`effect-ui-extra/theme/effect-ui.css`**: OKLCH / sRGB / Display-P3 gamut engine (`clampToGamut`, `mixOklch`, `generateScale`), `deltaEOK` perceptual distance, 148 CSS named colors, WCAG 2.1 + APCA contrast math (`wcagContrast`, `apcaContrast`, `auditThemeContrast`), `generateThemeCss`, and optional `@layer effect-ui` stylesheet with `light-dark()` and `[data-color-scheme]` integration and a CSS-only [fluid hover](#fluid-hover).
 - **`effect-ui-extra/motion`**: closed-form analytical springs (`solveSpring`, `settleTime`, `springLinearEasing` CSS `linear(...)`), `createVelocityTracker`, `projectDistance`, `rubberBand`, `resolveSnapPoints`/`findSnapIndex`, `reduceSheet`, `reduceScrollHandoff`, radial `sectorOf`, popup `computeSafePolygon`/`isPointInSafePolygon`, `reducePresence`, and `reduceCarousel`.
 - **`effect-ui-extra/registry`** & **`effect-ui` CLI**: the theme layer for Effect UI apps. `8` WCAG-audited OKLCH visual styles (`vega`, `nova`, `maia`, `lyra`, `mira`, `luma`, `rhea`, `sera`) + composable `v1-...` preset codes written as Tailwind v4 theme CSS (`VISUAL_PRESETS`, `generatePresetCss`), a preset-filled coding-agent setup prompt (`effect-ui prompt`), a 3-tool JSON-RPC 2.0 `effect-ui mcp` stdio server for presets and the audit checklist, and `bunx --no-install effect-ui init|info|prompt|preset|mcp`. Components come from [shadcn-effect](https://github.com/shadcn-labs/shadcn-effect), a port of shadcn/ui onto `effect/ui/kit`: `bunx shadcn@latest add @shadcn-effect/<name>`.
 
@@ -26,6 +26,47 @@ bunx --no-install effect-ui prompt v1-sera-slate-emerald-lg --dir src/ui
 
 The prompt tells the agent to install the package pinned to a commit SHA, run `effect-ui init --preset sera --dir src/ui` and `effect-ui preset apply v1-sera-slate-emerald-lg`, import the generated theme after Tailwind CSS v4, and add components from shadcn-effect with `bunx shadcn@latest add @shadcn-effect/<name>`. Every `effect-ui` command it prints starts with `bunx --no-install`, because npm has an unrelated package named `effect-ui`: without the flag, `bunx` run outside an app that installed this package can fetch and run that package instead. An invalid preset exits with status 1 and names the part that failed, such as `Invalid preset "v1-nova-slate-purple-md"` followed by the allowed accents. `prompt` also exits with status 1 for an empty `--dir`, a flag without a value, a `--flag=value` form, a second preset, or any other option, such as the `--style` and `--accent` flags of `preset encode`. `effect-ui prompt --help` prints its usage. A `--dir` with spaces or shell characters is quoted in the printed commands.
 
+## Fluid hover
+
+`effect-ui-extra/theme/effect-ui.css` includes a fluid hover written in CSS only. One highlight glides to the link under the pointer instead of each link lighting up on its own. With the pointer on no link, the highlight sits on the keyboard-focused link, else on the `aria-current` link, else it fades out. It uses CSS anchor positioning and no script. So it shows from the first paint of server-rendered HTML, survives hydration and re-renders, and adds no event listeners.
+
+The page provides three things:
+
+- **The container** carries `data-fluid-hover`. Its `<a>` descendants are the items.
+- **The highlight** is `<span data-fluid-hover-highlight aria-hidden="true"></span>`, rendered as the container's last child, so it does not shift `:first-child` or `:nth-child` selectors on the items. It is a real element because WebKit drops a pseudo-element's transition when a `:has()` rule re-checks the container.
+- **A gapless layout.** Move the visual gap between items, and the container's own padding, into the links' padding. Then set `--eui-fluid-hover-inset-inline` and `--eui-fluid-hover-inset-block` to the amount moved, so the highlight is drawn that far inside each link and the pills look as before. The pointer is then never in a gap along the row, so the highlight never falls back to the current link while the pointer crosses between links. A click or tap in the visual gap lands on the nearer link, because that space now belongs to it.
+
+```html
+<nav class="site-nav" aria-label="Site" data-fluid-hover>
+  <a href="/">Home</a>
+  <a href="/blog" aria-current="page">Blog</a>
+  <a href="/about">About</a>
+  <span data-fluid-hover-highlight aria-hidden="true"></span>
+</nav>
+```
+
+```css
+/* Before: .site-nav { display: flex; gap: 24px; padding: 4px } .site-nav a { padding: 6px 10px } */
+.site-nav {
+  display: flex;
+  margin: -4px -12px;
+  --eui-fluid-hover-inset-inline: 12px;
+  --eui-fluid-hover-inset-block: 4px;
+}
+.site-nav a {
+  padding: 10px 22px;
+}
+```
+
+An "On this page" list works the same way in a column: a scroll spy sets `aria-current="location"` on the section's link, and `--eui-fluid-hover-inset-block` takes half the old row gap. Restyle the highlight with `[data-fluid-hover-highlight]` (it defaults to `--eui-muted` and `--eui-radius-sm`). `--eui-fluid-hover-glide` (376 ms) and `--eui-fluid-hover-ease` set the glide, a critically damped spring from `springLinearEasing({ stiffness: 1200 })`. `--eui-fluid-hover-hold` (150 ms) is how long the highlight stays put when the pointer is in the container but on no link, such as its padding, before it returns to the current link.
+
+Limits:
+
+- **Firefox jumps instead of gliding.** It moves the highlight to the right link but does not animate anchor-positioned insets (MDN marks this `false` for Firefox; caniuse note 4 covers Firefox 147–164). It also drops the highlight at once instead of fading it.
+- **Pointer beats keyboard while hovering.** While the pointer rests on a link in the container, the highlight stays there. Keyboard focus on another link in that container shows only its focus ring.
+- **No highlight before Safari 26, Chrome 125 or Firefox 147.** The rules sit inside `@supports (anchor-name: --a)`, so older browsers show the links with their own styles.
+- **Reduced motion.** Under `prefers-reduced-motion: reduce` the highlight jumps between links and only fades.
+
 ## Verification
 
 ```bash
@@ -34,6 +75,8 @@ bun run verify
 ```
 
 `bun run verify` runs `tsc --noEmit`, `tsc -p tsconfig.build.json`, `bun test`, `check:docs` (verifies `AGENTS.md` and `llms.txt` match `src/`), `check:consumer` (tests all 8 exports from an external consumer in both git-source and published-dist modes), and `check:size` (enforces per-subpath gzipped budgets in `size-budget.json`).
+
+`bun run check:fluid-hover` drives the fluid hover in Playwright's Chromium and WebKit, because happy-dom does not lay out anchor positioning. It covers the highlight at rest, on hover, after leaving, on Tab, its glide and its reduced-motion jump, the pointer in a visual gap, and taps in a gap. CI runs it after `bunx playwright install --with-deps chromium webkit`.
 
 ## Decisions
 

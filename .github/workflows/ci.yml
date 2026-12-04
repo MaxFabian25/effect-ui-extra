@@ -13,4 +13,5 @@ jobs:
     uses: MaxFabian25/effect-config/.github/workflows/effect-verify.yml@bf709959e5a4b01860837d3c9d53d8739780ae05
     with:
       run-faults: true
-      test-command: "bun run build && bun test && bun run check:docs && bun run check:consumer && bun run check:size"
+      timeout-minutes: 25
+      test-command: "bun run build && bun test && bun run check:docs && bun run check:consumer && bun run check:size && bunx --no-install playwright install --with-deps chromium webkit && bun run check:fluid-hover"
