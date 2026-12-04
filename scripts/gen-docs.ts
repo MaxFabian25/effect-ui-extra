@@ -147,7 +147,7 @@ const renderLlmsTxt = (): string => {
   lines.push("### `effect-ui-extra/theme/effect-ui.css`")
   lines.push("")
   lines.push(
-    'Optional `@layer effect-ui` default stylesheet with native `light-dark()` OKLCH tokens, `[data-color-scheme="light"|"dark"]` overrides for `effect-ui-extra/page`, `prefers-reduced-motion`, `forced-colors`, a CSS-only anchor-positioned fluid hover (`[data-fluid-hover]` container, `[data-fluid-hover-highlight]` span as its last child, gapless layout; see README), and zero CSS `content:` icon hacks.'
+    'Optional `@layer effect-ui` default stylesheet with native `light-dark()` OKLCH tokens, `[data-color-scheme="light"|"dark"]` overrides for `effect-ui-extra/page`, `prefers-reduced-motion`, `forced-colors`, a CSS-only anchor-positioned fluid hover (`[data-fluid-hover]` container, `[data-fluid-hover-highlight]` span as its last child, gapless layout; Firefox jumps instead of gliding, hover beats keyboard focus while the pointer rests on a link, and browsers before Safari 26, Chrome 125 or Firefox 147 show no highlight; see README), and zero CSS `content:` icon hacks.'
   )
   lines.push("")
   lines.push("### `effect-ui-extra` (root namespace export)")
@@ -188,7 +188,7 @@ Version: \`${pkg.version}\` (generated from \`src/\` via \`bun run gen:docs\`; r
 | Import path | Exports | Covers |
 | --- | --- | --- |
 ${counts.join("\n")}
-| \`effect-ui-extra/theme/effect-ui.css\` | CSS layer | Opt-in \`@layer effect-ui\` tokens and control styles |
+| \`effect-ui-extra/theme/effect-ui.css\` | CSS layer | Opt-in \`@layer effect-ui\` tokens and control styles, and a CSS-only fluid hover (\`[data-fluid-hover]\`; Firefox jumps instead of gliding; see README "Fluid hover") |
 `
 }
 
