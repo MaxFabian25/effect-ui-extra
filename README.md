@@ -47,9 +47,11 @@ The page provides three things:
 
 ```css
 /* Before: .site-nav { display: flex; gap: 24px; padding: 4px } .site-nav a { padding: 6px 10px } */
+/* Links grow by 12px inline (half the gap) and 4px block (the old nav padding).
+   The outer links then start 8px outside the old nav box (12px - 4px), so -8px inline margin pulls them back. */
 .site-nav {
   display: flex;
-  margin: -4px -12px;
+  margin: 0 -8px;
   --eui-fluid-hover-inset-inline: 12px;
   --eui-fluid-hover-inset-block: 4px;
 }
