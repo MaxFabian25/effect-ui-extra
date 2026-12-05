@@ -1,4 +1,4 @@
-import { compositeOver } from "../theme/contrast.js"
+import { auditThemeContrast, compositeOver } from "../theme/contrast.js"
 import type { ContrastPair } from "../theme/contrast.js"
 import { formatOklch, parseColor, srgbToOklch } from "../theme/color.js"
 import type { ThemeTokens } from "../theme/tokens.js"
@@ -64,6 +64,69 @@ export interface ShadcnTheme {
   readonly dark: ShadcnColors
 }
 
+/** `color` with its alpha set to `alpha`, as a Tailwind `text-foreground/60` class draws it. */
+const withAlpha = (color: string, alpha: number): string => {
+  const parsed = parseColor(color)
+  if (parsed === undefined) throw new Error(`Invalid color string: "${color}"`)
+  return formatOklch({ ...parsed, alpha })
+}
+
+/**
+ * `color` moved in steps of 0.005 lightness away from `awayFrom` until every
+ * pair `pairsFor` builds with it passes; `color` itself when it already does.
+ * Only the shadcn output uses this; the `--eui-*` output keeps the preset.
+ */
+const nudge = (
+  color: string,
+  awayFrom: string,
+  pairsFor: (candidate: string) => ReadonlyArray<ContrastPair>
+): string => {
+  const base = parseColor(color)
+  const other = parseColor(awayFrom)
+  if (base === undefined || other === undefined) {
+    throw new Error(`Invalid color: "${color}" or "${awayFrom}"`)
+  }
+  const step = base.l >= other.l ? 0.005 : -0.005
+  for (let i = 0; i <= 40; i++) {
+    const candidate =
+      i === 0 ? color : formatOklch({ ...base, l: base.l + step * i })
+    if (auditThemeContrast(pairsFor(candidate)).length === 0) return candidate
+  }
+  throw new Error(`No color near "${color}" passes the pairs drawn with it.`)
+}
+
+const text = (fg: string, bg: string): ContrastPair => ({
+  name: `${fg} on ${bg}`,
+  fg,
+  bg,
+  minRatio: 4.5
+})
+
+/**
+ * `muted` lightened (light mode) until the tab labels shadcn-effect draws on
+ * it pass: tabs.ts:60 uses text-foreground/60 on bg-muted. In light mode
+ * maia, luma and rhea need this; every other preset keeps its `muted`.
+ */
+const shadcnMuted = (t: ThemeTokens): string =>
+  nudge(t.muted, t.foreground, (muted) => [
+    text(withAlpha(t.foreground, 0.6), muted),
+    text(t.mutedForeground, muted),
+    text(t.foreground, muted)
+  ])
+
+/**
+ * `destructive` moved away from the surfaces until the error captions pass:
+ * attachment.ts:83 uses text-destructive/80 on the page or a card.
+ */
+const shadcnDestructive = (t: ThemeTokens): string =>
+  nudge(t.destructive, t.surface, (destructive) => [
+    text(destructive, t.background),
+    text(destructive, t.surface),
+    text(withAlpha(destructive, 0.8), t.background),
+    text(withAlpha(destructive, 0.8), t.surface),
+    text(withAlpha(destructive, 0.9), t.surface)
+  ])
+
 const toShadcnColors = (
   t: ThemeTokens,
   chart: VisualPreset["chartLight"]
@@ -78,11 +141,11 @@ const toShadcnColors = (
   "primary-foreground": t.primaryForeground,
   secondary: t.muted,
   "secondary-foreground": t.foreground,
-  muted: t.muted,
+  muted: shadcnMuted(t),
   "muted-foreground": t.mutedForeground,
   accent: t.accent,
   "accent-foreground": t.accentForeground,
-  destructive: t.destructive,
+  destructive: shadcnDestructive(t),
   border: t.border,
   input: t.inputBorder,
   ring: t.ring,
@@ -157,8 +220,29 @@ export const shadcnContrastPairs = (
     bg: colors[bg],
     minRatio: 3
   })
+  // Text drawn with an alpha (such as text-foreground/60), composited over its background.
+  const faded = (
+    fg: ShadcnColorVariable,
+    alpha: number,
+    bg: ShadcnColorVariable
+  ) => ({
+    name: `${fg}/${Math.round(alpha * 100)} on ${bg}`,
+    fg: withAlpha(colors[fg], alpha),
+    bg: colors[bg],
+    minRatio: 4.5
+  })
   const destructiveAlpha = options.dark === true ? 0.2 : 0.1
   return [
+    // tabs.ts:60 draws inactive labels as text-foreground/60 on bg-muted in
+    // light mode and as text-muted-foreground in dark mode.
+    ...(options.dark === true ? [] : [faded("foreground", 0.6, "muted")]),
+    // sidebar.ts:320 group labels.
+    faded("sidebar-foreground", 0.7, "sidebar"),
+    // alert.ts:9 destructive alert descriptions on bg-card.
+    faded("destructive", 0.9, "card"),
+    // attachment.ts:83 error captions.
+    faded("destructive", 0.8, "background"),
+    faded("destructive", 0.8, "card"),
     text("foreground", "background"),
     text("card-foreground", "card"),
     text("popover-foreground", "popover"),
