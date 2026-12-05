@@ -48,11 +48,16 @@ export const PresetSpecSchema = Schema.Struct({
 })
 export type PresetSpec = typeof PresetSpecSchema.Type
 
+/** `eui` writes `--eui-*` tokens and a Tailwind v4 theme; `shadcn` writes shadcn's variable names. */
+export const ThemeFormatSchema = Schema.Literals(["eui", "shadcn"])
+export type ThemeFormat = typeof ThemeFormatSchema.Type
+
 export const ProjectUiConfigSchema = Schema.Struct({
   preset: PresetNameSchema,
   dir: Schema.String,
   cssPath: Schema.String,
-  presetCode: Schema.optional(Schema.String)
+  presetCode: Schema.optional(Schema.String),
+  format: Schema.optional(ThemeFormatSchema)
 })
 export type ProjectUiConfig = typeof ProjectUiConfigSchema.Type
 
@@ -70,6 +75,10 @@ export const encodeProjectUiConfig = Schema.encodeSync(ProjectUiConfigSchema)
 const strict = { onExcessProperty: "error" } as const
 export const decodePresetName = Schema.decodeUnknownSync(
   PresetNameSchema,
+  strict
+)
+export const decodeThemeFormat = Schema.decodeUnknownSync(
+  ThemeFormatSchema,
   strict
 )
 export const decodePresetSpec = Schema.decodeUnknownSync(

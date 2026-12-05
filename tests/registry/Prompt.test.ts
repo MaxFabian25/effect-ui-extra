@@ -13,7 +13,11 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { readProjectUiConfig, runCli } from "../../src/registry/index.js"
+import {
+  generateShadcnCss,
+  readProjectUiConfig,
+  runCli
+} from "../../src/registry/index.js"
 
 const ROOT = resolve(import.meta.dir, "../..")
 // Each printed command starts a Bun process; 5 s is too short on a loaded machine.
@@ -110,16 +114,18 @@ describe("effect-ui prompt", () => {
         )
         expect(runPrintedCliLines(res.stdout, dir, shell)).toEqual([
           "bunx --no-install effect-ui init --preset sera --dir src/ui",
-          "bunx --no-install effect-ui preset apply v1-sera-slate-emerald-lg"
+          "bunx --no-install effect-ui preset apply v1-sera-slate-emerald-lg",
+          "bunx --no-install effect-ui preset apply v1-sera-slate-emerald-lg --format shadcn"
         ])
         expect(readProjectUiConfig(dir)).toEqual({
           preset: "sera",
           dir: "src/ui",
           cssPath: "src/ui/theme.css",
-          presetCode: "v1-sera-slate-emerald-lg"
+          presetCode: "v1-sera-slate-emerald-lg",
+          format: "shadcn"
         })
-        expect(readFileSync(join(dir, "src/ui/theme.css"), "utf8")).toContain(
-          "v1-sera-slate-emerald-lg"
+        expect(readFileSync(join(dir, "src/ui/theme.css"), "utf8")).toBe(
+          generateShadcnCss("v1-sera-slate-emerald-lg")
         )
       })
     },
@@ -160,8 +166,19 @@ describe("effect-ui prompt", () => {
     expect(text).not.toMatch(/\bicons?\b/i)
     expect(text).not.toMatch(/\bcn\b/)
     const mcpStep = text.split("\n").find((line) => line.includes(" mcp`"))
+    const lines = text.split("\n")
+    const shadcnSetup = lines.findIndex((line) =>
+      line.startsWith("5. Add components from shadcn-effect.")
+    )
+    expect(shadcnSetup).toBeGreaterThan(-1)
+    expect(lines[shadcnSetup + 1]).toStartWith(
+      "6. Rewrite `app/ui/theme.css` in shadcn's variable names"
+    )
+    expect(lines[shadcnSetup + 2]).toBe(
+      "   bunx --no-install effect-ui preset apply v1-nova-slate-blue-md --format shadcn"
+    )
     expect(mcpStep).toBe(
-      "6. If you support MCP, register `bunx --no-install effect-ui mcp` as a stdio server so you can list and compose presets and read the audit checklist as tools."
+      "7. If you support MCP, register `bunx --no-install effect-ui mcp` as a stdio server so you can list and compose presets and read the audit checklist as tools."
     )
   })
 
