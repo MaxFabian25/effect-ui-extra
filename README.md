@@ -33,7 +33,18 @@ bun install
 bun run verify
 ```
 
-`bun run verify` runs `tsc --noEmit`, `tsc -p tsconfig.build.json`, `bun test`, `check:docs` (verifies `AGENTS.md` and `llms.txt` match `src/`), `check:consumer` (tests all 8 exports from an external consumer in both git-source and published-dist modes), and `check:size` (enforces per-subpath gzipped budgets in `size-budget.json`).
+`bun run verify` runs `tsc --noEmit`, `tsc -p tsconfig.build.json`, `bun test`, `check:docs` (verifies `AGENTS.md` and `llms.txt` match `src/`), `pack` (writes `artifacts/effect-ui-extra-<version>.tgz` with the published manifest), `check:tarball` (fails when an `exports` or `bin` target is missing from the tarball), `check:consumer` (installs that tarball into a fresh project with `bun add`, and copies the source for the git-install mode, then type-checks and runs all 8 exports and the `effect-ui-extra` bin in each), and `check:size` (enforces per-subpath gzipped budgets in `size-budget.json`).
+
+`bun run pack` exists because `bun pm pack` 1.4.5 and `npm pack` 12.2.3 both keep the source-first `exports` and `bin` and ignore `publishConfig`. A plain `bun publish` would ship a package that fails to import. The pack step builds, writes the published manifest (`publishConfig`'s `exports` and `bin`, no `scripts`, `devDependencies` or `publishConfig`) into a staging folder and packs that folder with Bun.
+
+## Releasing
+
+Every release waits for the maintainer's 2FA approval on npm, and no npm write token is ever stored in this repository.
+
+1. In a release pull request, bump `version` in `package.json` and run `bun run gen:docs`. Merge it.
+2. Tag the merge commit `v<version>` and push the tag. The **Release** workflow (`.github/workflows/release.yml`) runs `verify`, refuses a tag that differs from `package.json`, packs, checks the tarball, installs it into a fresh project, and uploads the tarball with its SHA-256 as the `npm-tarball` artifact. The SHA-256 is also printed in the "Pack the tarball" step's log. A manual run (**Run workflow**) does the same without the tag check.
+3. **First releases (no trusted publisher yet):** download the `npm-tarball` artifact, check it with `sha256sum --check effect-ui-extra-<version>.tgz.sha256`, log in with `npm login` (2FA), run `npm stage publish ./effect-ui-extra-<version>.tgz --access public`, then approve it with `npm stage approve <stage-id>` and 2FA. These versions carry no provenance.
+4. **One-time step for the second release:** right before tagging it, add a trusted publisher on npmjs.com for this repository and `release.yml`, allowed only `npm stage publish`. Then set the repository variable `NPM_TRUSTED_PUBLISHER` to `true` (`gh variable set NPM_TRUSTED_PUBLISHER --body true`) and push the tag **within 2 days**, because a new trusted publisher expires unless it completes a publish in that time. From then on the workflow's **Stage on npm** job stages the checked tarball through short-lived OIDC credentials with provenance, and the release goes public when the maintainer runs `npm stage approve` with 2FA.
 
 ## Upgrading to the first npm release
 

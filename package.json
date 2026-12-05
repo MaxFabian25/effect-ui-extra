@@ -121,11 +121,13 @@
     "test": "bun test",
     "gen:docs": "bun scripts/gen-docs.ts",
     "check:docs": "bun scripts/gen-docs.ts --check",
+    "pack": "bun scripts/pack.ts",
+    "check:tarball": "bun scripts/check-tarball.ts",
     "check:consumer": "bun scripts/check-consumer.ts",
     "check:size": "bun scripts/check-size.ts",
     "doctor": "effect-doctor --strict .",
     "verify:faults": "bun scripts/verify-faults.ts",
-    "verify": "bun run check && bun run lint && bun run format:check && bun run build && bun test && bun run check:docs && bun run check:consumer && bun run check:size && bun run doctor && bun run verify:faults"
+    "verify": "bun run check && bun run lint && bun run format:check && bun run build && bun test && bun run check:docs && bun run pack --skip-build && bun run check:tarball artifacts/*.tgz && bun run check:consumer --tarball artifacts/*.tgz && bun run check:size && bun run doctor && bun run verify:faults"
   },
   "peerDependencies": {
     "effect": "^4.2.0"
