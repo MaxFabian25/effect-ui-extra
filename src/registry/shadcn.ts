@@ -1,6 +1,6 @@
-import { auditThemeContrast, compositeOver } from "../theme/contrast.js"
+import { auditThemeContrast, paintLayers } from "../theme/contrast.js"
 import type { ContrastPair } from "../theme/contrast.js"
-import { formatOklch, parseColor, srgbToOklch } from "../theme/color.js"
+import { formatOklch, parseColor } from "../theme/color.js"
 import type { ThemeTokens } from "../theme/tokens.js"
 import {
   composeVisualPreset,
@@ -99,19 +99,26 @@ const text = (fg: string, bg: string): ContrastPair => ({
   name: `${fg} on ${bg}`,
   fg,
   bg,
-  minRatio: 4.5
+  minRatio: 4.5,
+  painted: true
 })
 
+/** `color` at `alpha` painted over the opaque `bg`, as an opaque colour. */
+const tint = (color: string, alpha: number, bg: string): string =>
+  paintLayers([bg, withAlpha(color, alpha)])
+
 /**
- * `muted` lightened (light mode) until the tab labels shadcn-effect draws on
- * it pass: tabs.ts:60 uses text-foreground/60 on bg-muted. In light mode
- * maia, luma and rhea need this; every other preset keeps its `muted`.
+ * `foreground` darkened in light mode until the tab labels shadcn-effect
+ * draws pass: tabs.ts:60 uses text-foreground/60 on bg-muted. Darkening the
+ * text keeps the gap between `muted` and the card that lightening `muted`
+ * would close. Dark mode draws those labels in muted-foreground instead.
  */
-const shadcnMuted = (t: ThemeTokens): string =>
-  nudge(t.muted, t.foreground, (muted) => [
-    text(withAlpha(t.foreground, 0.6), muted),
-    text(t.mutedForeground, muted),
-    text(t.foreground, muted)
+const shadcnForeground = (t: ThemeTokens, dark: boolean): string =>
+  nudge(t.foreground, t.muted, (foreground) => [
+    ...(dark ? [] : [text(withAlpha(foreground, 0.6), t.muted)]),
+    text(foreground, t.muted),
+    text(foreground, t.background),
+    text(foreground, t.surface)
   ])
 
 /**
@@ -127,42 +134,60 @@ const shadcnDestructive = (t: ThemeTokens): string =>
     text(withAlpha(destructive, 0.9), t.surface)
   ])
 
+/**
+ * `primary` moved away from `primary-foreground` until the default button's
+ * hover passes: button.ts:11 draws text-primary-foreground on
+ * hover:bg-primary/80 over the page or a card (also badge.ts:10, bubble.ts:16).
+ */
+const shadcnPrimary = (t: ThemeTokens): string =>
+  nudge(t.primary, t.primaryForeground, (primary) => [
+    text(t.primaryForeground, primary),
+    text(t.primaryForeground, tint(primary, 0.8, t.background)),
+    text(t.primaryForeground, tint(primary, 0.8, t.surface)),
+    text(primary, t.background)
+  ])
+
 const toShadcnColors = (
   t: ThemeTokens,
-  chart: VisualPreset["chartLight"]
-): ShadcnColors => ({
-  background: t.background,
-  foreground: t.foreground,
-  card: t.surface,
-  "card-foreground": t.foreground,
-  popover: t.surface,
-  "popover-foreground": t.foreground,
-  primary: t.primary,
-  "primary-foreground": t.primaryForeground,
-  secondary: t.muted,
-  "secondary-foreground": t.foreground,
-  muted: shadcnMuted(t),
-  "muted-foreground": t.mutedForeground,
-  accent: t.accent,
-  "accent-foreground": t.accentForeground,
-  destructive: shadcnDestructive(t),
-  border: t.border,
-  input: t.inputBorder,
-  ring: t.ring,
-  "chart-1": chart[0],
-  "chart-2": chart[1],
-  "chart-3": chart[2],
-  "chart-4": chart[3],
-  "chart-5": chart[4],
-  sidebar: t.surface,
-  "sidebar-foreground": t.foreground,
-  "sidebar-primary": t.primary,
-  "sidebar-primary-foreground": t.primaryForeground,
-  "sidebar-accent": t.accent,
-  "sidebar-accent-foreground": t.accentForeground,
-  "sidebar-border": t.border,
-  "sidebar-ring": t.ring
-})
+  chart: VisualPreset["chartLight"],
+  dark: boolean
+): ShadcnColors => {
+  const foreground = shadcnForeground(t, dark)
+  const primary = shadcnPrimary(t)
+  return {
+    background: t.background,
+    foreground,
+    card: t.surface,
+    "card-foreground": foreground,
+    popover: t.surface,
+    "popover-foreground": foreground,
+    primary,
+    "primary-foreground": t.primaryForeground,
+    secondary: t.muted,
+    "secondary-foreground": foreground,
+    muted: t.muted,
+    "muted-foreground": t.mutedForeground,
+    accent: t.accent,
+    "accent-foreground": t.accentForeground,
+    destructive: shadcnDestructive(t),
+    border: t.border,
+    input: t.inputBorder,
+    ring: t.ring,
+    "chart-1": chart[0],
+    "chart-2": chart[1],
+    "chart-3": chart[2],
+    "chart-4": chart[3],
+    "chart-5": chart[4],
+    sidebar: t.surface,
+    "sidebar-foreground": foreground,
+    "sidebar-primary": primary,
+    "sidebar-primary-foreground": t.primaryForeground,
+    "sidebar-accent": t.accent,
+    "sidebar-accent-foreground": t.accentForeground,
+    "sidebar-border": t.border,
+    "sidebar-ring": t.ring
+  }
+}
 
 const resolvePreset = (
   styleOrCode: string
@@ -185,22 +210,15 @@ export const shadcnTheme = (styleOrCode: string): ShadcnTheme => {
   return {
     preset: label,
     radius: preset.radiusLg,
-    light: toShadcnColors(preset.light, preset.chartLight),
-    dark: toShadcnColors(preset.dark, preset.chartDark)
+    light: toShadcnColors(preset.light, preset.chartLight, false),
+    dark: toShadcnColors(preset.dark, preset.chartDark, true)
   }
-}
-
-/** `color` at `alpha` composited over the opaque `bg`, as an opaque colour. */
-const tint = (color: string, alpha: number, bg: string): string => {
-  const parsed = parseColor(color)
-  if (parsed === undefined) throw new Error(`Invalid color string: "${color}"`)
-  const rgb = compositeOver({ ...parsed, alpha }, bg)
-  return formatOklch(srgbToOklch({ ...rgb, alpha: 1 }))
 }
 
 /**
  * The contrast pairs shadcn-effect's components draw from one colour set:
  * text at 4.5:1 and control borders, focus rings and chart marks at 3:1.
+ * Every pair is measured as a browser paints it, from 8-bit pixels.
  * shadcn-effect's destructive button and badge draw `text-destructive` on
  * `bg-destructive/10` (light) and `/20` (dark), so `dark` picks that tint.
  */
@@ -212,13 +230,15 @@ export const shadcnContrastPairs = (
     name: `${fg} on ${bg}`,
     fg: colors[fg],
     bg: colors[bg],
-    minRatio: 4.5
+    minRatio: 4.5,
+    painted: true
   })
   const ui = (fg: ShadcnColorVariable, bg: ShadcnColorVariable) => ({
     name: `${fg} on ${bg}`,
     fg: colors[fg],
     bg: colors[bg],
-    minRatio: 3
+    minRatio: 3,
+    painted: true
   })
   // Text drawn with an alpha (such as text-foreground/60), composited over its background.
   const faded = (
@@ -229,7 +249,21 @@ export const shadcnContrastPairs = (
     name: `${fg}/${Math.round(alpha * 100)} on ${bg}`,
     fg: withAlpha(colors[fg], alpha),
     bg: colors[bg],
-    minRatio: 4.5
+    minRatio: 4.5,
+    painted: true
+  })
+  // Opaque text on a fill drawn with an alpha over a surface.
+  const onTint = (
+    fg: ShadcnColorVariable,
+    fill: ShadcnColorVariable,
+    alpha: number,
+    over: ShadcnColorVariable
+  ) => ({
+    name: `${fg} on ${fill}/${Math.round(alpha * 100)} over ${over}`,
+    fg: colors[fg],
+    bg: tint(colors[fill], alpha, colors[over]),
+    minRatio: 4.5,
+    painted: true
   })
   const destructiveAlpha = options.dark === true ? 0.2 : 0.1
   return [
@@ -243,6 +277,9 @@ export const shadcnContrastPairs = (
     // attachment.ts:83 error captions.
     faded("destructive", 0.8, "background"),
     faded("destructive", 0.8, "card"),
+    // button.ts:11 default hover, also badge.ts:10 and bubble.ts:16.
+    onTint("primary-foreground", "primary", 0.8, "background"),
+    onTint("primary-foreground", "primary", 0.8, "card"),
     text("foreground", "background"),
     text("card-foreground", "card"),
     text("popover-foreground", "popover"),
@@ -259,7 +296,8 @@ export const shadcnContrastPairs = (
       name: `destructive on destructive/${destructiveAlpha * 100}`,
       fg: colors.destructive,
       bg: tint(colors.destructive, destructiveAlpha, colors.background),
-      minRatio: 4.5
+      minRatio: 4.5,
+      painted: true
     },
     text("sidebar-foreground", "sidebar"),
     text("sidebar-primary-foreground", "sidebar-primary"),

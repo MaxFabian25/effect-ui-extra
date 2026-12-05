@@ -15,9 +15,11 @@ import {
   runCli,
   SHADCN_COLOR_VARIABLES,
   shadcnContrastPairs,
-  shadcnTheme
+  shadcnTheme,
+  VISUAL_PRESETS
 } from "../../src/registry/index.js"
 import type { ShadcnColors } from "../../src/registry/index.js"
+import { paintLayers } from "../../src/theme/contrast.js"
 import {
   auditThemeContrast,
   formatOklch,
@@ -120,55 +122,61 @@ describe("shadcn variable adapter", () => {
     expect(failures).toEqual([])
   })
 
-  it("passes the text shadcn-effect draws with an alpha, for every style and code", () => {
+  it("passes the text shadcn-effect draws with an alpha, as a browser paints it, for every style and code", () => {
     // Classes at shadcn-effect 3fc495d, registry/new-york/ui. Each is drawn
-    // with Tailwind's color-mix(... N%, transparent) over the named surface.
+    // with Tailwind's color-mix(... N%, transparent) over the named surface
+    // and measured from 8-bit pixels.
     const fade = (color: string, alpha: number) => {
       const parsed = parseColor(color)
       if (parsed === undefined) throw new Error(color)
       return formatOklch({ ...parsed, alpha })
     }
+    const pair = (name: string, fg: string, bg: string) => ({
+      name,
+      fg,
+      bg,
+      minRatio: 4.5,
+      painted: true
+    })
     const failures = [...STYLES, ...ALL_CODES].flatMap((preset) => {
       const theme = shadcnTheme(preset)
       const pairs = (c: ShadcnColors, light: boolean) => [
         // tabs.ts:60, light mode only (dark uses text-muted-foreground).
         ...(light
           ? [
-              {
-                name: "tabs foreground/60 on muted",
-                fg: fade(c.foreground, 0.6),
-                bg: c.muted,
-                minRatio: 4.5
-              }
+              pair(
+                "tabs foreground/60 on muted",
+                fade(c.foreground, 0.6),
+                c.muted
+              )
             ]
           : []),
         // sidebar.ts:320 group labels.
-        {
-          name: "sidebar-foreground/70 on sidebar",
-          fg: fade(c["sidebar-foreground"], 0.7),
-          bg: c.sidebar,
-          minRatio: 4.5
-        },
+        pair(
+          "sidebar-foreground/70 on sidebar",
+          fade(c["sidebar-foreground"], 0.7),
+          c.sidebar
+        ),
         // alert.ts:9 destructive descriptions.
-        {
-          name: "destructive/90 on card",
-          fg: fade(c.destructive, 0.9),
-          bg: c.card,
-          minRatio: 4.5
-        },
+        pair("destructive/90 on card", fade(c.destructive, 0.9), c.card),
         // attachment.ts:83 error captions.
-        {
-          name: "destructive/80 on background",
-          fg: fade(c.destructive, 0.8),
-          bg: c.background,
-          minRatio: 4.5
-        },
-        {
-          name: "destructive/80 on card",
-          fg: fade(c.destructive, 0.8),
-          bg: c.card,
-          minRatio: 4.5
-        }
+        pair(
+          "destructive/80 on background",
+          fade(c.destructive, 0.8),
+          c.background
+        ),
+        pair("destructive/80 on card", fade(c.destructive, 0.8), c.card),
+        // button.ts:11 default hover: text on bg-primary/80 over the page or a card.
+        pair(
+          "primary-foreground on primary/80 over background",
+          c["primary-foreground"],
+          paintLayers([c.background, fade(c.primary, 0.8)])
+        ),
+        pair(
+          "primary-foreground on primary/80 over card",
+          c["primary-foreground"],
+          paintLayers([c.card, fade(c.primary, 0.8)])
+        )
       ]
       return [
         ...auditThemeContrast(pairs(theme.light, true)).map(
@@ -192,24 +200,93 @@ describe("shadcn variable adapter", () => {
       "sidebar-foreground/70 on sidebar",
       "destructive/90 on card",
       "destructive/80 on background",
-      "destructive/80 on card"
+      "destructive/80 on card",
+      "primary-foreground on primary/80 over background",
+      "primary-foreground on primary/80 over card"
     ]
     expect(names(false).filter((name) => alphaPairs.includes(name))).toEqual(
       alphaPairs
     )
     expect(names(true)).not.toContain("foreground/60 on muted")
+    expect(names(true)).toContain(
+      "primary-foreground on primary/80 over background"
+    )
+    const painted = shadcnContrastPairs(shadcnTheme("nova").light).map(
+      (p) => p.painted
+    )
+    expect(painted.every((p) => p === true)).toBe(true)
+  })
+
+  it("fails the values the previous head wrote where Chromium paints below 4.5:1", () => {
+    // 694750f's light values. Chromium 158 painted the mira tab label at
+    // 4.486 and nova's hovered default button at 4.486; both pass at full
+    // precision, so only the painted measure catches them.
+    const miraTab = {
+      name: "mira foreground/60 on muted",
+      fg: "oklch(0.19 0.018 245 / 0.6)",
+      bg: "oklch(0.93 0.008 240)",
+      minRatio: 4.5
+    }
+    const novaHover = {
+      name: "nova primary-foreground on primary/80 over background",
+      fg: "oklch(0.99 0.002 260)",
+      bg: paintLayers(["oklch(0.99 0.002 260)", "oklch(0.46 0.16 260 / 0.8)"]),
+      minRatio: 4.5
+    }
+    expect(auditThemeContrast([miraTab, novaHover])).toEqual([])
+    expect(
+      auditThemeContrast([
+        { ...miraTab, painted: true },
+        { ...novaHover, painted: true }
+      ]).map((f) => f.name)
+    ).toEqual([miraTab.name, novaHover.name])
+  })
+
+  it("keeps maia's muted at the preset's value, so tab lists stay visible on cards", () => {
+    const theme = shadcnTheme("maia").light
+    expect(theme.muted).toBe(VISUAL_PRESETS.maia.light.muted)
+    expect([theme.muted, theme.card]).toEqual([
+      "oklch(0.925 0.012 75)",
+      "oklch(0.958 0.01 75)"
+    ])
   })
 
   it("carries the same colours and radius as the --eui-* theme for every preset code", () => {
+    const oklch = (color: string) => {
+      const parsed = parseColor(color)
+      if (parsed === undefined) throw new Error(color)
+      return parsed
+    }
+    // `primary` keeps the preset's hue and chroma; its lightness may only
+    // move away from primary-foreground (the hover fix).
+    const primaryFollows = (
+      primary: string,
+      preset: string,
+      label: string
+    ): boolean => {
+      const [p, e, f] = [oklch(primary), oklch(preset), oklch(label)]
+      return (
+        p.c === e.c &&
+        p.h === e.h &&
+        Math.abs(p.l - f.l) >= Math.abs(e.l - f.l) &&
+        Math.abs(p.l - e.l) <= 0.05
+      )
+    }
     const mismatches = ALL_CODES.flatMap((code) => {
       const eui = composeVisualPreset(decodePresetCode(code))
       const theme = shadcnTheme(code)
+      const primaryOk = (["light", "dark"] as const).every((mode) =>
+        primaryFollows(
+          theme[mode].primary,
+          eui[mode].primary,
+          theme[mode]["primary-foreground"]
+        )
+      )
       const expected = {
         radius: eui.radiusLg,
         light: [
           eui.light.background,
           eui.light.surface,
-          eui.light.primary,
           eui.light.accent,
           eui.light.inputBorder,
           eui.light.ring,
@@ -218,7 +295,6 @@ describe("shadcn variable adapter", () => {
         dark: [
           eui.dark.background,
           eui.dark.surface,
-          eui.dark.primary,
           eui.dark.accent,
           eui.dark.inputBorder,
           eui.dark.ring,
@@ -228,7 +304,6 @@ describe("shadcn variable adapter", () => {
       const pick = (c: ShadcnColors) => [
         c.background,
         c.card,
-        c.primary,
         c.accent,
         c.input,
         c.ring,
@@ -243,7 +318,7 @@ describe("shadcn variable adapter", () => {
         light: pick(theme.light),
         dark: pick(theme.dark)
       }
-      return Bun.deepEquals(actual, expected) ? [] : [code]
+      return primaryOk && Bun.deepEquals(actual, expected) ? [] : [code]
     })
     expect(mismatches).toEqual([])
   })
