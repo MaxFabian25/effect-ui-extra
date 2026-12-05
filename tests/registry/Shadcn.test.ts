@@ -18,7 +18,11 @@ import {
   shadcnTheme
 } from "../../src/registry/index.js"
 import type { ShadcnColors } from "../../src/registry/index.js"
-import { auditThemeContrast } from "../../src/theme/index.js"
+import {
+  auditThemeContrast,
+  formatOklch,
+  parseColor
+} from "../../src/theme/index.js"
 
 const ColorVars = Schema.Record(Schema.String, Schema.String)
 // Saved from shadcn-effect's registry/init.ts at the commit the fixture names.
@@ -114,6 +118,86 @@ describe("shadcn variable adapter", () => {
       audit(code).map((f) => `${code} ${f.mode} ${f.name} ${f.ratio}`)
     )
     expect(failures).toEqual([])
+  })
+
+  it("passes the text shadcn-effect draws with an alpha, for every style and code", () => {
+    // Classes at shadcn-effect 3fc495d, registry/new-york/ui. Each is drawn
+    // with Tailwind's color-mix(... N%, transparent) over the named surface.
+    const fade = (color: string, alpha: number) => {
+      const parsed = parseColor(color)
+      if (parsed === undefined) throw new Error(color)
+      return formatOklch({ ...parsed, alpha })
+    }
+    const failures = [...STYLES, ...ALL_CODES].flatMap((preset) => {
+      const theme = shadcnTheme(preset)
+      const pairs = (c: ShadcnColors, light: boolean) => [
+        // tabs.ts:60, light mode only (dark uses text-muted-foreground).
+        ...(light
+          ? [
+              {
+                name: "tabs foreground/60 on muted",
+                fg: fade(c.foreground, 0.6),
+                bg: c.muted,
+                minRatio: 4.5
+              }
+            ]
+          : []),
+        // sidebar.ts:320 group labels.
+        {
+          name: "sidebar-foreground/70 on sidebar",
+          fg: fade(c["sidebar-foreground"], 0.7),
+          bg: c.sidebar,
+          minRatio: 4.5
+        },
+        // alert.ts:9 destructive descriptions.
+        {
+          name: "destructive/90 on card",
+          fg: fade(c.destructive, 0.9),
+          bg: c.card,
+          minRatio: 4.5
+        },
+        // attachment.ts:83 error captions.
+        {
+          name: "destructive/80 on background",
+          fg: fade(c.destructive, 0.8),
+          bg: c.background,
+          minRatio: 4.5
+        },
+        {
+          name: "destructive/80 on card",
+          fg: fade(c.destructive, 0.8),
+          bg: c.card,
+          minRatio: 4.5
+        }
+      ]
+      return [
+        ...auditThemeContrast(pairs(theme.light, true)).map(
+          (f) => `${preset} light ${f.name} ${f.ratio}`
+        ),
+        ...auditThemeContrast(pairs(theme.dark, false)).map(
+          (f) => `${preset} dark ${f.name} ${f.ratio}`
+        )
+      ]
+    })
+    expect(failures).toEqual([])
+  })
+
+  it("audits the alpha-text pairs in shadcnContrastPairs, light and dark", () => {
+    const names = (dark: boolean) =>
+      shadcnContrastPairs(shadcnTheme("nova").light, { dark }).map(
+        (p) => p.name
+      )
+    const alphaPairs = [
+      "foreground/60 on muted",
+      "sidebar-foreground/70 on sidebar",
+      "destructive/90 on card",
+      "destructive/80 on background",
+      "destructive/80 on card"
+    ]
+    expect(names(false).filter((name) => alphaPairs.includes(name))).toEqual(
+      alphaPairs
+    )
+    expect(names(true)).not.toContain("foreground/60 on muted")
   })
 
   it("carries the same colours and radius as the --eui-* theme for every preset code", () => {
