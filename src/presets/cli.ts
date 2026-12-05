@@ -26,11 +26,27 @@ import { generateShadcnCss } from "./shadcn.js"
 
 export const CONFIG_FILENAME = "effect-ui.json"
 
+/**
+ * Keys the blueprint-era `init` wrote (before #23). They configured removed
+ * features, so reading skips them and the next write drops them.
+ */
+const LEGACY_CONFIG_KEYS: ReadonlySet<string> = new Set([
+  "iconPack",
+  "installed",
+  "registries"
+])
+
 export const readProjectUiConfig = (cwd: string): ProjectUiConfig => {
   const configPath = resolve(cwd, CONFIG_FILENAME)
   if (!existsSync(configPath)) return DEFAULT_UI_CONFIG
   const raw: unknown = JSON.parse(readFileSync(configPath, "utf8"))
-  return decodeProjectUiConfig(raw)
+  return decodeProjectUiConfig(
+    typeof raw === "object" && raw !== null && !Array.isArray(raw)
+      ? Object.fromEntries(
+          Object.entries(raw).filter(([key]) => !LEGACY_CONFIG_KEYS.has(key))
+        )
+      : raw
+  )
 }
 
 export const writeProjectUiConfig = (
@@ -188,22 +204,45 @@ const getFormat = (args: ReadonlyArray<string>): ThemeFormat | undefined =>
     ? decodeThemeFormat(getFlag(args, "--format"))
     : undefined
 
-const HELP_TEXT = `effect-ui — audited theme presets, agent setup prompt and MCP server for effect/ui
+const COMMAND_USAGE = {
+  init: "init [--preset nova|vega|maia|lyra|mira|luma|rhea|sera] [--dir src/ui] [--format eui|shadcn]",
+  info: "info",
+  prompt: "prompt [style|v1-code] [--dir src/ui] [--help]",
+  preset:
+    "preset list | apply <style|v1-code> [--format eui|shadcn] | encode --style <name> [--base ...] [--accent ...] [--radius ...] | decode <code>",
+  mcp: "mcp"
+} as const
 
-Components come from shadcn-effect: bunx shadcn@latest add @shadcn-effect/<name> (https://shadcn-effect.com).
+const isCommand = (cmd: string): cmd is keyof typeof COMMAND_USAGE =>
+  Object.hasOwn(COMMAND_USAGE, cmd)
+
+const HELP_TEXT = `effect-ui-extra — audited theme presets, agent setup prompt and MCP server for effect/ui
+
+Components come from shadcn-effect (https://shadcn-effect.com). Run its init once, then add components:
+  bunx shadcn@latest init https://shadcn-effect.com/r/init.json
+  bunx shadcn@latest add @shadcn-effect/<name>
 
 Commands:
-  init [--preset nova|vega|maia|lyra|mira|luma|rhea|sera] [--dir src/ui] [--format eui|shadcn]
-  info
-  prompt [style|v1-code] [--dir src/ui] [--help]
-  preset list | apply <style|v1-code> [--format eui|shadcn] | encode --style <name> [--base ...] [--accent ...] [--radius ...] | decode <code>
-  mcp
+${Object.values(COMMAND_USAGE)
+  .map((usage) => `  ${usage}`)
+  .join("\n")}
 `
+
+const isHelpFlag = (arg: string): boolean => arg === "--help" || arg === "-h"
 
 export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
   const [cmd, ...rest] = argv
-  if (cmd === undefined || cmd === "help" || cmd === "--help" || cmd === "-h") {
+  if (cmd === undefined || cmd === "help" || isHelpFlag(cmd)) {
     return { exitCode: 0, stdout: HELP_TEXT, stderr: "" }
+  }
+  // `<command> --help` prints that command's usage and writes nothing.
+  // prompt prints its own longer help below.
+  if (cmd !== "prompt" && rest.some(isHelpFlag) && isCommand(cmd)) {
+    return {
+      exitCode: 0,
+      stdout: `Usage: effect-ui-extra ${COMMAND_USAGE[cmd]}\n`,
+      stderr: ""
+    }
   }
 
   try {
@@ -216,7 +255,7 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
         const res = runInit(cwd, { preset, dir, format: getFormat(rest) })
         return {
           exitCode: 0,
-          stdout: `Initialized effect-ui (${res.preset}) -> ${res.writtenFiles.join(", ")}\n`,
+          stdout: `Initialized effect-ui-extra (${res.preset}) -> ${res.writtenFiles.join(", ")}\n`,
           stderr: ""
         }
       }
@@ -285,14 +324,14 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
           exitCode: 1,
           stdout: "",
           stderr:
-            "Usage: effect-ui preset list | apply <style|code> [--format eui|shadcn] | encode | decode <code>\n"
+            "Usage: effect-ui-extra preset list | apply <style|code> [--format eui|shadcn] | encode | decode <code>\n"
         }
       }
       case "mcp": {
         return {
           exitCode: 0,
           stdout:
-            "Run `effect-ui mcp` via the CLI entrypoint to serve JSON-RPC 2.0 over stdio.\n",
+            "Run `effect-ui-extra mcp` via the CLI entrypoint to serve JSON-RPC 2.0 over stdio.\n",
           stderr: ""
         }
       }

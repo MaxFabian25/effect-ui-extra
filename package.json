@@ -1,11 +1,11 @@
 {
   "name": "effect-ui-extra",
   "version": "0.5.1",
-  "description": "Unified companion toolkit for effect/ui: a11y (APG/RTL/names/checkMarkup), page (zero-FOUC prefs/CSP/tabbable/Form validationMode/history stage+marks/SSR), widgets (Command/Tree/AreaPicker/ScrollPicker/DateTimePicker/Carousel/ImageCropper/Timeline/Waterfall), direct-manipulation/2D move+resize/textEditor/VirtualGrid/CLDR date, OKLCH/WCAG/deltaEOK theme, spring/sheet/safePolygon motion, and 8 audited theme presets + effect-ui CLI (init/preset/prompt) + MCP server; components come from shadcn-effect",
+  "description": "Unified companion toolkit for effect/ui: a11y (APG/RTL/names/checkMarkup), page (zero-FOUC prefs/CSP/tabbable/Form validationMode/history stage+marks/SSR), widgets (Command/Tree/AreaPicker/ScrollPicker/DateTimePicker/Carousel/ImageCropper/Timeline/Waterfall), direct-manipulation/2D move+resize/textEditor/VirtualGrid/CLDR date, OKLCH/WCAG/deltaEOK theme, spring/sheet/safePolygon motion, and 8 audited theme presets for Tailwind v4 or shadcn-effect + effect-ui-extra CLI (init/preset/prompt) + MCP server; components come from shadcn-effect",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "effect-ui": "./src/cli/index.ts"
+    "effect-ui-extra": "./src/cli/index.ts"
   },
   "packageManager": "bun@1.4.5",
   "repository": {
@@ -56,16 +56,16 @@
       "import": "./src/motion/index.ts",
       "default": "./dist/motion/index.js"
     },
-    "./registry": {
-      "types": "./src/registry/index.ts",
-      "bun": "./src/registry/index.ts",
-      "import": "./src/registry/index.ts",
-      "default": "./dist/registry/index.js"
+    "./presets": {
+      "types": "./src/presets/index.ts",
+      "bun": "./src/presets/index.ts",
+      "import": "./src/presets/index.ts",
+      "default": "./dist/presets/index.js"
     }
   },
   "publishConfig": {
     "bin": {
-      "effect-ui": "./dist/cli/index.js"
+      "effect-ui-extra": "./dist/cli/index.js"
     },
     "exports": {
       ".": {
@@ -97,9 +97,9 @@
         "types": "./dist/motion/index.d.ts",
         "import": "./dist/motion/index.js"
       },
-      "./registry": {
-        "types": "./dist/registry/index.d.ts",
-        "import": "./dist/registry/index.js"
+      "./presets": {
+        "types": "./dist/presets/index.d.ts",
+        "import": "./dist/presets/index.js"
       }
     }
   },

@@ -25,7 +25,7 @@ interface PlantCase {
 const PLANTS: ReadonlyArray<PlantCase> = [
   {
     id: "drop-preset-excess-property",
-    targetFile: "src/registry/schema.ts",
+    targetFile: "src/presets/schema.ts",
     find: "export const decodePresetSpec = Schema.decodeUnknownSync(\n  PresetSpecSchema,\n  strict\n)",
     replace:
       "export const decodePresetSpec = Schema.decodeUnknownSync(PresetSpecSchema)",
@@ -123,7 +123,7 @@ const main = Effect.gen(function* () {
         EFFECT_TSGO_BIN,
         "oxlint",
         "--type-aware",
-        "src/registry/schema.ts",
+        "src/presets/schema.ts",
         "src/index.ts",
         "src/a11y/driver.ts"
       ],

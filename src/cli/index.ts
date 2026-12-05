@@ -1,9 +1,10 @@
 #!/usr/bin/env bun
-import { runCli } from "../registry/cli.js"
-import { runMcpServer } from "../registry/mcp.js"
+import { runCli } from "../presets/cli.js"
+import { runMcpServer } from "../presets/mcp.js"
 
 const argv = process.argv.slice(2)
-if (argv[0] === "mcp") {
+// `mcp --help` falls through to runCli, which prints the usage.
+if (argv[0] === "mcp" && !argv.includes("--help") && !argv.includes("-h")) {
   await runMcpServer()
   process.exit(0)
 }
