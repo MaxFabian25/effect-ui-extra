@@ -73,24 +73,89 @@ const trackedFiles = (): ReadonlyArray<string> =>
         existsSync(join(ROOT, file))
     )
 
+const CI_PLAYWRIGHT_INSTALL_STEP =
+  "bunx --no-install playwright install --with-deps chromium webkit"
+
+const hasStrayNoInstall = (file: string, line: string): boolean => {
+  if (!/--no-install/.test(line)) return false
+  if (file !== ".github/workflows/ci.yml") return true
+  const match = /^\s*test-command:\s*"(.*)"\s*$/.exec(line)
+  if (match === null) return true
+  const segments = (match[1] ?? "").split("&&").map((seg) => seg.trim())
+  let exempted = false
+  return segments.some((seg) => {
+    if (!exempted && seg === CI_PLAYWRIGHT_INSTALL_STEP) {
+      exempted = true
+      return false
+    }
+    return /--no-install/.test(seg)
+  })
+}
+
+const findNameGuardViolations = (
+  file: string,
+  text: string
+): ReadonlyArray<string> =>
+  text.split("\n").flatMap((line, i) => {
+    const oldName =
+      /bunx (--no-install )?effect-ui |effect-ui-extra\/registry|\.\/registry\/shadcn/.test(
+        line
+      )
+    return oldName || hasStrayNoInstall(file, line)
+      ? [`${file}:${i + 1}: ${line.trim()}`]
+      : []
+  })
+
 test("names only the effect-ui-extra bin and the presets subpath outside docs/adr/", () => {
   const files = trackedFiles()
   expect(files).toContain("README.md")
   expect(files).toContain("src/presets/prompt.ts")
   const hits = files.flatMap((file) =>
-    readFileSync(join(ROOT, file), "utf8")
-      .split("\n")
-      .flatMap((line, i) =>
-        /bunx (--no-install )?effect-ui |effect-ui-extra\/registry|--no-install/.test(
-          line
-        ) &&
-        // CI runs the repo's own Playwright install with --no-install.
-        !/bunx --no-install playwright /.test(line)
-          ? [`${file}:${i + 1}: ${line.trim()}`]
-          : []
-      )
+    findNameGuardViolations(file, readFileSync(join(ROOT, file), "utf8"))
   )
   expect(hits).toEqual([])
+})
+
+test("limits the --no-install exception to the exact CI Playwright install command", () => {
+  expect(
+    findNameGuardViolations(
+      ".github/workflows/ci.yml",
+      `      test-command: "bun run build && ${CI_PLAYWRIGHT_INSTALL_STEP} && bun run check:fluid-hover"`
+    )
+  ).toEqual([])
+  expect(
+    findNameGuardViolations(
+      ".github/workflows/ci.yml",
+      `      test-command: "bun run build && ${CI_PLAYWRIGHT_INSTALL_STEP} --dry-run && bun run check:fluid-hover"`
+    )
+  ).toEqual([
+    `.github/workflows/ci.yml:1: test-command: "bun run build && ${CI_PLAYWRIGHT_INSTALL_STEP} --dry-run && bun run check:fluid-hover"`
+  ])
+  expect(
+    findNameGuardViolations(
+      ".github/workflows/ci.yml",
+      `      test-command: "${CI_PLAYWRIGHT_INSTALL_STEP} && ${CI_PLAYWRIGHT_INSTALL_STEP}"`
+    )
+  ).toEqual([
+    `.github/workflows/ci.yml:1: test-command: "${CI_PLAYWRIGHT_INSTALL_STEP} && ${CI_PLAYWRIGHT_INSTALL_STEP}"`
+  ])
+  expect(
+    findNameGuardViolations("README.md", "bunx --no-install playwright test")
+  ).toEqual(["README.md:1: bunx --no-install playwright test"])
+  expect(
+    findNameGuardViolations(
+      ".github/workflows/ci.yml",
+      `      run: ${CI_PLAYWRIGHT_INSTALL_STEP}`
+    )
+  ).toEqual([`.github/workflows/ci.yml:1: run: ${CI_PLAYWRIGHT_INSTALL_STEP}`])
+  expect(
+    findNameGuardViolations(
+      ".github/workflows/ci.yml",
+      `      test-command: "${CI_PLAYWRIGHT_INSTALL_STEP} && bunx effect-ui init"`
+    )
+  ).toEqual([
+    `.github/workflows/ci.yml:1: test-command: "${CI_PLAYWRIGHT_INSTALL_STEP} && bunx effect-ui init"`
+  ])
 })
 
 const DOCS = ["README.md", "AGENTS.md", "llms.txt"] as const
