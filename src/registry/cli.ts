@@ -183,10 +183,41 @@ const getFlag = (
   return args[idx + 1]
 }
 
-const getFormat = (args: ReadonlyArray<string>): ThemeFormat | undefined =>
-  args.includes("--format")
-    ? decodeThemeFormat(getFlag(args, "--format"))
-    : undefined
+const getFormat = (args: ReadonlyArray<string>): ThemeFormat | undefined => {
+  let raw: string | undefined
+  let seen = false
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (arg === "--format") {
+      if (seen) {
+        throw new Error(
+          'Duplicate --format flag. Expected one --format value: "eui" | "shadcn".'
+        )
+      }
+      seen = true
+      raw = args[i + 1]
+      i += 1
+    } else if (arg?.startsWith("--format=")) {
+      if (seen) {
+        throw new Error(
+          'Duplicate --format flag. Expected one --format value: "eui" | "shadcn".'
+        )
+      }
+      seen = true
+      raw = arg.slice("--format=".length)
+    }
+  }
+  if (!seen) return undefined
+  if (raw === undefined || raw.length === 0) {
+    throw new Error('Missing value for --format. Expected "eui" | "shadcn".')
+  }
+  if (raw !== "eui" && raw !== "shadcn") {
+    throw new Error(
+      `Invalid --format value "${raw}". Expected "eui" | "shadcn".`
+    )
+  }
+  return decodeThemeFormat(raw)
+}
 
 const HELP_TEXT = `effect-ui — audited theme presets, agent setup prompt and MCP server for effect/ui
 

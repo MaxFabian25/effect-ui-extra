@@ -1,6 +1,6 @@
 import { auditThemeContrast, paintLayers } from "../theme/contrast.js"
 import type { ContrastPair } from "../theme/contrast.js"
-import { formatOklch, parseColor } from "../theme/color.js"
+import { clampToGamut, formatOklch, parseColor } from "../theme/color.js"
 import type { ThemeTokens } from "../theme/tokens.js"
 import {
   composeVisualPreset,
@@ -88,17 +88,29 @@ const nudge = (
   }
   const step = base.l >= other.l ? 0.005 : -0.005
   for (let i = 0; i <= 40; i++) {
-    const candidate =
-      i === 0 ? color : formatOklch({ ...base, l: base.l + step * i })
+    let candidate = color
+    if (i > 0) {
+      const clamped = clampToGamut({ ...base, l: base.l + step * i }, "srgb")
+      // Floor trimmed chroma to formatOklch's 4-decimal precision so rounding
+      // never pushes a clamped colour back across the sRGB gamut boundary.
+      const c =
+        clamped.c < base.c ? Math.floor(clamped.c * 1e4) / 1e4 : clamped.c
+      candidate = formatOklch({ ...clamped, c })
+    }
     if (auditThemeContrast(pairsFor(candidate)).length === 0) return candidate
   }
   throw new Error(`No color near "${color}" passes the pairs drawn with it.`)
 }
 
-const text = (fg: string, bg: string): ContrastPair => ({
+const text = (
+  fg: string,
+  bg: string,
+  bgLayers?: ReadonlyArray<string>
+): ContrastPair => ({
   name: `${fg} on ${bg}`,
   fg,
   bg,
+  ...(bgLayers !== undefined ? { bgLayers } : {}),
   minRatio: 4.5,
   painted: true
 })
@@ -122,28 +134,42 @@ const shadcnForeground = (t: ThemeTokens, dark: boolean): string =>
   ])
 
 /**
- * `destructive` moved away from the surfaces until the error captions pass:
- * attachment.ts:83 uses text-destructive/80 on the page or a card.
+ * `destructive` moved away from the surfaces until the error captions and
+ * tinted destructive fills pass in both sRGB and Display P3: attachment.ts:83
+ * uses text-destructive/80 on the page or a card.
  */
-const shadcnDestructive = (t: ThemeTokens): string =>
-  nudge(t.destructive, t.surface, (destructive) => [
+const shadcnDestructive = (t: ThemeTokens, dark: boolean): string => {
+  const tintAlpha = dark ? 0.2 : 0.1
+  return nudge(t.destructive, t.surface, (destructive) => [
     text(destructive, t.background),
     text(destructive, t.surface),
+    text(destructive, tint(destructive, tintAlpha, t.background), [
+      t.background,
+      withAlpha(destructive, tintAlpha)
+    ]),
     text(withAlpha(destructive, 0.8), t.background),
     text(withAlpha(destructive, 0.8), t.surface),
     text(withAlpha(destructive, 0.9), t.surface)
   ])
+}
 
 /**
  * `primary` moved away from `primary-foreground` until the default button's
- * hover passes: button.ts:11 draws text-primary-foreground on
- * hover:bg-primary/80 over the page or a card (also badge.ts:10, bubble.ts:16).
+ * hover passes in both sRGB and Display P3: button.ts:11 draws
+ * text-primary-foreground on hover:bg-primary/80 over the page or a card
+ * (also badge.ts:10, bubble.ts:16).
  */
 const shadcnPrimary = (t: ThemeTokens): string =>
   nudge(t.primary, t.primaryForeground, (primary) => [
     text(t.primaryForeground, primary),
-    text(t.primaryForeground, tint(primary, 0.8, t.background)),
-    text(t.primaryForeground, tint(primary, 0.8, t.surface)),
+    text(t.primaryForeground, tint(primary, 0.8, t.background), [
+      t.background,
+      withAlpha(primary, 0.8)
+    ]),
+    text(t.primaryForeground, tint(primary, 0.8, t.surface), [
+      t.surface,
+      withAlpha(primary, 0.8)
+    ]),
     text(primary, t.background)
   ])
 
@@ -169,7 +195,7 @@ const toShadcnColors = (
     "muted-foreground": t.mutedForeground,
     accent: t.accent,
     "accent-foreground": t.accentForeground,
-    destructive: shadcnDestructive(t),
+    destructive: shadcnDestructive(t, dark),
     border: t.border,
     input: t.inputBorder,
     ring: t.ring,
@@ -202,7 +228,8 @@ const resolvePreset = (
 
 /**
  * Maps one of the 8 audited styles or a `v1-...` preset code onto shadcn's
- * variable names for light and dark. Pure, so a browser page can call it.
+ * variable names for light and dark. Pure and browser-safe; browser-only apps
+ * without Node types should import it from `effect-ui-extra/registry/shadcn`.
  * Throws when the style or code is invalid.
  */
 export const shadcnTheme = (styleOrCode: string): ShadcnTheme => {
@@ -218,7 +245,8 @@ export const shadcnTheme = (styleOrCode: string): ShadcnTheme => {
 /**
  * The contrast pairs shadcn-effect's components draw from one colour set:
  * text at 4.5:1 and control borders, focus rings and chart marks at 3:1.
- * Every pair is measured as a browser paints it, from 8-bit pixels.
+ * Every pair is measured as a browser paints it, from 8-bit pixels in both
+ * sRGB and Display P3 output spaces.
  * shadcn-effect's destructive button and badge draw `text-destructive` on
  * `bg-destructive/10` (light) and `/20` (dark), so `dark` picks that tint.
  */
@@ -262,6 +290,7 @@ export const shadcnContrastPairs = (
     name: `${fg} on ${fill}/${Math.round(alpha * 100)} over ${over}`,
     fg: colors[fg],
     bg: tint(colors[fill], alpha, colors[over]),
+    bgLayers: [colors[over], withAlpha(colors[fill], alpha)],
     minRatio: 4.5,
     painted: true
   })
@@ -296,6 +325,10 @@ export const shadcnContrastPairs = (
       name: `destructive on destructive/${destructiveAlpha * 100}`,
       fg: colors.destructive,
       bg: tint(colors.destructive, destructiveAlpha, colors.background),
+      bgLayers: [
+        colors.background,
+        withAlpha(colors.destructive, destructiveAlpha)
+      ],
       minRatio: 4.5,
       painted: true
     },
@@ -322,9 +355,10 @@ const declarations = (colors: ShadcnColors, indent: string): string =>
 
 /**
  * Writes a shadcn theme as CSS for a shadcn-effect app. The selectors are
- * `:root:root` and `:root.dark`, one step more specific than the `:root` and
- * `.dark` rules shadcn's `init` writes, so this file wins wherever the app
- * imports it. `[data-color-scheme="dark"]` matches effect-ui-extra/page's
+ * `:root:root` and `.dark.dark`, one step more specific than the `:root` and
+ * `.dark` rules shadcn's `init` writes, so this file wins in either import
+ * order whether `.dark` sits on `<html>`, `<body>`, or a subtree.
+ * `:root[data-color-scheme="dark"]` matches effect-ui-extra/page's
  * `preferencesScript()`.
  */
 export const generateShadcnCss = (styleOrCode: string): string => {
@@ -335,7 +369,7 @@ export const generateShadcnCss = (styleOrCode: string): string => {
 ${declarations(theme.light, "  ")}
 }
 
-:root.dark,
+.dark.dark,
 :root[data-color-scheme="dark"] {
 ${declarations(theme.dark, "  ")}
 }

@@ -1,4 +1,4 @@
-import { oklchToSrgb, parseColor, srgbToLinear } from "./color.js"
+import { oklchToP3, oklchToSrgb, parseColor, srgbToLinear } from "./color.js"
 import type { OklchColor } from "./color.js"
 
 const resolve = (input: OklchColor | string): OklchColor => {
@@ -44,15 +44,21 @@ interface Rgb {
   readonly b: number
 }
 
-/** Relative luminance of sRGB channels in `[0, 1]`. */
-const luminance = (c: Rgb): number =>
-  0.2126 * srgbToLinear(c.r) +
-  0.7152 * srgbToLinear(c.g) +
-  0.0722 * srgbToLinear(c.b)
+type PaintSpace = "srgb" | "p3"
 
-const ratioOf = (fg: Rgb, bg: Rgb): number => {
-  const l1 = luminance(fg)
-  const l2 = luminance(bg)
+/** Relative luminance of sRGB or Display P3 channels in `[0, 1]`. */
+const luminance = (c: Rgb, space: PaintSpace = "srgb"): number =>
+  space === "p3"
+    ? 0.22897456 * srgbToLinear(c.r) +
+      0.69173852 * srgbToLinear(c.g) +
+      0.07928691 * srgbToLinear(c.b)
+    : 0.2126 * srgbToLinear(c.r) +
+      0.7152 * srgbToLinear(c.g) +
+      0.0722 * srgbToLinear(c.b)
+
+const ratioOf = (fg: Rgb, bg: Rgb, space: PaintSpace = "srgb"): number => {
+  const l1 = luminance(fg, space)
+  const l2 = luminance(bg, space)
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
 }
 
@@ -63,11 +69,15 @@ const rawWcagContrast = (
 
 const to8Bit = (c: number): number => Math.round(c * 255)
 
-/** `layers` painted bottom to top in 8-bit sRGB; the bottom layer is opaque. */
-const paint = (layers: ReadonlyArray<OklchColor | string>): Rgb => {
+/** `layers` painted bottom to top in 8-bit sRGB or Display P3; the bottom layer is opaque. */
+const paint = (
+  layers: ReadonlyArray<OklchColor | string>,
+  space: PaintSpace = "srgb"
+): Rgb => {
   let px: Rgb = { r: 0, g: 0, b: 0 }
   layers.forEach((layer, i) => {
-    const c = oklchToSrgb(resolve(layer))
+    const resolved = resolve(layer)
+    const c = space === "p3" ? oklchToP3(resolved) : oklchToSrgb(resolved)
     const a = i === 0 ? 255 : to8Bit(c.alpha)
     const blend = (src: number, dst: number) =>
       Math.round((to8Bit(src) * a + dst * (255 - a)) / 255)
@@ -85,34 +95,47 @@ const paint = (layers: ReadonlyArray<OklchColor | string>): Rgb => {
 export const paintLayers = (
   layers: ReadonlyArray<OklchColor | string>
 ): string => {
-  const { b, g, r } = paint(layers)
+  const { b, g, r } = paint(layers, "srgb")
   const hex = (v: number) => v.toString(16).padStart(2, "0")
   return `#${hex(r)}${hex(g)}${hex(b)}`
 }
 
-/**
- * WCAG 2.1 ratio of `fg` painted over `bg`, from 8-bit pixels. Browsers round
- * alpha blends their own way: Chromium 158 painted up to one 8-bit step away
- * from `paint` per channel. So the lighter pixel moves one step darker and
- * the darker one step lighter before the ratio is taken, which keeps the
- * result at or below what such a browser paints.
- */
-const paintedWcagContrast = (
+const paintedWcagContrastIn = (
   fg: OklchColor | string,
-  bg: OklchColor | string
+  bgLayers: ReadonlyArray<OklchColor | string>,
+  space: PaintSpace
 ): number => {
   // 8-bit pixel `c` with each channel moved `by` steps, as channels in [0, 1].
   const step = (c: Rgb, by: number): Rgb => {
     const move = (v: number) => Math.min(255, Math.max(0, v + by)) / 255
     return { r: move(c.r), g: move(c.g), b: move(c.b) }
   }
-  const text = paint([bg, fg])
-  const back = paint([bg])
+  const text = paint([...bgLayers, fg], space)
+  const back = paint(bgLayers, space)
   const [light, dark] =
-    luminance(step(text, 0)) >= luminance(step(back, 0))
+    luminance(step(text, 0), space) >= luminance(step(back, 0), space)
       ? [text, back]
       : [back, text]
-  return ratioOf(step(light, -1), step(dark, 1))
+  return ratioOf(step(light, -1), step(dark, 1), space)
+}
+
+/**
+ * Worst-case WCAG 2.1 ratio of `fg` painted over `bgLayers` across both 8-bit
+ * sRGB and 8-bit Display P3 displays. Browsers round alpha blends their own
+ * way (up to one 8-bit step per channel), and wide-gamut Display P3 blends
+ * saturated colours differently from sRGB, so both output spaces are measured
+ * with a one-step safety margin and the lower ratio wins.
+ */
+const paintedWcagContrast = (
+  fg: OklchColor | string,
+  bg: OklchColor | string,
+  bgLayers?: ReadonlyArray<OklchColor | string>
+): number => {
+  const stack = bgLayers !== undefined && bgLayers.length > 0 ? bgLayers : [bg]
+  return Math.min(
+    paintedWcagContrastIn(fg, stack, "srgb"),
+    paintedWcagContrastIn(fg, stack, "p3")
+  )
 }
 
 /**
@@ -182,12 +205,18 @@ export interface ContrastPair {
   readonly name: string
   readonly fg: string
   readonly bg: string
+  /**
+   * Optional bottom-to-top background stack (opaque surface followed by any
+   * translucent fills) used when `painted` is true so both sRGB and Display P3
+   * composite the stack natively without collapsing intermediate layers to sRGB.
+   */
+  readonly bgLayers?: ReadonlyArray<string>
   readonly minRatio: number
   /**
-   * Measure the pair from 8-bit pixels, as a browser paints it (see
-   * `paintLayers`), instead of at full precision. Rounding moves a ratio by
-   * up to about 0.06, so a pair that passes at full precision can paint
-   * below its minimum.
+   * Measure the pair from 8-bit pixels in both sRGB and Display P3, as a
+   * browser paints it, with a one-step rounding margin in each space, taking
+   * the lower ratio. Rounding and wide-gamut alpha blending can push a pair
+   * below its minimum even when full-precision sRGB math passes.
    */
   readonly painted?: boolean
 }
@@ -211,7 +240,7 @@ export const auditThemeContrast = (
   for (const pair of pairs) {
     const raw =
       pair.painted === true
-        ? paintedWcagContrast(pair.fg, pair.bg)
+        ? paintedWcagContrast(pair.fg, pair.bg, pair.bgLayers)
         : rawWcagContrast(pair.fg, pair.bg)
     if (raw < pair.minRatio) {
       failures.push({

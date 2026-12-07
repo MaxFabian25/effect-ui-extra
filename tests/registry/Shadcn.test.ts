@@ -1,8 +1,16 @@
 import { describe, expect, it } from "bun:test"
 import { Schema } from "effect"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import {
   AccentColorSchema,
   BaseColorSchema,
@@ -23,8 +31,11 @@ import { paintLayers } from "../../src/theme/contrast.js"
 import {
   auditThemeContrast,
   formatOklch,
+  isInSrgbGamut,
   parseColor
 } from "../../src/theme/index.js"
+
+const ROOT = resolve(import.meta.dir, "../..")
 
 const ColorVars = Schema.Record(Schema.String, Schema.String)
 // Saved from shadcn-effect's registry/init.ts at the commit the fixture names.
@@ -99,6 +110,8 @@ describe("shadcn variable adapter", () => {
     expect([light.length, dark.length]).toEqual([32, 31])
     const css = generateShadcnCss("nova")
     expect(sorted(declaredNames(css, ":root:root"))).toEqual(light)
+    expect(css).toContain('.dark.dark,\n:root[data-color-scheme="dark"] {')
+    expect(css).not.toContain(":root.dark")
     expect(
       sorted(declaredNames(css, ':root[data-color-scheme="dark"]'))
     ).toEqual(dark)
@@ -131,10 +144,16 @@ describe("shadcn variable adapter", () => {
       if (parsed === undefined) throw new Error(color)
       return formatOklch({ ...parsed, alpha })
     }
-    const pair = (name: string, fg: string, bg: string) => ({
+    const pair = (
+      name: string,
+      fg: string,
+      bg: string,
+      bgLayers?: ReadonlyArray<string>
+    ) => ({
       name,
       fg,
       bg,
+      ...(bgLayers !== undefined ? { bgLayers } : {}),
       minRatio: 4.5,
       painted: true
     })
@@ -170,12 +189,14 @@ describe("shadcn variable adapter", () => {
         pair(
           "primary-foreground on primary/80 over background",
           c["primary-foreground"],
-          paintLayers([c.background, fade(c.primary, 0.8)])
+          paintLayers([c.background, fade(c.primary, 0.8)]),
+          [c.background, fade(c.primary, 0.8)]
         ),
         pair(
           "primary-foreground on primary/80 over card",
           c["primary-foreground"],
-          paintLayers([c.card, fade(c.primary, 0.8)])
+          paintLayers([c.card, fade(c.primary, 0.8)]),
+          [c.card, fade(c.primary, 0.8)]
         )
       ]
       return [
@@ -191,8 +212,9 @@ describe("shadcn variable adapter", () => {
   })
 
   it("audits the alpha-text pairs in shadcnContrastPairs, light and dark", () => {
+    const nova = shadcnTheme("nova")
     const names = (dark: boolean) =>
-      shadcnContrastPairs(shadcnTheme("nova").light, { dark }).map(
+      shadcnContrastPairs(dark ? nova.dark : nova.light, { dark }).map(
         (p) => p.name
       )
     const alphaPairs = [
@@ -211,16 +233,14 @@ describe("shadcn variable adapter", () => {
     expect(names(true)).toContain(
       "primary-foreground on primary/80 over background"
     )
-    const painted = shadcnContrastPairs(shadcnTheme("nova").light).map(
-      (p) => p.painted
-    )
+    expect(names(true)).toContain("primary-foreground on primary/80 over card")
+    const painted = shadcnContrastPairs(nova.light).map((p) => p.painted)
     expect(painted.every((p) => p === true)).toBe(true)
   })
 
-  it("fails the values the previous head wrote where Chromium paints below 4.5:1", () => {
-    // 694750f's light values. Chromium 158 painted the mira tab label at
-    // 4.486 and nova's hovered default button at 4.486; both pass at full
-    // precision, so only the painted measure catches them.
+  it("fails the values the previous heads wrote where Chromium paints below 4.5:1 in sRGB or Display P3", () => {
+    // 694750f's light values (sRGB failures) and a73c704's rhea light
+    // destructive/80 on card (passes sRGB at 4.632:1, paints 4.283:1 in Display P3).
     const miraTab = {
       name: "mira foreground/60 on muted",
       fg: "oklch(0.19 0.018 245 / 0.6)",
@@ -231,15 +251,25 @@ describe("shadcn variable adapter", () => {
       name: "nova primary-foreground on primary/80 over background",
       fg: "oklch(0.99 0.002 260)",
       bg: paintLayers(["oklch(0.99 0.002 260)", "oklch(0.46 0.16 260 / 0.8)"]),
+      bgLayers: ["oklch(0.99 0.002 260)", "oklch(0.46 0.16 260 / 0.8)"],
       minRatio: 4.5
     }
-    expect(auditThemeContrast([miraTab, novaHover])).toEqual([])
+    const rheaP3Attachment = {
+      name: "rhea destructive/80 on card (Display P3)",
+      fg: "oklch(0.49 0.19 25 / 0.8)",
+      bg: "oklch(0.96 0.008 345)",
+      minRatio: 4.5
+    }
+    expect(auditThemeContrast([miraTab, novaHover, rheaP3Attachment])).toEqual(
+      []
+    )
     expect(
       auditThemeContrast([
         { ...miraTab, painted: true },
-        { ...novaHover, painted: true }
+        { ...novaHover, painted: true },
+        { ...rheaP3Attachment, painted: true }
       ]).map((f) => f.name)
-    ).toEqual([miraTab.name, novaHover.name])
+    ).toEqual([miraTab.name, novaHover.name, rheaP3Attachment.name])
   })
 
   it("keeps maia's muted at the preset's value, so tab lists stay visible on cards", () => {
@@ -257,8 +287,9 @@ describe("shadcn variable adapter", () => {
       if (parsed === undefined) throw new Error(color)
       return parsed
     }
-    // `primary` keeps the preset's hue and chroma; its lightness may only
-    // move away from primary-foreground (the hover fix).
+    // `primary` keeps the preset's hue and stays in sRGB gamut; its lightness
+    // may only move away from primary-foreground (the hover fix), with chroma
+    // trimmed only when needed to stay inside sRGB.
     const primaryFollows = (
       primary: string,
       preset: string,
@@ -266,8 +297,9 @@ describe("shadcn variable adapter", () => {
     ): boolean => {
       const [p, e, f] = [oklch(primary), oklch(preset), oklch(label)]
       return (
-        p.c === e.c &&
         p.h === e.h &&
+        p.c <= e.c + 1e-6 &&
+        isInSrgbGamut(p) &&
         Math.abs(p.l - f.l) >= Math.abs(e.l - f.l) &&
         Math.abs(p.l - e.l) <= 0.05
       )
@@ -322,6 +354,69 @@ describe("shadcn variable adapter", () => {
     })
     expect(mismatches).toEqual([])
   })
+
+  it("keeps every shadcn colour inside sRGB gamut across all styles and preset codes", () => {
+    const outOfGamut = [...STYLES, ...ALL_CODES].flatMap((preset) => {
+      const theme = shadcnTheme(preset)
+      return (["light", "dark"] as const).flatMap((mode) =>
+        SHADCN_COLOR_VARIABLES.flatMap((name) => {
+          const parsed = parseColor(theme[mode][name])
+          return parsed !== undefined && isInSrgbGamut(parsed)
+            ? []
+            : [`${preset} ${mode} ${name}=${theme[mode][name]}`]
+        })
+      )
+    })
+    expect(outOfGamut).toEqual([])
+  })
+
+  it("typechecks and bundles cleanly from effect-ui-extra/registry/shadcn in a browser-only project without Node types", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "effect-ui-shadcn-browser-"))
+    try {
+      const nm = join(dir, "node_modules")
+      mkdirSync(nm, { recursive: true })
+      symlinkSync(ROOT, join(nm, "effect-ui-extra"))
+      symlinkSync(join(ROOT, "node_modules/effect"), join(nm, "effect"))
+      writeFileSync(
+        join(dir, "tsconfig.json"),
+        JSON.stringify(
+          {
+            compilerOptions: {
+              target: "ES2022",
+              module: "ESNext",
+              moduleResolution: "bundler",
+              lib: ["ES2022", "DOM", "DOM.Iterable"],
+              types: [],
+              strict: true,
+              noEmit: true,
+              skipLibCheck: true
+            },
+            include: ["main.ts"]
+          },
+          null,
+          2
+        )
+      )
+      writeFileSync(
+        join(dir, "main.ts"),
+        `import { generateShadcnCss, shadcnTheme } from "effect-ui-extra/registry/shadcn"\ndocument.documentElement.style.setProperty("--radius", shadcnTheme("mira").radius)\nexport const css = generateShadcnCss("mira")\n`
+      )
+      const tsc = Bun.spawnSync(
+        [join(ROOT, "node_modules/.bin/tsc"), "--noEmit"],
+        { cwd: dir, stdout: "pipe", stderr: "pipe" }
+      )
+      expect(tsc.exitCode).toBe(0)
+      const built = await Bun.build({
+        entrypoints: [join(dir, "main.ts")],
+        target: "browser",
+        format: "esm",
+        minify: true
+      })
+      expect(built.success).toBe(true)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 30_000)
 
   it("audits the colours the CSS writes, so a failing colour set is caught", () => {
     // shadcn-effect's own neutral theme, read through the same pairs.
@@ -414,16 +509,70 @@ describe("effect-ui --format shadcn", () => {
     })
   })
 
+  it("accepts --format=shadcn and --format=eui equals forms", () => {
+    withTmp((dir) => {
+      const initRes = runCli(
+        ["init", "--preset", "mira", "--format=shadcn"],
+        dir
+      )
+      expect(initRes.exitCode).toBe(0)
+      expect(readFileSync(join(dir, "src/ui/theme.css"), "utf8")).toBe(
+        generateShadcnCss("mira")
+      )
+      expect(readProjectUiConfig(dir).format).toBe("shadcn")
+
+      const applyRes = runCli(["preset", "apply", "nova", "--format=eui"], dir)
+      expect(applyRes.exitCode).toBe(0)
+      expect(readFileSync(join(dir, "src/ui/theme.css"), "utf8")).toContain(
+        "--eui-bg:"
+      )
+      expect(readProjectUiConfig(dir).format).toBeUndefined()
+    })
+  })
+
   it.each([
     [["init", "--format", "tailwind"]],
     [["init", "--format"]],
-    [["preset", "apply", "nova", "--format", "css"]]
+    [["init", "--format=garbage"]],
+    [["init", "--format="]],
+    [["init", "--format", "eui", "--format", "shadcn"]],
+    [["init", "--format=eui", "--format=garbage"]],
+    [["preset", "apply", "nova", "--format", "css"]],
+    [["preset", "apply", "nova", "--format=garbage"]],
+    [["preset", "apply", "nova", "--format", "eui", "--format", "garbage"]],
+    [["preset", "apply", "nova", "--format=eui", "--format", "shadcn"]]
   ])("rejects %p and writes nothing", (args) => {
     withTmp((dir) => {
       const res = runCli(args, dir)
       expect(res.exitCode).toBe(1)
+      expect(res.stderr).toContain("--format")
       expect(res.stderr).toContain('"eui" | "shadcn"')
-      expect(readProjectUiConfig(dir).format).toBeUndefined()
+      expect(existsSync(join(dir, "src/ui/theme.css"))).toBe(false)
+      expect(existsSync(join(dir, "effect-ui.json"))).toBe(false)
+    })
+  })
+
+  it("leaves an initialized app untouched when preset apply gets a bad or duplicate --format", () => {
+    withTmp((dir) => {
+      expect(
+        runCli(["init", "--preset", "mira", "--format", "shadcn"], dir).exitCode
+      ).toBe(0)
+      const beforeCss = readFileSync(join(dir, "src/ui/theme.css"), "utf8")
+      const beforeCfg = readFileSync(join(dir, "effect-ui.json"), "utf8")
+      for (const bad of [
+        ["preset", "apply", "nova", "--format=garbage"],
+        ["preset", "apply", "nova", "--format", "eui", "--format", "garbage"]
+      ]) {
+        const res = runCli(bad, dir)
+        expect(res.exitCode).toBe(1)
+        expect(res.stderr).toContain("--format")
+        expect(readFileSync(join(dir, "src/ui/theme.css"), "utf8")).toBe(
+          beforeCss
+        )
+        expect(readFileSync(join(dir, "effect-ui.json"), "utf8")).toBe(
+          beforeCfg
+        )
+      }
     })
   })
 })
