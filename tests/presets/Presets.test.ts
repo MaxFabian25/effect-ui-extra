@@ -12,19 +12,27 @@ import {
 import { tmpdir } from "node:os"
 import { join, relative, resolve } from "node:path"
 import {
+  AccentColorSchema,
+  BaseColorSchema,
   composeVisualPreset,
   decodePresetCode,
+  generateShadcnCss,
+  PresetNameSchema,
+  RadiusScaleSchema,
   decodeProjectUiConfig,
   encodePresetCode,
   generateCustomPresetCss,
   generatePresetCss,
+  listVisualPresets,
+  VISUAL_PRESETS
+} from "../../src/presets/index.js"
+import { runCli } from "../../src/presets/cli.js"
+import {
   handleMcpLine,
   handleMcpRequest,
-  listVisualPresets,
-  runCli,
-  VISUAL_PRESETS
-} from "../../src/registry/index.js"
-import type { JsonRpcResponse } from "../../src/registry/index.js"
+  MCP_TOOL_DEFINITIONS
+} from "../../src/presets/mcp.js"
+import type { JsonRpcResponse } from "../../src/presets/mcp.js"
 import {
   auditThemeContrast,
   themeContrastPairs
@@ -35,8 +43,11 @@ const CLI_ENTRY = join(ROOT, "src/cli/index.ts")
 // Each removed command starts a Bun process; 5 s is too short on a loaded machine.
 const SUBPROCESS_TEST_TIMEOUT_MS = 30_000
 
-const SHADCN_EFFECT_LINE =
-  "Components come from shadcn-effect: bunx shadcn@latest add @shadcn-effect/<name> (https://shadcn-effect.com)."
+const SHADCN_EFFECT_LINE = [
+  "Components come from shadcn-effect (https://shadcn-effect.com). Run its init once, then add components:",
+  "  bunx shadcn@latest init https://shadcn-effect.com/r/init.json",
+  "  bunx shadcn@latest add @shadcn-effect/<name>"
+].join("\n")
 
 const McpContentSchema = Schema.Struct({
   content: Schema.Array(Schema.Struct({ text: Schema.String }))
@@ -78,6 +89,16 @@ const listFiles = (dir: string): ReadonlyArray<string> =>
     .filter((entry) => entry.isFile())
     .map((entry) => relative(dir, join(entry.parentPath, entry.name)))
     .sort()
+
+const ALL_CODES = PresetNameSchema.literals.flatMap((style) =>
+  BaseColorSchema.literals.flatMap((base) =>
+    AccentColorSchema.literals.flatMap((accent) =>
+      RadiusScaleSchema.literals.map(
+        (radius) => `v1-${style}-${base}-${accent}-${radius}`
+      )
+    )
+  )
+)
 
 const readJson = (path: string): unknown =>
   JSON.parse(readFileSync(path, "utf8"))
@@ -140,6 +161,14 @@ describe("Visual presets WCAG 2.1 AA audit", () => {
       ),
       "v1-rhea-stone-violet-lg": sha256(
         generateCustomPresetCss(decodePresetCode("v1-rhea-stone-violet-lg"))
+      ),
+      // One hash over every code's stylesheet, so a change to any accent,
+      // base colour or radius shows up. The eui value equals 86ad77c's output.
+      "all 1,200 codes (eui)": sha256(
+        ALL_CODES.map((code) => generateCustomPresetCss(code)).join("\n")
+      ),
+      "all 1,200 codes (shadcn)": sha256(
+        ALL_CODES.map((code) => generateShadcnCss(code)).join("\n")
       )
     }
     expect(actual).toEqual({
@@ -154,19 +183,24 @@ describe("Visual presets WCAG 2.1 AA audit", () => {
       rhea: "3c847379d918c1ff92be945fd4913be34933b46ba95dd082320e830132b4464d",
       sera: "486521daa001f7ecf1dee266adc917b4a332ebf12605908e651b6fd9a3b02869",
       "v1-rhea-stone-violet-lg":
-        "cd54b9136dc4da104442c4688ed5df1a4b44806af195a4d014b994e81679e04f"
+        "cd54b9136dc4da104442c4688ed5df1a4b44806af195a4d014b994e81679e04f",
+      "all 1,200 codes (eui)":
+        "bbc90eb05acf39da37f468e0a093173eadda6b07f51470b59becf67f248c386e",
+      "all 1,200 codes (shadcn)":
+        "e58e05cb651731fb21fd9ba5586b3eb5eb6ab1a5711749b40a39eee7e231b26b"
     })
+    expect(ALL_CODES).toHaveLength(1200)
   })
 })
 
-describe("effect-ui theme CLI", () => {
+describe("effect-ui-extra theme CLI", () => {
   it("init in an empty folder writes exactly the theme CSS and effect-ui.json", () => {
     withTmp((dir) => {
       const res = runCli(["init", "--preset", "mira", "--dir", "app/ui"], dir)
       expect(res).toEqual({
         exitCode: 0,
         stdout:
-          "Initialized effect-ui (mira) -> app/ui/theme.css, effect-ui.json\n",
+          "Initialized effect-ui-extra (mira) -> app/ui/theme.css, effect-ui.json\n",
         stderr: ""
       })
       expect(listFiles(dir)).toEqual(["app/ui/theme.css", "effect-ui.json"])
@@ -252,6 +286,9 @@ describe("effect-ui theme CLI", () => {
   it("prints help that sends readers to shadcn-effect and lists only the kept commands", () => {
     const res = runCli(["--help"], tmpdir())
     expect(res.exitCode).toBe(0)
+    expect(res.stdout).toStartWith(
+      "effect-ui-extra — audited theme presets, agent setup prompt and MCP server for effect/ui\n"
+    )
     expect(res.stdout).toContain(`\n${SHADCN_EFFECT_LINE}\n`)
     const commands = res.stdout
       .split("Commands:\n")[1]
@@ -290,48 +327,197 @@ describe("effect-ui theme CLI", () => {
     SUBPROCESS_TEST_TIMEOUT_MS
   )
 
-  it("rejects excess and removed keys in effect-ui.json", () => {
+  it.each(
+    [
+      ["init"],
+      ["init", "--preset", "lyra"],
+      ["info"],
+      ["prompt"],
+      ["preset"],
+      ["preset", "apply"],
+      ["preset", "apply", "nova"],
+      ["preset", "encode"],
+      ["preset", "decode"],
+      ["mcp"]
+    ].flatMap((argv) => [[[...argv, "--help"]], [[...argv, "-h"]]])
+  )(
+    "%p prints its usage, exits 0 and changes no file in an initialized app",
+    (argv) => {
+      withTmp((dir) => {
+        expect(
+          runCli(["preset", "apply", "v1-sera-slate-emerald-lg"], dir).exitCode
+        ).toBe(0)
+        const snapshot = () =>
+          listFiles(dir).map((file) => [
+            file,
+            readFileSync(join(dir, file), "utf8")
+          ])
+        const before = snapshot()
+        const proc = Bun.spawnSync(["bun", CLI_ENTRY, ...argv], {
+          cwd: dir,
+          stdin: "ignore"
+        })
+        expect({
+          exitCode: proc.exitCode,
+          stderr: proc.stderr.toString()
+        }).toEqual({ exitCode: 0, stderr: "" })
+        expect(proc.stdout.toString()).toStartWith(
+          `Usage: effect-ui-extra ${argv[0]}`
+        )
+        expect(snapshot()).toEqual(before)
+      })
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS
+  )
+
+  it("rejects unknown keys in effect-ui.json", () => {
     const base = {
       preset: "nova",
       dir: "src/ui",
       cssPath: "src/ui/theme.css"
     } as const
     expect(decodeProjectUiConfig(base)).toEqual(base)
-    for (const extra of [
-      { unexpectedKey: true },
-      { iconPack: "inline-svg" },
-      { installed: ["cn"] },
-      { registries: { "@acme": "./reg" } }
-    ]) {
-      expect(() => decodeProjectUiConfig({ ...base, ...extra })).toThrow()
-    }
+    expect(() =>
+      decodeProjectUiConfig({ ...base, unexpectedKey: true })
+    ).toThrow()
     withTmp((dir) => {
       mkdirSync(join(dir, "src/ui"), { recursive: true })
       writeFileSync(
         join(dir, "effect-ui.json"),
-        JSON.stringify({ ...base, iconPack: "lucide", installed: ["cn"] })
+        JSON.stringify({ ...base, unexpectedKey: true })
       )
       const res = runCli(["preset", "apply", "lyra"], dir)
       expect(res.exitCode).toBe(1)
-      expect(res.stderr).toContain("iconPack")
+      expect(res.stderr).toContain("unexpectedKey")
       expect(existsSync(join(dir, "src/ui/theme.css"))).toBe(false)
+    })
+  })
+
+  it("reads an effect-ui.json written by the blueprint-era init, keeps its theme and drops the old keys on the next write", () => {
+    withTmp((dir) => {
+      // The shape the 0.5.x init wrote before #23 removed the blueprints.
+      const old = {
+        preset: "maia",
+        presetCode: "v1-maia-stone-amber-lg",
+        dir: "app/ui",
+        cssPath: "app/ui/theme.css",
+        iconPack: "lucide",
+        installed: ["cn", "button"],
+        registries: { "@acme": "./registry.json" }
+      }
+      writeFileSync(join(dir, "effect-ui.json"), JSON.stringify(old))
+      expect(runCli(["info"], dir)).toEqual({
+        exitCode: 0,
+        stdout:
+          "Preset: maia (v1-maia-stone-amber-lg)\nDirectory: app/ui (CSS: app/ui/theme.css)\n",
+        stderr: ""
+      })
+      expect(
+        runCli(["preset", "apply", "v1-maia-stone-amber-lg"], dir)
+      ).toEqual({
+        exitCode: 0,
+        stdout: 'Applied preset "v1-maia-stone-amber-lg" -> app/ui/theme.css\n',
+        stderr: ""
+      })
+      expect(readJson(join(dir, "effect-ui.json"))).toEqual({
+        preset: "maia",
+        presetCode: "v1-maia-stone-amber-lg",
+        dir: "app/ui",
+        cssPath: "app/ui/theme.css"
+      })
     })
   })
 })
 
-describe("effect-ui MCP server", () => {
+describe("effect-ui-extra MCP server", () => {
   it("lists exactly the preset and audit tools", () => {
-    const tools = decodePartial(
-      Schema.Struct({
-        tools: Schema.Array(Schema.Struct({ name: Schema.String }))
-      }),
-      handleMcpRequest({ jsonrpc: "2.0", id: 3, method: "tools/list" })?.result
-    )
-    expect(tools.tools.map((t) => t.name)).toEqual([
+    const res = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/list"
+    })
+    expect(res).toEqual({
+      jsonrpc: "2.0",
+      id: 3,
+      result: { tools: MCP_TOOL_DEFINITIONS }
+    })
+    expect(MCP_TOOL_DEFINITIONS.map((t) => t.name)).toEqual([
       "list_presets",
       "compose_preset",
       "get_audit_checklist"
     ])
+  })
+
+  it("returns whole, pinned responses for each tool", () => {
+    const text = (payload: unknown) => ({
+      content: [{ type: "text", text: JSON.stringify(payload, null, 2) }]
+    })
+    expect(callTool("list_presets")?.result).toEqual(
+      text({
+        presets: [
+          ["nova", "comfortable", "0.5rem"],
+          ["vega", "comfortable", "0.5rem"],
+          ["maia", "spacious", "0.75rem"],
+          ["lyra", "comfortable", "0.25rem"],
+          ["mira", "compact", "0.375rem"],
+          ["luma", "spacious", "0.75rem"],
+          ["rhea", "comfortable", "0.625rem"],
+          ["sera", "compact", "0.375rem"]
+        ].map(([name, density, radiusMd]) => ({
+          name,
+          density,
+          radiusMd,
+          description:
+            VISUAL_PRESETS[
+              decodePresetCode(`v1-${name}-neutral-default-md`).style
+            ].description
+        }))
+      })
+    )
+    expect(callTool("compose_preset")?.result).toEqual(
+      text({
+        code: "v1-nova-neutral-default-md",
+        spec: {
+          style: "nova",
+          baseColor: "neutral",
+          accent: "default",
+          radius: "md"
+        },
+        applyCommand:
+          "bunx effect-ui-extra preset apply v1-nova-neutral-default-md"
+      })
+    )
+    expect(callTool("get_audit_checklist")?.result).toEqual(
+      text({
+        gates: [
+          {
+            id: "apg-pattern",
+            module: "effect-ui-extra/a11y",
+            check: "checkPattern(play, pattern) and checkDirection(...)"
+          },
+          {
+            id: "accessible-names",
+            module: "effect-ui-extra/a11y",
+            check: "checkAccessibleNames(play)"
+          },
+          {
+            id: "markup-integrity",
+            module: "effect-ui-extra/a11y",
+            check: "checkMarkup(html)"
+          },
+          {
+            id: "ssr-purity",
+            module: "effect-ui-extra/page",
+            check: "checkServer(Component, props)"
+          },
+          {
+            id: "wcag-contrast",
+            module: "effect-ui-extra/theme",
+            check: "auditThemeContrast(themeContrastPairs(tokens))"
+          }
+        ]
+      })
+    )
   })
 
   it("serves the preset and audit tools and refuses the removed item tools", () => {
@@ -364,8 +550,7 @@ describe("effect-ui MCP server", () => {
         accent: "violet",
         radius: "lg"
       },
-      applyCommand:
-        "bunx --no-install effect-ui preset apply v1-rhea-stone-violet-lg"
+      applyCommand: "bunx effect-ui-extra preset apply v1-rhea-stone-violet-lg"
     })
     const badCompose = callTool("compose_preset", { style: "neon" })
     expect(badCompose?.result).toMatchObject({ isError: true })
@@ -409,7 +594,7 @@ describe("effect-ui MCP server", () => {
       readJson(resolve(ROOT, "package.json"))
     )
     expect(init.serverInfo).toEqual({
-      name: "effect-ui-registry",
+      name: "effect-ui-extra",
       version: pkg.version
     })
     expect(
@@ -509,7 +694,7 @@ describe("effect-ui MCP server", () => {
           JSON.parse(line)
         )
         expect(parsed.result.protocolVersion).toBe("2024-11-05")
-        expect(parsed.result.serverInfo.name).toBe("effect-ui-registry")
+        expect(parsed.result.serverInfo.name).toBe("effect-ui-extra")
         expect(parsed.result.serverInfo.version).toBe(pkg.version)
         expect(parsed.result.serverInfo.version).not.toBe("9.8.7")
       }

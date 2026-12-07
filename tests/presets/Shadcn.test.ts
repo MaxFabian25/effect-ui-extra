@@ -19,14 +19,13 @@ import {
   generateShadcnCss,
   PresetNameSchema,
   RadiusScaleSchema,
-  readProjectUiConfig,
-  runCli,
   SHADCN_COLOR_VARIABLES,
   shadcnContrastPairs,
   shadcnTheme,
   VISUAL_PRESETS
-} from "../../src/registry/index.js"
-import type { ShadcnColors } from "../../src/registry/index.js"
+} from "../../src/presets/index.js"
+import type { ShadcnColors } from "../../src/presets/index.js"
+import { readProjectUiConfig, runCli } from "../../src/presets/cli.js"
 import { paintLayers } from "../../src/theme/contrast.js"
 import {
   auditThemeContrast,
@@ -370,7 +369,7 @@ describe("shadcn variable adapter", () => {
     expect(outOfGamut).toEqual([])
   })
 
-  it("typechecks and bundles cleanly from effect-ui-extra/registry/shadcn in a browser-only project without Node types", async () => {
+  it("typechecks and bundles cleanly from effect-ui-extra/presets in a browser-only project without Node types", async () => {
     const dir = mkdtempSync(join(tmpdir(), "effect-ui-shadcn-browser-"))
     try {
       const nm = join(dir, "node_modules")
@@ -399,7 +398,7 @@ describe("shadcn variable adapter", () => {
       )
       writeFileSync(
         join(dir, "main.ts"),
-        `import { generateShadcnCss, shadcnTheme } from "effect-ui-extra/registry/shadcn"\ndocument.documentElement.style.setProperty("--radius", shadcnTheme("mira").radius)\nexport const css = generateShadcnCss("mira")\n`
+        `import { generateShadcnCss, shadcnTheme } from "effect-ui-extra/presets"\ndocument.documentElement.style.setProperty("--radius", shadcnTheme("mira").radius)\nexport const css = generateShadcnCss("mira")\n`
       )
       const tsc = Bun.spawnSync(
         [join(ROOT, "node_modules/.bin/tsc"), "--noEmit"],
@@ -451,7 +450,7 @@ describe("shadcn variable adapter", () => {
   })
 })
 
-describe("effect-ui --format shadcn", () => {
+describe("effect-ui-extra --format shadcn", () => {
   it("init --format shadcn writes shadcn variables and records the format", () => {
     withTmp((dir) => {
       const res = runCli(
@@ -461,7 +460,7 @@ describe("effect-ui --format shadcn", () => {
       expect(res).toEqual({
         exitCode: 0,
         stdout:
-          "Initialized effect-ui (sera) -> src/ui/theme.css, effect-ui.json\n",
+          "Initialized effect-ui-extra (sera) -> src/ui/theme.css, effect-ui.json\n",
         stderr: ""
       })
       expect(readFileSync(join(dir, "src/ui/theme.css"), "utf8")).toBe(

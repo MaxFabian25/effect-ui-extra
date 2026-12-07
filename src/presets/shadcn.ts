@@ -229,7 +229,7 @@ const resolvePreset = (
 /**
  * Maps one of the 8 audited styles or a `v1-...` preset code onto shadcn's
  * variable names for light and dark. Pure and browser-safe; browser-only apps
- * without Node types should import it from `effect-ui-extra/registry/shadcn`.
+ * without Node types can import it directly from `effect-ui-extra/presets`.
  * Throws when the style or code is invalid.
  */
 export const shadcnTheme = (styleOrCode: string): ShadcnTheme => {

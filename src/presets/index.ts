@@ -42,28 +42,6 @@ export {
   type VisualPreset
 } from "./presets.js"
 
-export {
-  type CliResult,
-  CONFIG_FILENAME,
-  type InitResult,
-  type ProjectInfoSummary,
-  readProjectUiConfig,
-  runCli,
-  runInfo,
-  runInit,
-  runPreset,
-  writeProjectUiConfig
-} from "./cli.js"
-
+// The CLI (./cli.js) and MCP server (./mcp.js) are reached through the
+// `effect-ui-extra` bin, not this subpath.
 export { formatAgentPrompt } from "./prompt.js"
-
-export {
-  handleMcpLine,
-  handleMcpRequest,
-  type JsonRpcRequest,
-  type JsonRpcResponse,
-  MCP_PROTOCOL_VERSION,
-  MCP_TOOL_DEFINITIONS,
-  type McpToolDefinition,
-  runMcpServer
-} from "./mcp.js"

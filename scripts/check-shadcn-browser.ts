@@ -15,7 +15,7 @@ import {
   SHADCN_COLOR_VARIABLES,
   shadcnContrastPairs,
   shadcnTheme
-} from "../src/registry/shadcn.js"
+} from "../src/presets/shadcn.js"
 
 const ROOT = resolve(import.meta.dir, "..")
 const ColorVars = Schema.Record(Schema.String, Schema.String)
@@ -30,7 +30,7 @@ const fixture = Schema.decodeUnknownSync(
 )(
   JSON.parse(
     readFileSync(
-      resolve(ROOT, "tests/registry/fixtures/shadcn-effect-init.json"),
+      resolve(ROOT, "tests/presets/fixtures/shadcn-effect-init.json"),
       "utf8"
     )
   )
