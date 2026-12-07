@@ -32,22 +32,35 @@ export const DEFAULT_SPEC: PresetSpec = {
 
 export const codeOf = (spec: PresetSpec): string => encodePresetCode(spec)
 
+const MAX_NOTICE_CODE_LENGTH = 32
+
 /**
  * Decodes a URL `preset` query value, falling back to `DEFAULT_SPEC` with a
- * user-facing status notice when the value is invalid.
+ * user-facing status notice when the parameter is present but blank or invalid.
  */
 export const readCode = (
   raw: string | null
 ): { readonly spec: PresetSpec; readonly notice: string | null } => {
-  if (raw === null || raw.trim() === "") {
+  if (raw === null) {
     return { spec: DEFAULT_SPEC, notice: null }
   }
-  try {
-    return { spec: decodePresetCode(raw.trim()), notice: null }
-  } catch {
+  const trimmed = raw.trim()
+  if (trimmed === "") {
     return {
       spec: DEFAULT_SPEC,
-      notice: `"${raw}" is not a valid preset code. Showing the default style (${codeOf(DEFAULT_SPEC)}).`
+      notice: `Empty preset code in URL. Showing the default style (${codeOf(DEFAULT_SPEC)}).`
+    }
+  }
+  try {
+    return { spec: decodePresetCode(trimmed), notice: null }
+  } catch {
+    const excerpt =
+      trimmed.length > MAX_NOTICE_CODE_LENGTH
+        ? `${trimmed.slice(0, MAX_NOTICE_CODE_LENGTH)}…`
+        : trimmed
+    return {
+      spec: DEFAULT_SPEC,
+      notice: `"${excerpt}" is not a valid preset code. Showing the default style (${codeOf(DEFAULT_SPEC)}).`
     }
   }
 }

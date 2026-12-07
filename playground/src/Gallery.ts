@@ -79,6 +79,8 @@ const GalleryMessage = UiSchema.TaggedEnum({
   PickedDensity: { value: Schema.String },
   MovedSlider: { value: Schema.Finite },
   SetDialogOpen: { open: Schema.Boolean },
+  TypedEmail: { value: Schema.String },
+  TypedDisplayName: { value: Schema.String },
   SetMenuOpen: { open: Schema.Boolean },
   SetMenubarOpen: { menu: Schema.NullOr(Schema.String) },
   ClickedToast: {}
@@ -115,6 +117,8 @@ export const Gallery = Html.component({
     density: Schema.String,
     slider: Schema.Finite,
     dialogOpen: Schema.Boolean,
+    email: Schema.String,
+    displayName: Schema.String,
     menuOpen: Schema.Boolean,
     menubarOpen: Schema.NullOr(Schema.String),
     toasts: Schema.Finite
@@ -133,6 +137,8 @@ export const Gallery = Html.component({
     density: "comfortable",
     slider: 60,
     dialogOpen: false,
+    email: "",
+    displayName: "Ada Lovelace",
     menuOpen: false,
     menubarOpen: null,
     toasts: 0
@@ -155,6 +161,8 @@ export const Gallery = Html.component({
     PickedDensity: ($, { value }) => $.evolve({ density: value }),
     MovedSlider: ($, { value }) => $.evolve({ slider: value }),
     SetDialogOpen: ($, { open }) => $.evolve({ dialogOpen: open }),
+    TypedEmail: ($, { value }) => $.evolve({ email: value }),
+    TypedDisplayName: ($, { value }) => $.evolve({ displayName: value }),
     SetMenuOpen: ($, { open }) => $.evolve({ menuOpen: open }),
     SetMenubarOpen: ($, { menu }) => $.evolve({ menubarOpen: menu }),
     ClickedToast: ($) =>
@@ -195,7 +203,11 @@ export const Gallery = Html.component({
         Button(h, { variant: "secondary" }).children("Secondary"),
         Button(h, { variant: "outline" }).children("Outline"),
         Button(h, { variant: "ghost" }).children("Ghost"),
-        Button(h, { variant: "destructive" }).children("Delete"),
+        Button(h, {
+          variant: "destructive",
+          class:
+            "dark:bg-destructive/10 dark:hover:bg-destructive/20 focus-visible:border-destructive focus-visible:ring-destructive dark:focus-visible:ring-destructive"
+        }).children("Delete"),
         Button(h, { variant: "link" }).children("Link")
       ]),
       specimen("Badge", "card", [
@@ -228,7 +240,8 @@ export const Gallery = Html.component({
             .attr("for", "gallery-email")
             .children("Email"),
           Input(h, {
-            props: { value: "" },
+            props: { value: model.email },
+            onUpdate: ({ value }) => GalleryMessage.TypedEmail({ value }),
             class: "text-base md:text-sm"
           }).attrs({
             id: "gallery-email",
@@ -448,7 +461,9 @@ export const Gallery = Html.component({
                     .attr("for", "dialog-display-name")
                     .children("Display name"),
                   Input(h, {
-                    props: { value: "Ada Lovelace" },
+                    props: { value: model.displayName },
+                    onUpdate: ({ value }) =>
+                      GalleryMessage.TypedDisplayName({ value }),
                     class: "text-base md:text-sm"
                   }).attrs({
                     id: "dialog-display-name",

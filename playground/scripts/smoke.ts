@@ -82,6 +82,134 @@ try {
       return getComputedStyle(btn).backgroundColor
     })
 
+  const measureDeleteContrast = async (label: string) => {
+    const deleteBtn = page.getByRole("button", { name: "Delete", exact: true })
+    await deleteBtn.hover()
+    const hoverRatio = await page.evaluate(() => {
+      for (const anim of document.getAnimations()) anim.finish()
+      const canvas = document.createElement("canvas")
+      canvas.width = 1
+      canvas.height = 1
+      const ctx = canvas.getContext("2d")
+      if (ctx === null) throw new Error("Missing 2d canvas context")
+      const sample = (bg: string, fg?: string) => {
+        ctx.clearRect(0, 0, 1, 1)
+        ctx.fillStyle = bg
+        ctx.fillRect(0, 0, 1, 1)
+        if (fg !== undefined) {
+          ctx.fillStyle = fg
+          ctx.fillRect(0, 0, 1, 1)
+        }
+        const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data
+        const lin = (c: number) => {
+          const s = c / 255
+          return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+        }
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+      }
+      const ratio = (l1: number, l2: number) =>
+        (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+      const btn = Array.from(
+        document.querySelectorAll<HTMLElement>('#gallery [data-slot="button"]')
+      ).find((el) => el.textContent?.trim() === "Delete")
+      if (btn === undefined) throw new Error("Missing Delete button")
+      const card = btn.parentElement
+      if (card === null) throw new Error("Missing Delete card parent")
+      const cardBg = getComputedStyle(card).backgroundColor
+      const btnStyle = getComputedStyle(btn)
+      const bgLum = sample(cardBg, btnStyle.backgroundColor)
+      const fgLum = sample(cardBg, btnStyle.color)
+      return ratio(fgLum, bgLum)
+    })
+    if (hoverRatio < 4.5) {
+      throw new Error(
+        `Delete hover contrast failed (${label}): ${hoverRatio.toFixed(2)}:1 < 4.5:1`
+      )
+    }
+
+    // Move keyboard focus from Ghost to Delete via Tab
+    const ghostBtn = page.getByRole("button", { name: "Ghost", exact: true })
+    await ghostBtn.focus()
+    await page.keyboard.press("Tab")
+    const focusMetrics = await page.evaluate(() => {
+      for (const anim of document.getAnimations()) anim.finish()
+      const active = document.activeElement
+      if (!(active instanceof HTMLElement)) {
+        throw new Error("No focused HTMLElement after Tab from Ghost")
+      }
+      const canvas = document.createElement("canvas")
+      canvas.width = 1
+      canvas.height = 1
+      const ctx = canvas.getContext("2d")
+      if (ctx === null) throw new Error("Missing 2d canvas context")
+      const sample = (bg: string, fg?: string) => {
+        ctx.clearRect(0, 0, 1, 1)
+        ctx.fillStyle = bg
+        ctx.fillRect(0, 0, 1, 1)
+        if (fg !== undefined) {
+          ctx.fillStyle = fg
+          ctx.fillRect(0, 0, 1, 1)
+        }
+        const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data
+        const lin = (c: number) => {
+          const s = c / 255
+          return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+        }
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+      }
+      const ratio = (l1: number, l2: number) =>
+        (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+      const card = active.parentElement
+      if (card === null) throw new Error("Missing card parent")
+      const cardBg = getComputedStyle(card).backgroundColor
+      const style = getComputedStyle(active)
+      const cardLum = sample(cardBg)
+      const borderLum = sample(cardBg, style.borderTopColor)
+      // Extract the ring color from the 3px focus-ring layer in computed boxShadow
+      const ringLayer = style.boxShadow
+        .split(/,(?![^(]*\))/)
+        .find((part) => /\b3px\b/.test(part))
+      const ringColor = ringLayer?.match(
+        /(?:oklch|oklab|rgba?|color)\([^)]+\)/
+      )?.[0]
+      if (ringColor === undefined) {
+        throw new Error(`Missing 3px focus ring box-shadow: ${style.boxShadow}`)
+      }
+      const ringLum = sample(cardBg, ringColor)
+      return {
+        text: active.textContent?.trim() ?? "",
+        borderRatio: ratio(borderLum, cardLum),
+        ringRatio: ratio(ringLum, cardLum)
+      }
+    })
+    if (focusMetrics.text !== "Delete") {
+      throw new Error(
+        `Expected Tab from Ghost to focus Delete, got "${focusMetrics.text}"`
+      )
+    }
+    if (focusMetrics.borderRatio < 3 || focusMetrics.ringRatio < 3) {
+      throw new Error(
+        `Delete focus indicator contrast failed (${label}): border=${focusMetrics.borderRatio.toFixed(2)}:1 ring=${focusMetrics.ringRatio.toFixed(2)}:1`
+      )
+    }
+    return {
+      hoverRatio: Number(hoverRatio.toFixed(2)),
+      borderRatio: Number(focusMetrics.borderRatio.toFixed(2)),
+      ringRatio: Number(focusMetrics.ringRatio.toFixed(2))
+    }
+  }
+
+  const countClippedAuditLabels = (selector: string) =>
+    page.evaluate((sel) => {
+      const names = document.querySelectorAll<HTMLElement>(sel)
+      if (names.length === 0) return -1
+      let clipped = 0
+      for (const el of names) {
+        if (el.scrollWidth > el.clientWidth + 1) clipped += 1
+      }
+      return clipped
+    }, selector)
+
   const defaultBg = await readPrimaryBg()
   const defaultFailures = await page
     .locator('[data-testid="audit-failures"]')
@@ -92,6 +220,16 @@ try {
     )
   }
 
+  // B4: zero clipped audit pair names at 1280px
+  const clippedDesktop = await countClippedAuditLabels(
+    'aside[aria-label="Contrast audit"] ol li > div:nth-child(2) > div:first-child'
+  )
+  if (clippedDesktop !== 0) {
+    throw new Error(
+      `Expected 0 clipped desktop audit labels, got ${clippedDesktop}`
+    )
+  }
+
   if (shotsDir.length > 0) {
     await page.screenshot({
       path: join(shotsDir, "playground-1280-light.png"),
@@ -99,9 +237,50 @@ try {
     })
   }
 
+  // B5: Delete button contrast in Vega Light
+  await measureDeleteContrast("vega-light")
+
+  // B2: Both Input specimens accept typing and retain values across a preset switch
+  const emailInput = page.locator("#gallery-email")
+  await emailInput.click()
+  await page.keyboard.type("review@example.test")
+  if ((await emailInput.inputValue()) !== "review@example.test") {
+    throw new Error(
+      `Expected #gallery-email to retain typed text, got "${await emailInput.inputValue()}"`
+    )
+  }
+
+  await page.getByRole("button", { name: "Edit profile", exact: true }).click()
+  const displayNameInput = page.locator("#dialog-display-name")
+  await displayNameInput.waitFor({ state: "visible" })
+  await displayNameInput.fill("Riley Review")
+  if ((await displayNameInput.inputValue()) !== "Riley Review") {
+    throw new Error(
+      `Expected #dialog-display-name to retain typed text, got "${await displayNameInput.inputValue()}"`
+    )
+  }
+  await page.keyboard.press("Escape")
+  await displayNameInput.waitFor({ state: "hidden" })
+
   // Switch preset: Sera + Emerald
   await page.getByRole("button", { name: "sera", exact: true }).click()
   await page.getByRole("button", { name: "emerald", exact: true }).click()
+
+  // B2 retention after preset switch
+  if ((await emailInput.inputValue()) !== "review@example.test") {
+    throw new Error(
+      `Expected #gallery-email to survive preset switch, got "${await emailInput.inputValue()}"`
+    )
+  }
+  await page.getByRole("button", { name: "Edit profile", exact: true }).click()
+  await displayNameInput.waitFor({ state: "visible" })
+  if ((await displayNameInput.inputValue()) !== "Riley Review") {
+    throw new Error(
+      `Expected #dialog-display-name to survive preset switch, got "${await displayNameInput.inputValue()}"`
+    )
+  }
+  await page.keyboard.press("Escape")
+  await displayNameInput.waitFor({ state: "hidden" })
 
   const switchedBg = await readPrimaryBg()
   if (switchedBg === defaultBg) {
@@ -130,12 +309,31 @@ try {
     document.documentElement.classList.contains("dark")
   )
   if (!isDark) throw new Error("Expected <html class='dark'> in dark mode")
+  const darkBg = await readPrimaryBg()
+  if (darkBg === switchedBg) {
+    throw new Error(
+      `Expected primary button background to change in dark mode, stayed ${switchedBg}`
+    )
+  }
   const darkFailures = await page
     .locator('[data-testid="audit-failures"]')
     .getAttribute("data-failures")
   if (darkFailures !== "0") {
     throw new Error(`Expected 0 failures in dark mode, got ${darkFailures}`)
   }
+
+  // B5: Delete button contrast in Sera Dark and Vega Dark
+  await measureDeleteContrast("sera-dark")
+  await page.getByRole("button", { name: "vega", exact: true }).click()
+  await page.getByRole("button", { name: "default", exact: true }).click()
+  await measureDeleteContrast("vega-dark")
+  await page.getByRole("button", { name: "sera", exact: true }).click()
+  await page.getByRole("button", { name: "emerald", exact: true }).click()
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur()
+    }
+  })
 
   if (shotsDir.length > 0) {
     await page.screenshot({
@@ -211,9 +409,52 @@ try {
     })
   }
 
-  await pill.click()
+  // B1: Keyboard open (Tab, Tab, Enter on audit-pill), focus trapped inside sheet,
+  // backdrop wheel does not scroll page, Escape closes and returns focus to audit-pill.
+  await phone.keyboard.press("Tab")
+  await phone.keyboard.press("Tab")
+  const focusedBeforeOpen = await phone.evaluate(() =>
+    document.activeElement?.getAttribute("data-testid")
+  )
+  if (focusedBeforeOpen !== "audit-pill") {
+    throw new Error(
+      `Expected Tab, Tab to focus audit-pill, got ${String(focusedBeforeOpen)}`
+    )
+  }
+  await phone.keyboard.press("Enter")
+
   const drawer = phone.locator("#mobile-audit-drawer")
   await drawer.waitFor({ state: "visible" })
+  await phone.waitForFunction(
+    () => {
+      const el = document.getElementById("mobile-audit-drawer")
+      return el !== null && el.contains(document.activeElement)
+    },
+    undefined,
+    { timeout: 5000 }
+  )
+
+  await phone.keyboard.press("Tab")
+  const activeInsideAfterTab = await phone.evaluate(() => {
+    const el = document.getElementById("mobile-audit-drawer")
+    return el !== null && el.contains(document.activeElement)
+  })
+  if (!activeInsideAfterTab) {
+    throw new Error(
+      "Expected Tab to remain trapped inside #mobile-audit-drawer"
+    )
+  }
+
+  // Wheel over backdrop must not scroll underlying page
+  await phone.mouse.move(20, 20)
+  await phone.mouse.wheel(0, 460)
+  const scrollAfterBackdropWheel = await phone.evaluate(() => window.scrollY)
+  if (scrollAfterBackdropWheel !== 0) {
+    throw new Error(
+      `Backdrop wheel scrolled background page by ${scrollAfterBackdropWheel}px`
+    )
+  }
+
   const drawerText = await drawer.textContent()
   if (
     drawerText === null ||
@@ -223,17 +464,101 @@ try {
     throw new Error("Mobile audit drawer missing WCAG threshold or APCA values")
   }
 
+  // B4: zero clipped pair names inside 390px phone audit drawer
+  const clippedPhone390 = await phone.evaluate(() => {
+    const names = document.querySelectorAll<HTMLElement>(
+      "#mobile-audit-drawer ol li > div:nth-child(2) > div:first-child"
+    )
+    if (names.length === 0) return -1
+    let clipped = 0
+    for (const el of names) {
+      if (el.scrollWidth > el.clientWidth + 1) clipped += 1
+    }
+    return clipped
+  })
+  if (clippedPhone390 !== 0) {
+    throw new Error(
+      `Expected 0 clipped 390px drawer audit labels, got ${clippedPhone390}`
+    )
+  }
+
   if (shotsDir.length > 0) {
     await phone.screenshot({
       path: join(shotsDir, "playground-390-light-drawer.png")
     })
   }
 
-  await phone
-    .getByRole("button", { name: "Close contrast audit" })
-    .last()
-    .click()
+  await phone.keyboard.press("Escape")
+  await drawer.waitFor({ state: "hidden", timeout: 5000 })
+  await phone.waitForFunction(
+    () => document.activeElement?.getAttribute("data-testid") === "audit-pill",
+    undefined,
+    { timeout: 5000 }
+  )
+
+  // B3: Blank ?preset=, whitespace ?preset=%20%20, and 150-char ?preset= at 390px and 320px
+  for (const query of [
+    "?preset=",
+    "?preset=%20%20",
+    `?preset=${"x".repeat(150)}`
+  ]) {
+    await phone.goto(`${baseUrl}/${query}`, { waitUntil: "networkidle" })
+    const notice = phone.locator('[data-testid="url-notice"]')
+    await notice.waitFor({ state: "visible" })
+    const overflow = await phone.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth
+    )
+    if (overflow > 0) {
+      throw new Error(
+        `390px overflowed by ${overflow}px on invalid query ${query.slice(0, 24)}`
+      )
+    }
+    const dismissBox = await phone
+      .getByRole("button", { name: "Dismiss notice" })
+      .boundingBox()
+    if (dismissBox === null || dismissBox.x + dismissBox.width > 390) {
+      throw new Error(
+        `Dismiss notice button outside 390px viewport for ${query.slice(0, 24)}: ${JSON.stringify(dismissBox)}`
+      )
+    }
+  }
+
+  // 320px reflow check for 150-char preset and drawer labels
+  await phone.setViewportSize({ width: 320, height: 568 })
+  await phone.goto(`${baseUrl}/?preset=${"x".repeat(150)}`, {
+    waitUntil: "networkidle"
+  })
+  const overflow320 = await phone.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth
+  )
+  if (overflow320 > 0) {
+    throw new Error(`320px overflowed by ${overflow320}px on 150-char preset`)
+  }
+  await phone.locator('[data-testid="audit-pill"]').click()
+  await drawer.waitFor({ state: "visible" })
+  const clippedPhone320 = await phone.evaluate(() => {
+    const names = document.querySelectorAll<HTMLElement>(
+      "#mobile-audit-drawer ol li > div:nth-child(2) > div:first-child"
+    )
+    if (names.length === 0) return -1
+    let clipped = 0
+    for (const el of names) {
+      if (el.scrollWidth > el.clientWidth + 1) clipped += 1
+    }
+    return clipped
+  })
+  if (clippedPhone320 !== 0) {
+    throw new Error(
+      `Expected 0 clipped 320px drawer audit labels, got ${clippedPhone320}`
+    )
+  }
+  await phone.keyboard.press("Escape")
   await drawer.waitFor({ state: "hidden" })
+  await phone.setViewportSize({ width: 390, height: 844 })
 
   // 390px dark mode check
   await phone.goto(`${baseUrl}/?preset=v1-sera-neutral-emerald-md&mode=dark`, {

@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { Effect, Layer, Predicate } from "effect"
 import { HtmlServer } from "effect/ui/html"
+import type { HtmlHead } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { TestClock } from "effect/testing"
@@ -101,12 +102,21 @@ describe("preset playground", () => {
               Locator.text(style, { exact: true })
             )
           )
+          const head = play.root.head<HtmlHead.HtmlHead>()
+          if (mode === "dark") {
+            expect(head.html.class).toContain("dark")
+          } else {
+            expect(head.html.class).not.toContain("dark")
+          }
+
           const expectedCode = codeOf({ ...DEFAULT_SPEC, style })
+          const expectedTheme = shadcnTheme(expectedCode)
           const styleEl = findByTag(play.root.container, "style")
           expect(styleEl).toBeDefined()
           expect(styleEl?.attrs["data-preset"]).toBe(expectedCode)
           const css = styleEl !== undefined ? textContent(styleEl) : ""
           expect(css).toBe(generateShadcnCss(expectedCode))
+          expect(css).toContain(expectedTheme[mode].primary)
           if (mode === "light") seenCss.add(css)
 
           const auditFailures = findByAttr(
@@ -123,10 +133,9 @@ describe("preset playground", () => {
           )
           expect(pill?.attrs["data-failures"]).toBe("0")
 
-          const expectedPairs = shadcnContrastPairs(
-            shadcnTheme(expectedCode)[mode],
-            { dark: mode === "dark" }
-          )
+          const expectedPairs = shadcnContrastPairs(expectedTheme[mode], {
+            dark: mode === "dark"
+          })
           if (auditFailures === undefined) {
             throw new Error("Expected audit-failures element")
           }
@@ -143,7 +152,24 @@ describe("preset playground", () => {
     await Effect.runPromise(program)
   })
 
-  it("falls back to the default style for an invalid URL code and shows a dismissible status notice", async () => {
+  it("falls back to the default style for blank, invalid, or long URL codes and shows a bounded dismissible notice", async () => {
+    expect(readCode(null)).toEqual({ spec: DEFAULT_SPEC, notice: null })
+
+    const blank = readCode("")
+    expect(blank.spec).toEqual(DEFAULT_SPEC)
+    expect(blank.notice).toContain("Empty preset code")
+    expect(blank.notice).toContain(codeOf(DEFAULT_SPEC))
+
+    const spaces = readCode("   ")
+    expect(spaces.spec).toEqual(DEFAULT_SPEC)
+    expect(spaces.notice).toContain("Empty preset code")
+
+    const longRaw = "x".repeat(150)
+    const longDecoded = readCode(longRaw)
+    expect(longDecoded.spec).toEqual(DEFAULT_SPEC)
+    expect(longDecoded.notice).toContain("…")
+    expect(longDecoded.notice?.length ?? 0).toBeLessThanOrEqual(120)
+
     const decoded = readCode("v9-bogus-code")
     expect(decoded.spec).toEqual(DEFAULT_SPEC)
     expect(decoded.notice).toContain("v9-bogus-code")

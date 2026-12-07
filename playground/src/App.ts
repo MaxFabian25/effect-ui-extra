@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Effect, Match, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html, HtmlHead } from "effect/ui/html"
@@ -11,6 +11,7 @@ import {
 } from "effect-ui-extra/presets"
 import type { PresetSpec } from "effect-ui-extra/presets"
 import { Button } from "@/components/ui/button"
+import { Dialog } from "@/components/ui/dialog"
 import { Toaster, ToastProvider } from "@/components/ui/sonner"
 import { cn } from "@/lib/utils"
 import { Gallery } from "./Gallery.ts"
@@ -42,8 +43,7 @@ const AppMessage = UiSchema.TaggedEnum({
   PickedMode: { mode: ModeSchema },
   ClickedCopy: {},
   CopiedCode: { ok: Schema.Boolean },
-  ToggledAudit: {},
-  ClosedAudit: {},
+  SetAuditOpen: { open: Schema.Boolean },
   DismissedNotice: {}
 })
 
@@ -150,8 +150,7 @@ export const App = Html.component({
         CopyCode.make({ code: codeOf($.model.spec) })
       ),
     CopiedCode: ($, { ok }) => $.evolve({ copied: ok }),
-    ToggledAudit: ($) => $.evolve({ auditOpen: !$.model.auditOpen }),
-    ClosedAudit: ($) => $.evolve({ auditOpen: false }),
+    SetAuditOpen: ($, { open }) => $.evolve({ auditOpen: open }),
     DismissedNotice: ($) => $.evolve({ notice: null })
   },
   head: ({ model }) => [
@@ -311,7 +310,7 @@ export const App = Html.component({
           h.li
             .key(row.name)
             .class(
-              "grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-2.5 py-2"
+              "grid grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-2.5 py-2"
             )
             .children(
               auditSwatch(row),
@@ -319,8 +318,7 @@ export const App = Html.component({
                 .class("min-w-0")
                 .children(
                   h.div
-                    .class("truncate text-xs font-medium")
-                    .attr("title", row.name)
+                    .class("break-words text-xs leading-snug font-medium")
                     .children(row.name),
                   h.div
                     .class("text-muted-foreground text-xs tabular-nums")
@@ -329,7 +327,7 @@ export const App = Html.component({
                     )
                 ),
               h.div
-                .class("text-end")
+                .class("shrink-0 text-end")
                 .children(
                   h.div
                     .class("text-xs font-semibold tabular-nums")
@@ -349,6 +347,27 @@ export const App = Html.component({
         )
       )
 
+    const auditSummaryBadge = (a: Audit, withTestId: boolean) =>
+      h.span
+        .class(
+          cn(
+            "inline-flex items-center gap-1 text-xs font-medium tabular-nums",
+            auditSummaryClass(a.failures)
+          )
+        )
+        .attrs(
+          withTestId
+            ? {
+                "data-testid": "audit-failures",
+                "data-failures": String(a.failures)
+              }
+            : {}
+        )
+        .children(
+          statusIcon(a.failures === 0),
+          `${a.failures} of ${a.rows.length} pairs fail`
+        )
+
     const auditHeader = (a: Audit, mode: Mode, withTestId: boolean) =>
       h.div
         .class("flex flex-wrap items-baseline justify-between gap-2")
@@ -356,28 +375,106 @@ export const App = Html.component({
           h.h2
             .class("text-sm font-semibold")
             .children(`Contrast audit (${mode})`),
-          h.span
-            .class(
-              cn(
-                "inline-flex items-center gap-1 text-xs font-medium tabular-nums",
-                auditSummaryClass(a.failures)
-              )
-            )
-            .attrs(
-              withTestId
-                ? {
-                    "data-testid": "audit-failures",
-                    "data-failures": String(a.failures)
-                  }
-                : {}
-            )
-            .children(
-              statusIcon(a.failures === 0),
-              `${a.failures} of ${a.rows.length} pairs fail`
-            )
+          auditSummaryBadge(a, withTestId)
         )
 
     const pillLabel = `Contrast: ${audit.failures} ${audit.failures === 1 ? "failure" : "failures"}`
+
+    const mobileAuditDialog = Dialog(h, {
+      key: "mobile-audit-dialog",
+      props: {
+        open: model.auditOpen,
+        id: "mobile-audit-drawer"
+      },
+      onEmit: (event) =>
+        Match.value(event).pipe(
+          Match.tag("RequestedOpen", () =>
+            AppMessage.SetAuditOpen({ open: true })
+          ),
+          Match.tag("RequestedClose", () =>
+            AppMessage.SetAuditOpen({ open: false })
+          ),
+          Match.orElse(() => undefined)
+        ),
+      view: (dialog) => {
+        const portal = dialog.portal(h.div)
+        return h.div.class("shrink-0").children(
+          dialog
+            .trigger(h.button)
+            .attrs({
+              "data-testid": "audit-pill",
+              "data-failures": String(audit.failures)
+            })
+            .class(
+              cn(
+                "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium tabular-nums transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]",
+                audit.failures === 0
+                  ? "border-emerald-600/30 bg-emerald-600/10 text-emerald-800 dark:text-emerald-300"
+                  : "border-destructive/40 bg-destructive/10 text-destructive"
+              )
+            )
+            .children(statusIcon(audit.failures === 0), pillLabel),
+          portal === undefined
+            ? undefined
+            : portal
+                .attr("data-slot", "dialog-portal")
+                .children(
+                  dialog.backdrop(
+                    h.div.class(
+                      "fixed inset-0 z-50 bg-black/40 backdrop-blur-xs lg:hidden"
+                    )
+                  ),
+                  dialog
+                    .popup(
+                      h.div.class(
+                        "bg-card text-card-foreground border-border fixed inset-x-0 bottom-0 z-50 flex max-h-[75dvh] flex-col overflow-hidden rounded-t-2xl border-t shadow-2xl outline-none lg:hidden"
+                      )
+                    )
+                    .children(
+                      h.div
+                        .class(
+                          "bg-card border-border shrink-0 border-b px-4 pt-3 pb-2.5"
+                        )
+                        .children(
+                          h.div
+                            .class(
+                              "bg-muted-foreground/30 mx-auto mb-2.5 h-1 w-10 rounded-full"
+                            )
+                            .attr("aria-hidden", "true"),
+                          h.div
+                            .class("flex items-center justify-between gap-2")
+                            .children(
+                              h.div
+                                .class(
+                                  "flex flex-wrap items-baseline gap-x-2 gap-y-1"
+                                )
+                                .children(
+                                  dialog
+                                    .title(h.h2.class("text-sm font-semibold"))
+                                    .children(`Contrast audit (${model.mode})`),
+                                  auditSummaryBadge(audit, false)
+                                ),
+                              dialog
+                                .close(h.button)
+                                .attr("aria-label", "Close contrast audit")
+                                .class(
+                                  "text-muted-foreground hover:text-foreground inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                )
+                                .children("Close")
+                            )
+                        ),
+                      h.div
+                        .class("overflow-y-auto overscroll-contain px-4 pt-2")
+                        .attr(
+                          "style",
+                          "padding-bottom:calc(1.25rem + env(safe-area-inset-bottom, 0px))"
+                        )
+                        .children(auditRows(audit))
+                    )
+                )
+        )
+      }
+    })
 
     const mobileBar = h.header
       .class(
@@ -395,83 +492,8 @@ export const App = Html.component({
               .class("text-muted-foreground block truncate text-xs capitalize")
               .children(`${spec.style} · ${model.mode}`)
           ),
-        h.button
-          .attrs({
-            type: "button",
-            "aria-expanded": model.auditOpen ? "true" : "false",
-            ...(model.auditOpen
-              ? { "aria-controls": "mobile-audit-drawer" }
-              : {}),
-            "data-testid": "audit-pill",
-            "data-failures": String(audit.failures)
-          })
-          .class(
-            cn(
-              "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium tabular-nums transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]",
-              audit.failures === 0
-                ? "border-emerald-600/30 bg-emerald-600/10 text-emerald-800 dark:text-emerald-300"
-                : "border-destructive/40 bg-destructive/10 text-destructive"
-            )
-          )
-          .on("click", AppMessage.ToggledAudit())
-          .children(statusIcon(audit.failures === 0), pillLabel)
+        mobileAuditDialog
       )
-
-    const mobileAuditDrawer = model.auditOpen
-      ? h.div
-          .class("fixed inset-0 z-50 flex flex-col justify-end lg:hidden")
-          .on("keydown", (event) =>
-            event.key === "Escape" ? AppMessage.ClosedAudit() : undefined
-          )
-          .children(
-            h.button
-              .attrs({
-                type: "button",
-                "aria-label": "Close contrast audit"
-              })
-              .class("bg-black/40 fixed inset-0")
-              .on("click", AppMessage.ClosedAudit()),
-            h.section
-              .attrs({
-                id: "mobile-audit-drawer",
-                role: "dialog",
-                "aria-modal": "true",
-                "aria-label": "Contrast audit"
-              })
-              .class(
-                "bg-card border-border relative z-10 max-h-[75dvh] overflow-y-auto overscroll-contain rounded-t-2xl border-t px-4 pt-3 shadow-2xl"
-              )
-              .attr(
-                "style",
-                "padding-bottom:calc(1.25rem + env(safe-area-inset-bottom, 0px))"
-              )
-              .children(
-                h.div
-                  .class(
-                    "bg-muted-foreground/30 mx-auto mb-3 h-1 w-10 rounded-full"
-                  )
-                  .attr("aria-hidden", "true"),
-                h.div
-                  .class(
-                    "bg-card border-border sticky top-0 z-10 -mx-4 flex items-center justify-between gap-2 border-b px-4 pb-2.5"
-                  )
-                  .children(
-                    auditHeader(audit, model.mode, false),
-                    h.button
-                      .attrs({
-                        type: "button",
-                        "aria-label": "Close contrast audit"
-                      })
-                      .class(
-                        "text-muted-foreground hover:text-foreground inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      )
-                      .on("click", AppMessage.ClosedAudit())
-                      .children("Close")
-                  ),
-                h.div.class("mt-2").children(auditRows(audit))
-              )
-          )
-      : undefined
 
     const noticeBanner =
       model.notice === null
@@ -480,10 +502,12 @@ export const App = Html.component({
             .attr("role", "status")
             .attr("data-testid", "url-notice")
             .class(
-              "border-amber-500/40 bg-amber-500/10 text-foreground flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-sm"
+              "border-amber-500/40 bg-amber-500/10 text-foreground flex min-w-0 items-start justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-sm"
             )
             .children(
-              h.span.children(model.notice),
+              h.span
+                .class("min-w-0 flex-1 break-words [overflow-wrap:anywhere]")
+                .children(model.notice),
               h.button
                 .attrs({ type: "button", "aria-label": "Dismiss notice" })
                 .class(
@@ -613,7 +637,6 @@ export const App = Html.component({
                   h.div.class("mt-3").children(auditRows(audit))
                 )
             ),
-          mobileAuditDrawer,
           Toaster(h, toastProvider)
         )
     })
