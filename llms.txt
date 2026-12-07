@@ -1,4 +1,4 @@
-# effect-ui-extra v0.5.1
+# effect-ui-extra v0.6.0
 
 > Unified companion toolkit for effect/ui: a11y (APG/RTL/names/checkMarkup), page (zero-FOUC prefs/CSP/tabbable/Form validationMode/history stage+marks/SSR), widgets (Command/Tree/AreaPicker/ScrollPicker/DateTimePicker/Carousel/ImageCropper/Timeline/Waterfall), direct-manipulation/2D move+resize/textEditor/VirtualGrid/CLDR date, OKLCH/WCAG/deltaEOK theme, spring/sheet/safePolygon motion, and 8 audited theme presets for Tailwind v4 or shadcn-effect + effect-ui-extra CLI (init/preset/prompt) + MCP server; components come from shadcn-effect
 
