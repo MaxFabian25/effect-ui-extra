@@ -8,6 +8,9 @@
     "effect-ui-extra": "./src/cli/index.ts"
   },
   "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "playground"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/MaxFabian25/effect-ui-extra.git"
