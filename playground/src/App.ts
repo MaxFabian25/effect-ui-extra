@@ -157,7 +157,7 @@ export const App = Html.component({
     DismissedNotice: ($) => $.evolve({ notice: null })
   },
   subscriptions: () => [
-    HtmlSubscription.onMediaQuery("(min-width: 1024px)", (desktop) =>
+    HtmlSubscription.onMediaQuery("(min-width: 64rem)", (desktop) =>
       AppMessage.ViewportChanged({ desktop })
     )
   ],
@@ -479,7 +479,7 @@ export const App = Html.component({
                             tabindex: "0"
                           })
                           .class(
-                            "overflow-y-auto overscroll-contain px-4 pt-2 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                            "overflow-y-auto overscroll-contain px-4 pt-2 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:-outline-offset-2"
                           )
                           .attr(
                             "style",
@@ -647,12 +647,12 @@ export const App = Html.component({
               h.aside
                 .attrs({
                   id: "desktop-audit",
-                  tabindex: "-1",
+                  tabindex: "0",
                   "aria-label": "Contrast audit",
                   "data-final-focus": "mobile-audit-drawer"
                 })
                 .class(
-                  "bg-card border-border hidden rounded-xl border p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring lg:sticky lg:top-6 lg:block lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto lg:overscroll-contain"
+                  "bg-card border-border hidden rounded-xl border p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:-outline-offset-2 lg:sticky lg:top-6 lg:block lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto lg:overscroll-contain"
                 )
                 .children(
                   auditHeader(audit, model.mode, true),

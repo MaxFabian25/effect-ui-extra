@@ -259,12 +259,24 @@ describe("preset playground", () => {
         findByAttr(play.root.container, "id", "mobile-audit-drawer")
       ).toBeUndefined()
 
-      // Re-open on phone and verify crossing into desktop closes the sheet (R2-2)
+      const desktopAudit = findByAttr(
+        play.root.container,
+        "id",
+        "desktop-audit"
+      )
+      expect(desktopAudit).toBeDefined()
+      expect(desktopAudit?.attrs["tabindex"]).toBe("0")
+      expect(desktopAudit?.attrs["aria-label"]).toBe("Contrast audit")
+      expect(desktopAudit?.attrs["data-final-focus"]).toBe(
+        "mobile-audit-drawer"
+      )
+
+      // Re-open on phone and verify crossing into desktop (64rem) closes the sheet (R2-2 / R3-2)
       yield* play.click(Locator.testId("audit-pill"))
       expect(
         findByAttr(play.root.container, "id", "mobile-audit-drawer")
       ).toBeDefined()
-      yield* TestMediaQueries.set("(min-width: 1024px)", true)
+      yield* TestMediaQueries.set("(min-width: 64rem)", true)
       yield* TestHost.settle
       expect(
         findByAttr(play.root.container, "id", "mobile-audit-drawer")

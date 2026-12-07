@@ -361,7 +361,8 @@ try {
     )
   }
 
-  // Keyboard check: Tab moves focus, Dialog opens and closes with Escape
+  // Keyboard check & R3-1: on a fresh desktop page, Tab reaches #desktop-audit and End scrolls to final pair
+  await page.goto(baseUrl, { waitUntil: "networkidle" })
   await page.keyboard.press("Tab")
   const activeTag = await page.evaluate(() => document.activeElement?.tagName)
   if (activeTag !== "A" && activeTag !== "BUTTON") {
@@ -369,6 +370,33 @@ try {
       `Expected Tab to focus skip link or button, got ${String(activeTag)}`
     )
   }
+  let reachedDesktopAudit = false
+  for (let i = 0; i < 100; i++) {
+    await page.keyboard.press("Tab")
+    const activeId = await page.evaluate(() => document.activeElement?.id ?? "")
+    if (activeId === "desktop-audit") {
+      reachedDesktopAudit = true
+      break
+    }
+  }
+  if (!reachedDesktopAudit) {
+    throw new Error(
+      "Expected ordinary desktop Tab order to reach #desktop-audit"
+    )
+  }
+  await page.keyboard.press("End")
+  await page.waitForFunction(
+    () => {
+      const panel = document.getElementById("desktop-audit")
+      return (
+        panel !== null &&
+        panel.scrollTop > 0 &&
+        panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 2
+      )
+    },
+    undefined,
+    { timeout: 5000 }
+  )
 
   await desktopCtx.close()
 
@@ -696,6 +724,140 @@ try {
   }
 
   await phoneCtx.close()
+
+  // 3. Chromium-only accessibility edge checks (R3-2 larger default text 64rem breakpoint, R3-3 forced-colors outlines)
+  if (values.engine === "chromium") {
+    // R3-2: 20px browser default font makes 64rem === 1280px (not 1024px);
+    // opening the phone sheet at 1100x800 and widening to 1280x800 closes the dialog,
+    // releases body scroll lock, focuses #desktop-audit, and allows wheel scrolling.
+    const largeFontCtx = await browser.newContext({
+      viewport: { width: 1100, height: 800 }
+    })
+    const largeFontPage = await largeFontCtx.newPage()
+    largeFontPage.on("pageerror", (e) =>
+      errors.push(`large-font pageerror: ${String(e)}`)
+    )
+    largeFontPage.on("console", (m) => {
+      if (m.type() === "error") {
+        errors.push(`large-font console.error: ${m.text()}`)
+      }
+    })
+    const cdp = await largeFontCtx.newCDPSession(largeFontPage)
+    await cdp.send("Page.setFontSizes", { fontSizes: { standard: 20 } })
+    await largeFontPage.goto(baseUrl, { waitUntil: "networkidle" })
+    const largeFontBefore = await largeFontPage.evaluate(() => ({
+      m1024: matchMedia("(min-width: 1024px)").matches,
+      m64rem: matchMedia("(min-width: 64rem)").matches
+    }))
+    if (!largeFontBefore.m1024 || largeFontBefore.m64rem) {
+      throw new Error(
+        `Expected 1100px at 20px default font to match 1024px but not 64rem, got ${JSON.stringify(largeFontBefore)}`
+      )
+    }
+    await largeFontPage.locator('[data-testid="audit-pill"]').click()
+    const largeFontDrawer = largeFontPage.locator("#mobile-audit-drawer")
+    await largeFontDrawer.waitFor({ state: "visible", timeout: 5000 })
+    await largeFontPage.setViewportSize({ width: 1280, height: 800 })
+    await largeFontDrawer.waitFor({ state: "hidden", timeout: 5000 })
+    await largeFontPage.waitForFunction(
+      () =>
+        getComputedStyle(document.body).overflowY !== "hidden" &&
+        document.activeElement?.id === "desktop-audit",
+      undefined,
+      { timeout: 5000 }
+    )
+    await largeFontPage.mouse.move(600, 400)
+    await largeFontPage.mouse.wheel(0, 460)
+    await largeFontPage.waitForFunction(() => window.scrollY > 0, undefined, {
+      timeout: 5000
+    })
+    await largeFontCtx.close()
+
+    // R3-3: forced-colors active preserves a visible 2px solid outline with -2px offset
+    // on both #mobile-audit-list (phone sheet) and #desktop-audit (desktop panel).
+    const forcedPhoneCtx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      forcedColors: "active"
+    })
+    const forcedPhone = await forcedPhoneCtx.newPage()
+    await forcedPhone.goto(baseUrl, { waitUntil: "networkidle" })
+    await forcedPhone.keyboard.press("Tab")
+    await forcedPhone.keyboard.press("Tab")
+    await forcedPhone.keyboard.press("Enter")
+    await forcedPhone
+      .locator("#mobile-audit-drawer")
+      .waitFor({ state: "visible", timeout: 5000 })
+    await forcedPhone.waitForFunction(
+      () => document.activeElement?.id === "mobile-audit-list",
+      undefined,
+      { timeout: 5000 }
+    )
+    const forcedMobileOutline = await forcedPhone.evaluate(() => {
+      const el = document.getElementById("mobile-audit-list")
+      if (el === null) return null
+      const s = getComputedStyle(el)
+      return {
+        style: s.outlineStyle,
+        width: s.outlineWidth,
+        offset: s.outlineOffset
+      }
+    })
+    if (
+      forcedMobileOutline === null ||
+      forcedMobileOutline.style !== "solid" ||
+      forcedMobileOutline.width !== "2px" ||
+      forcedMobileOutline.offset !== "-2px"
+    ) {
+      throw new Error(
+        `Expected forced-colors 2px solid -2px outline on #mobile-audit-list, got ${JSON.stringify(forcedMobileOutline)}`
+      )
+    }
+    await forcedPhoneCtx.close()
+
+    const forcedDesktopCtx = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      forcedColors: "active"
+    })
+    const forcedDesktop = await forcedDesktopCtx.newPage()
+    await forcedDesktop.goto(baseUrl, { waitUntil: "networkidle" })
+    let forcedDesktopReached = false
+    for (let i = 0; i < 100; i++) {
+      await forcedDesktop.keyboard.press("Tab")
+      const id = await forcedDesktop.evaluate(
+        () => document.activeElement?.id ?? ""
+      )
+      if (id === "desktop-audit") {
+        forcedDesktopReached = true
+        break
+      }
+    }
+    if (!forcedDesktopReached) {
+      throw new Error(
+        "Expected forced-colors desktop Tab order to reach #desktop-audit"
+      )
+    }
+    const forcedDesktopOutline = await forcedDesktop.evaluate(() => {
+      const el = document.getElementById("desktop-audit")
+      if (el === null) return null
+      const s = getComputedStyle(el)
+      return {
+        style: s.outlineStyle,
+        width: s.outlineWidth,
+        offset: s.outlineOffset
+      }
+    })
+    if (
+      forcedDesktopOutline === null ||
+      forcedDesktopOutline.style !== "solid" ||
+      forcedDesktopOutline.width !== "2px" ||
+      forcedDesktopOutline.offset !== "-2px"
+    ) {
+      throw new Error(
+        `Expected forced-colors 2px solid -2px outline on #desktop-audit, got ${JSON.stringify(forcedDesktopOutline)}`
+      )
+    }
+    await forcedDesktopCtx.close()
+  }
 
   if (errors.length > 0) {
     throw new Error(`Browser errors:\n${errors.join("\n")}`)
