@@ -1,10 +1,9 @@
 import { decodePresetCode, encodePresetCode } from "./presets.js"
 import { decodePresetName, DEFAULT_UI_CONFIG } from "./schema.js"
 import type { PresetName, PresetSpec } from "./schema.js"
+import { PACKAGE_VERSION } from "./version.js"
 
 const EFFECT_PEER_RANGE = "^4.2.0"
-
-const REPO_URL = "https://github.com/MaxFabian25/effect-ui-extra.git"
 
 // The bin has the package's name, so bunx resolves it to this package with or
 // without a local install.
@@ -137,9 +136,8 @@ export const formatAgentPrompt = (options?: AgentPromptOptions): string => {
     "",
     "effect-ui-extra is a companion toolkit for effect/ui on Bun and Effect 4: accessibility checks, page helpers, headless widgets, motion and 8 contrast-audited theme presets. Its effect-ui-extra CLI writes the theme. Components come from shadcn-effect, a port of shadcn/ui onto effect/ui/kit.",
     "",
-    "1. Install the package pinned to the current commit on main, with Effect 4 as its peer:",
-    `   git ls-remote ${REPO_URL} refs/heads/main`,
-    `   bun add effect@${EFFECT_PEER_RANGE} github:MaxFabian25/effect-ui-extra#<sha from the line above>`,
+    "1. Install the package from npm at the version that printed this prompt, with Effect 4 as its peer:",
+    `   bun add effect-ui-extra@${PACKAGE_VERSION} effect@${EFFECT_PEER_RANGE}`,
     "2. Read node_modules/effect-ui-extra/AGENTS.md and node_modules/effect-ui-extra/llms.txt before writing code. They list the subpath exports and the audit gates.",
     `3. Write the theme into \`${dir}\`:`,
     ...themeCommands,
@@ -147,7 +145,7 @@ export const formatAgentPrompt = (options?: AgentPromptOptions): string => {
     `5. Add components from shadcn-effect. Follow its installation guide (${SHADCN_EFFECT_GUIDE}), which runs \`bunx shadcn@latest init ${SHADCN_EFFECT_INIT}\`. Then add each component with \`bunx shadcn@latest add @shadcn-effect/<name>\`.`,
     `6. Rewrite \`${dir}/theme.css\` in shadcn's variable names, so shadcn-effect's components take the audited preset instead of the colors its init writes. Its selectors outrank the ones shadcn's init writes, and later \`preset apply\` runs keep this format:`,
     `   ${CLI} preset apply ${choice.kind === "code" ? choice.code : style} --format shadcn`,
-    `7. If you support MCP, register \`${CLI} mcp\` as a stdio server so you can list and compose presets and read the audit checklist as tools.`,
+    `7. If you support MCP, register \`${CLI}@${PACKAGE_VERSION} mcp\` as a stdio server so you can list and compose presets and read the audit checklist as tools.`,
     "",
     `Import effect-ui-extra by subpath (effect-ui-extra/widgets, effect-ui-extra/page, effect-ui-extra/a11y, effect-ui-extra/presets) instead of the root entry. Change the preset later with \`${CLI} preset apply <style|code>\` instead of editing \`${dir}/theme.css\` by hand. Finish by running \`${CLI} info\` and the audit gates from AGENTS.md under bun test.`
   ].join("\n")
