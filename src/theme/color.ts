@@ -136,6 +136,17 @@ export const oklchToSrgb = (color: OklchColor): SrgbColor => {
   }
 }
 
+export const oklchToP3 = (color: OklchColor): SrgbColor => {
+  const mapped = clampToGamut(color, "p3")
+  const lin = oklchToLinearP3(mapped)
+  return {
+    r: clamp01(linearToSrgb(lin.r)),
+    g: clamp01(linearToSrgb(lin.g)),
+    b: clamp01(linearToSrgb(lin.b)),
+    alpha: clamp01(color.alpha)
+  }
+}
+
 export const srgbToOklch = (color: SrgbColor): OklchColor => {
   const r = srgbToLinear(clamp01(color.r))
   const g = srgbToLinear(clamp01(color.g))

@@ -142,8 +142,10 @@ export const formatAgentPrompt = (options?: AgentPromptOptions): string => {
     `3. Write the theme into \`${dir}\`:`,
     ...themeCommands,
     `4. The app needs Tailwind CSS v4. Import \`${dir}/theme.css\` from the stylesheet that imports Tailwind, after its @import "tailwindcss" line. The theme follows :root[data-color-scheme="light"|"dark"], so for server rendering inline preferencesScript() from effect-ui-extra/page in <head>.`,
-    `5. Add components from shadcn-effect. Follow its installation guide (${SHADCN_EFFECT_GUIDE}), which runs \`bunx shadcn@latest init ${SHADCN_EFFECT_INIT}\`. Then add each component with \`bunx shadcn@latest add @shadcn-effect/<name>\`. Its components keep the colors that its init writes.`,
-    `6. If you support MCP, register \`${CLI} mcp\` as a stdio server so you can list and compose presets and read the audit checklist as tools.`,
+    `5. Add components from shadcn-effect. Follow its installation guide (${SHADCN_EFFECT_GUIDE}), which runs \`bunx shadcn@latest init ${SHADCN_EFFECT_INIT}\`. Then add each component with \`bunx shadcn@latest add @shadcn-effect/<name>\`.`,
+    `6. Rewrite \`${dir}/theme.css\` in shadcn's variable names, so shadcn-effect's components take the audited preset instead of the colors its init writes. Its selectors outrank the ones shadcn's init writes, and later \`preset apply\` runs keep this format:`,
+    `   ${CLI} preset apply ${choice.kind === "code" ? choice.code : style} --format shadcn`,
+    `7. If you support MCP, register \`${CLI} mcp\` as a stdio server so you can list and compose presets and read the audit checklist as tools.`,
     "",
     `Import effect-ui-extra by subpath (effect-ui-extra/widgets, effect-ui-extra/page, effect-ui-extra/a11y) instead of the root entry. Change the preset later with \`${CLI} preset apply <style|code>\` instead of editing \`${dir}/theme.css\` by hand. Finish by running \`${CLI} info\` and the audit gates from AGENTS.md under bun test.`
   ].join("\n")

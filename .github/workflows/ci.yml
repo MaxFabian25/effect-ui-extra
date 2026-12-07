@@ -14,4 +14,4 @@ jobs:
     with:
       run-faults: true
       timeout-minutes: 25
-      test-command: "bun run build && bun test && bun run check:docs && bun run check:consumer && bun run check:size && bunx --no-install playwright install --with-deps chromium webkit && bun run check:fluid-hover"
+      test-command: "bun run build && bun test && bun run check:docs && bun run check:consumer && bun run check:size && bunx --no-install playwright install --with-deps chromium webkit && bun run check:fluid-hover && bun run check:shadcn-browser"

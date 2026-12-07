@@ -12,10 +12,17 @@ import {
   decodePresetName,
   decodePresetSpec,
   decodeProjectUiConfig,
+  decodeThemeFormat,
   DEFAULT_UI_CONFIG,
   encodeProjectUiConfig
 } from "./schema.js"
-import type { PresetName, PresetSpec, ProjectUiConfig } from "./schema.js"
+import type {
+  PresetName,
+  PresetSpec,
+  ProjectUiConfig,
+  ThemeFormat
+} from "./schema.js"
+import { generateShadcnCss } from "./shadcn.js"
 
 export const CONFIG_FILENAME = "effect-ui.json"
 
@@ -45,6 +52,10 @@ export interface InitResult {
   readonly writtenFiles: ReadonlyArray<string>
 }
 
+/** Only `shadcn` is recorded, so a default config file stays as it was. */
+const formatField = (format: ThemeFormat): { readonly format?: ThemeFormat } =>
+  format === "shadcn" ? { format } : {}
+
 /** Writes the preset's theme CSS and `effect-ui.json`, and nothing else. */
 export const runInit = (
   cwd: string,
@@ -52,16 +63,22 @@ export const runInit = (
     readonly preset?: PresetName | undefined
     readonly dir?: string | undefined
     readonly cssPath?: string | undefined
+    readonly format?: ThemeFormat | undefined
   }
 ): InitResult => {
   const preset = options?.preset ?? DEFAULT_UI_CONFIG.preset
   const dir = options?.dir ?? DEFAULT_UI_CONFIG.dir
   const cssPath = options?.cssPath ?? `${dir}/theme.css`
+  const format = options?.format ?? "eui"
 
   const absCss = resolve(cwd, cssPath)
   mkdirSync(dirname(absCss), { recursive: true })
-  writeFileSync(absCss, generatePresetCss(preset), "utf8")
-  writeProjectUiConfig(cwd, { preset, dir, cssPath })
+  writeFileSync(
+    absCss,
+    format === "shadcn" ? generateShadcnCss(preset) : generatePresetCss(preset),
+    "utf8"
+  )
+  writeProjectUiConfig(cwd, { preset, dir, cssPath, ...formatField(format) })
 
   return {
     configPath: CONFIG_FILENAME,
@@ -90,33 +107,65 @@ export const runInfo = (cwd: string): ProjectInfoSummary => {
   }
 }
 
+/**
+ * Rewrites the theme CSS for a style or `v1-...` code. The format defaults to
+ * the one `effect-ui.json` records, so a shadcn app stays in shadcn's names.
+ */
 export const runPreset = (
   cwd: string,
-  presetNameOrCode: string
+  presetNameOrCode: string,
+  options?: { readonly format?: ThemeFormat | undefined }
 ): {
   readonly preset: PresetName
   readonly cssPath: string
   readonly presetCode?: string | undefined
+  readonly format: ThemeFormat
 } => {
-  const config = readProjectUiConfig(cwd)
+  const {
+    presetCode: _dropCode,
+    format: configFormat,
+    ...config
+  } = readProjectUiConfig(cwd)
+  const format = options?.format ?? configFormat ?? "eui"
   const absCss = resolve(cwd, config.cssPath)
   mkdirSync(dirname(absCss), { recursive: true })
   if (presetNameOrCode.startsWith("v1-")) {
     const spec: PresetSpec = decodePresetCode(presetNameOrCode)
     const code = encodePresetCode(spec)
-    writeFileSync(absCss, generateCustomPresetCss(spec), "utf8")
+    writeFileSync(
+      absCss,
+      format === "shadcn"
+        ? generateShadcnCss(code)
+        : generateCustomPresetCss(spec),
+      "utf8"
+    )
     writeProjectUiConfig(cwd, {
       ...config,
       preset: spec.style,
-      presetCode: code
+      presetCode: code,
+      ...formatField(format)
     })
-    return { preset: spec.style, cssPath: config.cssPath, presetCode: code }
+    return {
+      preset: spec.style,
+      cssPath: config.cssPath,
+      presetCode: code,
+      format
+    }
   }
   const presetName = decodePresetName(presetNameOrCode)
-  writeFileSync(absCss, generatePresetCss(presetName), "utf8")
-  const { presetCode: _drop, ...restConfig } = config
-  writeProjectUiConfig(cwd, { ...restConfig, preset: presetName })
-  return { preset: presetName, cssPath: config.cssPath }
+  writeFileSync(
+    absCss,
+    format === "shadcn"
+      ? generateShadcnCss(presetName)
+      : generatePresetCss(presetName),
+    "utf8"
+  )
+  writeProjectUiConfig(cwd, {
+    ...config,
+    preset: presetName,
+    ...formatField(format)
+  })
+  return { preset: presetName, cssPath: config.cssPath, format }
 }
 
 export interface CliResult {
@@ -134,15 +183,51 @@ const getFlag = (
   return args[idx + 1]
 }
 
+const getFormat = (args: ReadonlyArray<string>): ThemeFormat | undefined => {
+  let raw: string | undefined
+  let seen = false
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (arg === "--format") {
+      if (seen) {
+        throw new Error(
+          'Duplicate --format flag. Expected one --format value: "eui" | "shadcn".'
+        )
+      }
+      seen = true
+      raw = args[i + 1]
+      i += 1
+    } else if (arg?.startsWith("--format=")) {
+      if (seen) {
+        throw new Error(
+          'Duplicate --format flag. Expected one --format value: "eui" | "shadcn".'
+        )
+      }
+      seen = true
+      raw = arg.slice("--format=".length)
+    }
+  }
+  if (!seen) return undefined
+  if (raw === undefined || raw.length === 0) {
+    throw new Error('Missing value for --format. Expected "eui" | "shadcn".')
+  }
+  if (raw !== "eui" && raw !== "shadcn") {
+    throw new Error(
+      `Invalid --format value "${raw}". Expected "eui" | "shadcn".`
+    )
+  }
+  return decodeThemeFormat(raw)
+}
+
 const HELP_TEXT = `effect-ui — audited theme presets, agent setup prompt and MCP server for effect/ui
 
 Components come from shadcn-effect: bunx shadcn@latest add @shadcn-effect/<name> (https://shadcn-effect.com).
 
 Commands:
-  init [--preset nova|vega|maia|lyra|mira|luma|rhea|sera] [--dir src/ui]
+  init [--preset nova|vega|maia|lyra|mira|luma|rhea|sera] [--dir src/ui] [--format eui|shadcn]
   info
   prompt [style|v1-code] [--dir src/ui] [--help]
-  preset list | apply <style|v1-code> | encode --style <name> [--base ...] [--accent ...] [--radius ...] | decode <code>
+  preset list | apply <style|v1-code> [--format eui|shadcn] | encode --style <name> [--base ...] [--accent ...] [--radius ...] | decode <code>
   mcp
 `
 
@@ -159,7 +244,7 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
         const preset =
           presetRaw !== undefined ? decodePresetName(presetRaw) : undefined
         const dir = getFlag(rest, "--dir")
-        const res = runInit(cwd, { preset, dir })
+        const res = runInit(cwd, { preset, dir, format: getFormat(rest) })
         return {
           exitCode: 0,
           stdout: `Initialized effect-ui (${res.preset}) -> ${res.writtenFiles.join(", ")}\n`,
@@ -199,10 +284,10 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
           return { exitCode: 0, stdout: `${lines.join("\n")}\n`, stderr: "" }
         }
         if (sub === "apply" && target !== undefined) {
-          const res = runPreset(cwd, target)
+          const res = runPreset(cwd, target, { format: getFormat(rest) })
           return {
             exitCode: 0,
-            stdout: `Applied preset "${res.presetCode ?? res.preset}" -> ${res.cssPath}\n`,
+            stdout: `Applied preset "${res.presetCode ?? res.preset}"${res.format === "shadcn" ? " in shadcn variables" : ""} -> ${res.cssPath}\n`,
             stderr: ""
           }
         }
@@ -231,7 +316,7 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
           exitCode: 1,
           stdout: "",
           stderr:
-            "Usage: effect-ui preset list | apply <style|code> | encode | decode <code>\n"
+            "Usage: effect-ui preset list | apply <style|code> [--format eui|shadcn] | encode | decode <code>\n"
         }
       }
       case "mcp": {

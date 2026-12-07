@@ -160,6 +160,66 @@ console.log("CONSUMER_OK:${mode}")
     run([resolve(ROOT, "node_modules/.bin/tsc"), "--noEmit"], dir)
     const out = run(["bun", "smoke.ts"], dir).trim()
     console.log(out)
+
+    // Browser-only Vite-style consumer: no @types/node, DOM + ES2022 only.
+    const browserDir = join(tmpBase, `${mode}-browser`)
+    const browserNm = join(browserDir, "node_modules")
+    mkdirSync(browserNm, { recursive: true })
+    symlinkSync(pkgDir, join(browserNm, "effect-ui-extra"))
+    symlinkSync(resolve(ROOT, "node_modules/effect"), join(browserNm, "effect"))
+    writeFileSync(
+      join(browserDir, "tsconfig.json"),
+      JSON.stringify(
+        {
+          compilerOptions: {
+            target: "ES2022",
+            module: "ESNext",
+            moduleResolution: "bundler",
+            lib: ["ES2022", "DOM", "DOM.Iterable"],
+            types: [],
+            strict: true,
+            exactOptionalPropertyTypes: true,
+            noUncheckedIndexedAccess: true,
+            skipLibCheck: true,
+            noEmit: true
+          },
+          include: ["browser.ts"]
+        },
+        null,
+        2
+      )
+    )
+    writeFileSync(
+      join(browserDir, "browser.ts"),
+      `import {
+  generateShadcnCss,
+  SHADCN_COLOR_VARIABLES,
+  shadcnContrastPairs,
+  shadcnTheme
+} from "effect-ui-extra/registry/shadcn"
+
+const theme = shadcnTheme("mira")
+const css = generateShadcnCss("mira")
+const pairs = shadcnContrastPairs(theme.light)
+if (SHADCN_COLOR_VARIABLES.length !== 31 || !css.includes(".dark.dark") || pairs.length === 0) {
+  throw new Error("browser shadcn import failed")
+}
+document.documentElement.style.setProperty("--radius", theme.radius)
+`
+    )
+    run([resolve(ROOT, "node_modules/.bin/tsc"), "--noEmit"], browserDir)
+    const builtBrowser = await Bun.build({
+      entrypoints: [join(browserDir, "browser.ts")],
+      target: "browser",
+      format: "esm",
+      minify: true
+    })
+    if (!builtBrowser.success) {
+      throw new Error(
+        `Browser bundle failed (${mode}): ${builtBrowser.logs.map((l) => l.message).join("\n")}`
+      )
+    }
+    console.log(`BROWSER_OK:${mode}`)
   }
 } finally {
   rmSync(tmpBase, { recursive: true, force: true })
