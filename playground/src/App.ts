@@ -1,4 +1,4 @@
-import { Effect, Match, Schema } from "effect"
+import { Effect, Match, Predicate, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html, HtmlHead, HtmlSubscription } from "effect/ui/html"
@@ -13,7 +13,19 @@ import type { PresetSpec } from "effect-ui-extra/presets"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Toaster, ToastProvider } from "@/components/ui/sonner"
+import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
+import {
+  A11yAuditRunner,
+  A11yErrorSchema,
+  A11yFailedSchema,
+  A11yIdleSchema,
+  A11yPanelStateSchema,
+  A11yPassedSchema,
+  A11yReportSchema,
+  A11yRunningSchema
+} from "./a11yTypes.ts"
+import type { A11yPanelState, A11yReport } from "./a11yTypes.ts"
 import { Gallery } from "./Gallery.ts"
 import {
   ACCENTS,
@@ -34,6 +46,7 @@ const SpecSchema = Schema.Struct({
 })
 
 const ModeSchema = Schema.Literals(["light", "dark"])
+const AuditTabSchema = Schema.Literals(["contrast", "a11y"])
 
 const AppMessage = UiSchema.TaggedEnum({
   PickedStyle: { value: PresetNameSchema },
@@ -44,9 +57,29 @@ const AppMessage = UiSchema.TaggedEnum({
   ClickedCopy: {},
   CopiedCode: { ok: Schema.Boolean },
   SetAuditOpen: { open: Schema.Boolean },
+  SelectedAuditTab: { tab: AuditTabSchema },
+  ClickedRunA11y: {},
+  ToggledPlantedDefect: { enabled: Schema.Boolean },
+  FinishedA11yAudit: { runId: Schema.Finite, report: A11yReportSchema },
+  FailedA11yAudit: { runId: Schema.Finite, message: Schema.String },
   ViewportChanged: { desktop: Schema.Boolean },
   DismissedNotice: {}
 })
+
+const RunA11yChecks = Command.make(
+  "RunA11yChecks",
+  { args: { plantedDefect: Schema.Boolean, runId: Schema.Finite } },
+  ({ plantedDefect, runId }) =>
+    Effect.gen(function* () {
+      const run = yield* A11yAuditRunner
+      return yield* run({ plantedDefect })
+    }).pipe(
+      Effect.match({
+        onSuccess: (report) => AppMessage.FinishedA11yAudit({ runId, report }),
+        onFailure: (message) => AppMessage.FailedA11yAudit({ runId, message })
+      })
+    )
+)
 
 const WriteUrl = Command.make(
   "WriteUrl",
@@ -82,10 +115,54 @@ const copyLabel = (copied: boolean | null): string => {
   return "Copy code"
 }
 
-const copyAnnouncement = (copied: boolean | null, code: string): string => {
+const reportOf = (state: A11yPanelState): A11yReport | null =>
+  Match.value(state).pipe(
+    Match.tagsExhaustive({
+      Passed: ({ report }) => report,
+      Failed: ({ report }) => report,
+      Running: ({ previous }) => previous,
+      Idle: () => null,
+      Error: () => null
+    })
+  )
+
+const a11yStateName = (state: A11yPanelState): string =>
+  Match.value(state).pipe(
+    Match.tagsExhaustive({
+      Idle: () => "idle",
+      Running: () => "running",
+      Passed: () => "passed",
+      Failed: () => "failed",
+      Error: () => "error"
+    })
+  )
+
+const a11yAnnouncement = (state: A11yPanelState): string =>
+  Match.value(state).pipe(
+    Match.tagsExhaustive({
+      Running: () => "Running live accessibility checks.",
+      Passed: ({ report }) =>
+        `Live accessibility checks passed with 0 violations across ${report.results.length} components.`,
+      Failed: ({ report }) => {
+        const rules = report.results
+          .flatMap((row) => row.violations.map((v) => v.rule))
+          .join(", ")
+        return `Live accessibility checks found ${report.totalViolations} violations: ${rules}.`
+      },
+      Error: ({ message }) =>
+        `Live accessibility checks failed to run: ${message}.`,
+      Idle: () => ""
+    })
+  )
+
+const copyAnnouncement = (
+  copied: boolean | null,
+  code: string,
+  a11yState: A11yPanelState
+): string => {
   if (copied === true) return `Copied preset code ${code} to clipboard.`
   if (copied === false) return "Could not copy preset code to clipboard."
-  return ""
+  return a11yAnnouncement(a11yState)
 }
 
 const searchOf = (spec: PresetSpec, mode: Mode): string =>
@@ -106,6 +183,10 @@ export const App = Html.component({
     mode: ModeSchema,
     notice: Schema.NullOr(Schema.String),
     auditOpen: Schema.Boolean,
+    auditTab: AuditTabSchema,
+    plantedDefect: Schema.Boolean,
+    a11yState: A11yPanelStateSchema,
+    a11yRunId: Schema.Finite,
     copied: Schema.NullOr(Schema.Boolean)
   }),
   message: AppMessage
@@ -115,6 +196,10 @@ export const App = Html.component({
     mode: $.props.mode,
     notice: $.props.notice,
     auditOpen: false,
+    auditTab: "contrast",
+    plantedDefect: false,
+    a11yState: A11yIdleSchema.make({}),
+    a11yRunId: 0,
     copied: null
   }),
   update: {
@@ -152,6 +237,66 @@ export const App = Html.component({
       ),
     CopiedCode: ($, { ok }) => $.evolve({ copied: ok }),
     SetAuditOpen: ($, { open }) => $.evolve({ auditOpen: open }),
+    SelectedAuditTab: ($, { tab }) => {
+      if (tab === "a11y" && Predicate.isTagged($.model.a11yState, "Idle")) {
+        const runId = $.model.a11yRunId + 1
+        return $.evolve({
+          auditTab: "a11y",
+          a11yRunId: runId,
+          a11yState: A11yRunningSchema.make({ previous: null })
+        }).run(
+          RunA11yChecks.make({
+            plantedDefect: $.model.plantedDefect,
+            runId
+          })
+        )
+      }
+      return $.evolve({ auditTab: tab })
+    },
+    ClickedRunA11y: ($) => {
+      const runId = $.model.a11yRunId + 1
+      return $.evolve({
+        a11yRunId: runId,
+        a11yState: A11yRunningSchema.make({
+          previous: reportOf($.model.a11yState)
+        })
+      }).run(
+        RunA11yChecks.make({
+          plantedDefect: $.model.plantedDefect,
+          runId
+        })
+      )
+    },
+    ToggledPlantedDefect: ($, { enabled }) => {
+      const runId = $.model.a11yRunId + 1
+      return $.evolve({
+        plantedDefect: enabled,
+        a11yRunId: runId,
+        a11yState: A11yRunningSchema.make({
+          previous: reportOf($.model.a11yState)
+        })
+      }).run(
+        RunA11yChecks.make({
+          plantedDefect: enabled,
+          runId
+        })
+      )
+    },
+    FinishedA11yAudit: ($, { runId, report }) => {
+      if (runId !== $.model.a11yRunId) return $.model
+      return $.evolve({
+        a11yState:
+          report.totalViolations === 0
+            ? A11yPassedSchema.make({ report })
+            : A11yFailedSchema.make({ report })
+      })
+    },
+    FailedA11yAudit: ($, { runId, message }) => {
+      if (runId !== $.model.a11yRunId) return $.model
+      return $.evolve({
+        a11yState: A11yErrorSchema.make({ message })
+      })
+    },
     ViewportChanged: ($, { desktop }) =>
       desktop && $.model.auditOpen ? $.evolve({ auditOpen: false }) : $.model,
     DismissedNotice: ($) => $.evolve({ notice: null })
@@ -376,6 +521,258 @@ export const App = Html.component({
           `${a.failures} of ${a.rows.length} pairs fail`
         )
 
+    const auditTabToggle = (surface: "desktop" | "mobile") =>
+      h.div
+        .class("bg-muted inline-flex w-full rounded-lg p-0.5")
+        .attrs({ role: "group", "aria-label": "Audit panel" })
+        .children(
+          (
+            [
+              { tab: "contrast", label: "Contrast" },
+              { tab: "a11y", label: "Accessibility" }
+            ] as const
+          ).map(({ tab, label }) =>
+            h.button
+              .key(`${surface}-${tab}`)
+              .attrs({
+                type: "button",
+                "aria-pressed": model.auditTab === tab ? "true" : "false",
+                "data-testid":
+                  surface === "desktop"
+                    ? `audit-tab-${tab}`
+                    : `mobile-audit-tab-${tab}`
+              })
+              .class(
+                cn(
+                  "flex-1 rounded-md px-2.5 text-xs font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight]",
+                  surface === "mobile" ? "min-h-11" : "min-h-8",
+                  model.auditTab === tab
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                )
+              )
+              .on("click", AppMessage.SelectedAuditTab({ tab }))
+              .children(label)
+          )
+        )
+
+    const a11ySummary = (state: A11yPanelState) =>
+      Match.value(state).pipe(
+        Match.tagsExhaustive({
+          Idle: () =>
+            h.span
+              .class("text-muted-foreground text-xs font-medium")
+              .children("Not run yet"),
+          Running: () =>
+            h.span
+              .class("text-muted-foreground text-xs font-medium")
+              .children("Running live checks…"),
+          Passed: ({ report }) =>
+            h.span
+              .class(
+                "inline-flex items-center gap-1 text-xs font-medium tabular-nums text-emerald-700 dark:text-emerald-400"
+              )
+              .children(
+                statusIcon(true),
+                `0 violations (${report.results.length} components)`
+              ),
+          Failed: ({ report }) => {
+            const failing = report.results.filter(
+              (row) => row.violations.length > 0
+            ).length
+            return h.span
+              .class(
+                "inline-flex items-center gap-1 text-xs font-medium tabular-nums text-destructive"
+              )
+              .children(
+                statusIcon(false),
+                `${report.totalViolations} ${report.totalViolations === 1 ? "violation" : "violations"} in ${failing} ${failing === 1 ? "component" : "components"}`
+              )
+          },
+          Error: ({ message }) =>
+            h.span
+              .class(
+                "inline-flex items-center gap-1 text-xs font-medium text-destructive"
+              )
+              .children(statusIcon(false), message)
+        })
+      )
+
+    const a11yPanelBody = (surface: "desktop" | "mobile") => {
+      const report = reportOf(model.a11yState)
+      const switchId = `${surface}-plant-defect-switch`
+      const isRunning = Predicate.isTagged(model.a11yState, "Running")
+      return h.div
+        .attrs({
+          "data-testid":
+            surface === "desktop" ? "a11y-panel" : "mobile-a11y-panel",
+          "data-a11y-state": a11yStateName(model.a11yState)
+        })
+        .class("grid min-w-0 gap-3")
+        .children(
+          h.div
+            .class("flex flex-wrap items-center justify-between gap-2")
+            .children(
+              a11ySummary(model.a11yState),
+              h.button
+                .attrs({
+                  type: "button",
+                  "data-testid":
+                    surface === "desktop" ? "a11y-rerun" : "mobile-a11y-rerun",
+                  disabled: isRunning ? "" : undefined
+                })
+                .class(
+                  cn(
+                    "border-border bg-background text-foreground hover:bg-muted inline-flex items-center justify-center rounded-md border px-2.5 text-xs font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] disabled:opacity-50",
+                    surface === "mobile" ? "min-h-11" : "min-h-8"
+                  )
+                )
+                .on("click", AppMessage.ClickedRunA11y())
+                .children(
+                  isRunning
+                    ? "Running…"
+                    : Predicate.isTagged(model.a11yState, "Idle")
+                      ? "Run checks"
+                      : "Re-run"
+                )
+            ),
+          h.div
+            .class(
+              "border-border flex items-start justify-between gap-3 border-y py-3"
+            )
+            .children(
+              h.div
+                .class("grid min-w-0 gap-0.5")
+                .children(
+                  h.label
+                    .attr("for", switchId)
+                    .class("text-xs font-semibold")
+                    .children("Plant a defect"),
+                  h.p
+                    .class(
+                      "text-muted-foreground break-words text-xs leading-snug"
+                    )
+                    .children(
+                      "Swap Radio group to the #21 variant where arrow keys change selection without moving focus."
+                    )
+                ),
+              Switch(h, {
+                props: { checked: model.plantedDefect },
+                onToggle: ({ checked }) =>
+                  AppMessage.ToggledPlantedDefect({ enabled: checked })
+              }).attrs({
+                id: switchId,
+                "aria-label": "Plant a defect",
+                "data-testid":
+                  surface === "desktop"
+                    ? "plant-defect-switch"
+                    : "mobile-plant-defect-switch"
+              })
+            ),
+          report === null
+            ? h.p
+                .class("text-muted-foreground text-xs leading-relaxed")
+                .children(
+                  isRunning
+                    ? "Running effect-ui-extra/a11y APG pattern, accessible-name, and markup checks in your browser…"
+                    : "Open this panel or press Run checks to audit each interactive component live in your browser."
+                )
+            : h.div.class("grid min-w-0 gap-2").children(
+                h.p
+                  .class("text-muted-foreground text-xs tabular-nums")
+                  .children(
+                    `Checked live in browser (${report.durationMs} ms).`
+                  ),
+                h.ol.class("divide-border divide-y").children(
+                  report.results.map((row) => {
+                    const count = row.violations.length
+                    const pass = count === 0
+                    const coverage =
+                      row.pattern !== null
+                        ? `APG (${row.pattern}) · Names · Markup`
+                        : "Names · Markup"
+                    return h.li
+                      .key(row.id)
+                      .attrs({
+                        "data-testid": `a11y-row-${row.id}`,
+                        "data-violations": String(count)
+                      })
+                      .class("grid min-w-0 gap-1.5 py-2")
+                      .children(
+                        h.div
+                          .class(
+                            "flex items-start justify-between gap-2 min-w-0"
+                          )
+                          .children(
+                            h.div
+                              .class("min-w-0")
+                              .children(
+                                h.div
+                                  .class(
+                                    "break-words text-xs leading-snug font-medium"
+                                  )
+                                  .children(row.label),
+                                h.div
+                                  .class(
+                                    "text-muted-foreground break-words text-xs leading-snug"
+                                  )
+                                  .children(coverage),
+                                row.apgNote === null
+                                  ? undefined
+                                  : h.p
+                                      .class(
+                                        "text-muted-foreground mt-1 break-words text-xs leading-snug"
+                                      )
+                                      .children(row.apgNote)
+                              ),
+                            h.span
+                              .class(
+                                cn(
+                                  "inline-flex shrink-0 items-center gap-1 text-xs font-medium tabular-nums",
+                                  pass
+                                    ? "text-emerald-700 dark:text-emerald-400"
+                                    : "text-destructive"
+                                )
+                              )
+                              .children(
+                                statusIcon(pass),
+                                pass
+                                  ? "0 violations"
+                                  : `${count} ${count === 1 ? "violation" : "violations"}`
+                              )
+                          ),
+                        count === 0
+                          ? undefined
+                          : h.ul
+                              .class("grid min-w-0 gap-1 pl-0.5")
+                              .children(
+                                row.violations.map((v, idx) =>
+                                  h.li
+                                    .key(`${row.id}-${v.rule}-${idx}`)
+                                    .class(
+                                      "border-destructive/30 bg-destructive/5 grid min-w-0 gap-0.5 rounded-md border px-2.5 py-1.5"
+                                    )
+                                    .children(
+                                      h.code
+                                        .class(
+                                          "text-destructive break-all font-mono text-xs font-semibold"
+                                        )
+                                        .children(v.rule),
+                                      h.span
+                                        .class(
+                                          "text-muted-foreground break-words text-xs leading-snug"
+                                        )
+                                        .children(v.message)
+                                    )
+                                )
+                              )
+                      )
+                  })
+                )
+              )
+        )
+    }
+
     const auditHeader = (a: Audit, mode: Mode, withTestId: boolean) =>
       h.div
         .class("flex flex-wrap items-baseline justify-between gap-2")
@@ -439,12 +836,12 @@ export const App = Html.component({
                   .children(
                     h.div
                       .class(
-                        "bg-card border-border shrink-0 border-b px-4 pt-3 pb-2.5"
+                        "bg-card border-border grid shrink-0 gap-2.5 border-b px-4 pt-3 pb-2.5"
                       )
                       .children(
                         h.div
                           .class(
-                            "bg-muted-foreground/30 mx-auto mb-2.5 h-1 w-10 rounded-full"
+                            "bg-muted-foreground/30 mx-auto h-1 w-10 rounded-full"
                           )
                           .attr("aria-hidden", "true"),
                         h.div
@@ -457,8 +854,14 @@ export const App = Html.component({
                               .children(
                                 dialog
                                   .title(h.h2.class("text-sm font-semibold"))
-                                  .children(`Contrast audit (${model.mode})`),
-                                auditSummaryBadge(audit, false)
+                                  .children(
+                                    model.auditTab === "contrast"
+                                      ? `Contrast audit (${model.mode})`
+                                      : "Live accessibility checks"
+                                  ),
+                                model.auditTab === "contrast"
+                                  ? auditSummaryBadge(audit, false)
+                                  : undefined
                               ),
                             dialog
                               .close(h.button)
@@ -467,7 +870,8 @@ export const App = Html.component({
                                 "text-muted-foreground hover:text-foreground inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               )
                               .children("Close")
-                          )
+                          ),
+                        auditTabToggle("mobile")
                       ),
                     dialog
                       .initialFocus(
@@ -475,18 +879,25 @@ export const App = Html.component({
                           .attrs({
                             id: "mobile-audit-list",
                             role: "region",
-                            "aria-label": "Contrast audit pairs",
+                            "aria-label":
+                              model.auditTab === "contrast"
+                                ? "Contrast audit pairs"
+                                : "Live accessibility check results",
                             tabindex: "0"
                           })
                           .class(
-                            "overflow-y-auto overscroll-contain px-4 pt-2 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:-outline-offset-2"
+                            "overflow-y-auto overscroll-contain px-4 pt-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:-outline-offset-2"
                           )
                           .attr(
                             "style",
                             "padding-bottom:calc(1.25rem + env(safe-area-inset-bottom, 0px))"
                           )
                       )
-                      .children(auditRows(audit))
+                      .children(
+                        model.auditTab === "contrast"
+                          ? auditRows(audit)
+                          : a11yPanelBody("mobile")
+                      )
                   )
               )
         )
@@ -537,7 +948,9 @@ export const App = Html.component({
     const liveAnnouncement = h.div
       .attrs({ role: "status", "aria-live": "polite" })
       .class("sr-only")
-      .children(copyAnnouncement(model.copied, code))
+      .children(copyAnnouncement(model.copied, code, model.a11yState))
+
+    const currentA11yReport = reportOf(model.a11yState)
 
     const styleEl = h
       .el("style")
@@ -640,7 +1053,16 @@ export const App = Html.component({
                     key: "gallery",
                     props: {
                       columns:
-                        "@container grid gap-5 [&>*]:min-w-0 sm:grid-cols-2"
+                        "@container grid gap-5 [&>*]:min-w-0 sm:grid-cols-2",
+                      plantedDefect: model.plantedDefect,
+                      a11yResults:
+                        currentA11yReport === null
+                          ? null
+                          : [...currentA11yReport.results],
+                      a11yRunning: Predicate.isTagged(
+                        model.a11yState,
+                        "Running"
+                      )
                     }
                   })
                 ),
@@ -649,14 +1071,25 @@ export const App = Html.component({
                   id: "desktop-audit",
                   tabindex: "0",
                   "aria-label": "Contrast audit",
-                  "data-final-focus": "mobile-audit-drawer"
+                  "data-final-focus": "mobile-audit-drawer",
+                  "data-a11y-state": a11yStateName(model.a11yState)
                 })
                 .class(
                   "bg-card border-border hidden rounded-xl border p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:-outline-offset-2 lg:sticky lg:top-6 lg:block lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto lg:overscroll-contain"
                 )
                 .children(
-                  auditHeader(audit, model.mode, true),
-                  h.div.class("mt-3").children(auditRows(audit))
+                  h.div.class("mb-3").children(auditTabToggle("desktop")),
+                  model.auditTab === "contrast"
+                    ? h.div.children(
+                        auditHeader(audit, model.mode, true),
+                        h.div.class("mt-3").children(auditRows(audit))
+                      )
+                    : h.div.children(
+                        h.h2
+                          .class("mb-2 text-sm font-semibold")
+                          .children("Live accessibility checks"),
+                        a11yPanelBody("desktop")
+                      )
                 )
             ),
           Toaster(h, toastProvider)

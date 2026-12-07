@@ -66,6 +66,9 @@ import {
   TabsRoot,
   TabsTrigger
 } from "@/components/ui/tabs"
+import { cn } from "@/lib/utils"
+import { ComponentA11yResultSchema } from "./a11yTypes.ts"
+import { BrokenRadioGroup } from "./BrokenRadioGroup.ts"
 
 const GalleryMessage = UiSchema.TaggedEnum({
   SelectedTab: { value: Schema.String },
@@ -104,7 +107,12 @@ const MENUBAR_MENUS = ["File", "Edit", "View"] as const
 
 export const Gallery = Html.component({
   name: "Gallery",
-  props: Schema.Struct({ columns: Schema.String }),
+  props: Schema.Struct({
+    columns: Schema.String,
+    plantedDefect: Schema.Boolean,
+    a11yResults: Schema.NullOr(Schema.Array(ComponentA11yResultSchema)),
+    a11yRunning: Schema.Boolean
+  }),
   model: Schema.Struct({
     tab: Schema.String,
     selectOpen: Schema.Boolean,
@@ -176,18 +184,83 @@ export const Gallery = Html.component({
       )
   },
   view: (h, model) => {
+    const badgeIcon = (pass: boolean) =>
+      h.svg
+        .attrs({
+          viewBox: "0 0 16 16",
+          width: "12",
+          height: "12",
+          fill: "none",
+          stroke: "currentColor",
+          "stroke-width": "1.75",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+          "aria-hidden": "true"
+        })
+        .class("shrink-0")
+        .children(
+          pass
+            ? h.path.attr("d", "M3.5 8.5 6.5 11.5 12.5 4.5")
+            : h.path.attr("d", "M8 4.5v4M8 11.25h.01")
+        )
+
+    const specimenBadge = (id: string) => {
+      const result = h.props.a11yResults?.find((entry) => entry.id === id)
+      if (result !== undefined) {
+        const count = result.violations.length
+        const pass = count === 0
+        const rules = result.violations.map((item) => item.rule).join(", ")
+        return h.span
+          .attrs({
+            "data-testid": `a11y-badge-${id}`,
+            "data-violations": String(count)
+          })
+          .class(
+            cn(
+              "inline-flex min-w-0 items-start gap-1 text-xs font-medium tabular-nums",
+              pass
+                ? "text-emerald-700 dark:text-emerald-400"
+                : "text-destructive"
+            )
+          )
+          .children(
+            h.span.class("mt-0.5 shrink-0").children(badgeIcon(pass)),
+            h.span
+              .class("min-w-0 break-words")
+              .children(
+                pass
+                  ? "0 violations"
+                  : rules.length > 0
+                    ? `${count} ${count === 1 ? "violation" : "violations"} · ${rules}`
+                    : `${count} ${count === 1 ? "violation" : "violations"}`
+              )
+          )
+      }
+      if (h.props.a11yRunning && id !== "badge" && id !== "card") {
+        return h.span
+          .attrs({ "data-testid": `a11y-badge-${id}` })
+          .class("text-muted-foreground text-xs tabular-nums")
+          .children("Checking…")
+      }
+      return undefined
+    }
+
     const specimen = (
+      id: string,
       name: string,
       surface: "card" | "background",
       content: View.Children<typeof GalleryMessage.Type, never>
     ) =>
       h.figure
-        .key(name)
+        .key(id)
         .class("flex min-w-0 flex-col gap-2")
         .children(
           h.figcaption
-            .class("text-muted-foreground text-xs font-medium")
-            .children(name),
+            .class("flex flex-wrap items-center justify-between gap-2 text-xs")
+            .children(
+              h.span.class("text-muted-foreground font-medium").children(name),
+              specimenBadge(id)
+            ),
           h.div
             .class(
               surface === "card"
@@ -198,7 +271,7 @@ export const Gallery = Html.component({
         )
 
     return h.div.class(h.props.columns).children(
-      specimen("Button", "card", [
+      specimen("button", "Button", "card", [
         Button(h, {}).children("Primary"),
         Button(h, { variant: "secondary" }).children("Secondary"),
         Button(h, { variant: "outline" }).children("Outline"),
@@ -210,13 +283,13 @@ export const Gallery = Html.component({
         }).children("Delete"),
         Button(h, { variant: "link" }).children("Link")
       ]),
-      specimen("Badge", "card", [
+      specimen("badge", "Badge", "card", [
         Badge(h).children("Default"),
         Badge(h, { variant: "secondary" }).children("Secondary"),
         Badge(h, { variant: "outline" }).children("Outline"),
         Badge(h, { variant: "destructive" }).children("Error")
       ]),
-      specimen("Card", "background", [
+      specimen("card", "Card", "background", [
         Card(h, { class: "w-full max-w-xs" }).children(
           CardHeader(h).children(
             CardTitle(h).children("Team plan"),
@@ -233,7 +306,7 @@ export const Gallery = Html.component({
           )
         )
       ]),
-      specimen("Input", "card", [
+      specimen("input", "Input", "card", [
         h.div.class("grid w-full max-w-xs gap-1.5").children(
           h.label
             .class("text-sm font-medium")
@@ -252,7 +325,7 @@ export const Gallery = Html.component({
           })
         )
       ]),
-      specimen("Checkbox and switch", "card", [
+      specimen("checkbox", "Checkbox", "card", [
         h.label.class("flex min-h-11 items-center gap-2.5 text-sm").children(
           Checkbox(h, {
             props: { checked: model.checked },
@@ -263,7 +336,9 @@ export const Gallery = Html.component({
             }
           }),
           "Accept terms"
-        ),
+        )
+      ]),
+      specimen("switch", "Switch", "card", [
         h.label.class("flex min-h-11 items-center gap-2.5 text-sm").children(
           Switch(h, {
             props: { checked: model.switchOn },
@@ -272,29 +347,31 @@ export const Gallery = Html.component({
           "Send notifications"
         )
       ]),
-      specimen("Radio group", "card", [
-        RadioGroup(h, {
-          props: {
-            value: model.density,
-            items: [
-              { value: "default" },
-              { value: "comfortable" },
-              { value: "compact" }
-            ]
-          },
-          labels: {
-            default: "Default",
-            comfortable: "Comfortable",
-            compact: "Compact"
-          },
-          attrs: { "aria-label": "Density" },
-          class: "w-auto",
-          onEmit: {
-            Picked: ({ value }) => GalleryMessage.PickedDensity({ value })
-          }
-        })
+      specimen("radio-group", "Radio group", "card", [
+        h.props.plantedDefect
+          ? BrokenRadioGroup(h, { key: "broken-radio-group" })
+          : RadioGroup(h, {
+              props: {
+                value: model.density,
+                items: [
+                  { value: "default" },
+                  { value: "comfortable" },
+                  { value: "compact" }
+                ]
+              },
+              labels: {
+                default: "Default",
+                comfortable: "Comfortable",
+                compact: "Compact"
+              },
+              attrs: { "aria-label": "Density" },
+              class: "w-auto",
+              onEmit: {
+                Picked: ({ value }) => GalleryMessage.PickedDensity({ value })
+              }
+            })
       ]),
-      specimen("Tabs", "card", [
+      specimen("tabs", "Tabs", "card", [
         Tabs(h, {
           props: {
             value: model.tab,
@@ -328,7 +405,7 @@ export const Gallery = Html.component({
             )
         })
       ]),
-      specimen("Select", "card", [
+      specimen("select", "Select", "card", [
         Select(h, {
           props: {
             open: model.selectOpen,
@@ -363,7 +440,7 @@ export const Gallery = Html.component({
             )
         })
       ]),
-      specimen("Combobox", "card", [
+      specimen("combobox", "Combobox", "card", [
         Combobox(h, {
           props: {
             open: model.comboOpen,
@@ -406,7 +483,7 @@ export const Gallery = Html.component({
             )
         })
       ]),
-      specimen("Slider", "card", [
+      specimen("slider", "Slider", "card", [
         h.div.class("grid w-full max-w-xs gap-2.5").children(
           h.div
             .class("flex justify-between text-sm")
@@ -429,7 +506,7 @@ export const Gallery = Html.component({
           })
         )
       ]),
-      specimen("Dialog", "card", [
+      specimen("dialog", "Dialog", "card", [
         Dialog(h, {
           props: { open: model.dialogOpen },
           onEmit: (event) =>
@@ -475,7 +552,7 @@ export const Gallery = Html.component({
             )
         })
       ]),
-      specimen("Dropdown menu", "card", [
+      specimen("dropdown-menu", "Dropdown menu", "card", [
         DropdownMenu(h, {
           props: {
             open: model.menuOpen,
@@ -520,7 +597,7 @@ export const Gallery = Html.component({
             )
         })
       ]),
-      specimen("Menubar", "background", [
+      specimen("menubar", "Menubar", "background", [
         Menubar(h, {
           props: {},
           view: (menubar) =>
@@ -572,7 +649,7 @@ export const Gallery = Html.component({
               )
         })
       ]),
-      specimen("Toast (sonner)", "card", [
+      specimen("toast", "Toast (sonner)", "card", [
         Button(h, {
           variant: "secondary",
           onPress: GalleryMessage.ClickedToast()

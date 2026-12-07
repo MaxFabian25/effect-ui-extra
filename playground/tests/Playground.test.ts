@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test"
 import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { Effect, Layer, Predicate } from "effect"
+import { Deferred, Effect, Layer, Predicate } from "effect"
 import { HtmlServer } from "effect/ui/html"
 import type { HtmlHead } from "effect/ui/html"
 import { HtmlPlay, TestMediaQueries } from "effect/ui/html/testing"
@@ -19,6 +19,9 @@ import {
   shadcnTheme
 } from "effect-ui-extra/presets"
 import { GlobalWindow } from "happy-dom"
+import { runLiveA11yAudit } from "../src/a11yRunner.ts"
+import { A11yAuditRunner } from "../src/a11yTypes.ts"
+import type { A11yReport } from "../src/a11yTypes.ts"
 import { App } from "../src/App.ts"
 import {
   auditFor,
@@ -281,6 +284,167 @@ describe("preset playground", () => {
       expect(
         findByAttr(play.root.container, "id", "mobile-audit-drawer")
       ).toBeUndefined()
+    }).pipe(Effect.scoped, Effect.provide(TestLayer))
+
+    await Effect.runPromise(program)
+  })
+
+  it("drives the live accessibility panel through idle, running, passed, and failed states with HtmlPlay", async () => {
+    const cleanReport = await Effect.runPromise(
+      runLiveA11yAudit({ plantedDefect: false })
+    )
+    const brokenReport = await Effect.runPromise(
+      runLiveA11yAudit({ plantedDefect: true })
+    )
+
+    expect(cleanReport.results.length).toBe(13)
+    expect(cleanReport.totalViolations).toBe(0)
+    expect(brokenReport.totalViolations).toBeGreaterThan(0)
+    const brokenRadio = brokenReport.results.find(
+      (row) => row.id === "radio-group"
+    )
+    expect(brokenRadio?.violations.map((v) => v.rule)).toContain(
+      "keyboard-arrow-down"
+    )
+
+    const program = Effect.gen(function* () {
+      let currentGate = yield* Deferred.make<A11yReport, string>()
+      const runnerLayer = Layer.succeed(A11yAuditRunner, () =>
+        Deferred.await(currentGate)
+      )
+
+      const play = yield* HtmlPlay.make(App, {
+        spec: DEFAULT_SPEC,
+        mode: "light",
+        notice: null
+      }).pipe(Effect.provide(runnerLayer))
+
+      // 1. idle: Contrast tab active by default; a11y panel has not run yet
+      const desktopAudit = findByAttr(
+        play.root.container,
+        "id",
+        "desktop-audit"
+      )
+      expect(desktopAudit?.attrs["data-a11y-state"]).toBe("idle")
+      expect(
+        findByAttr(play.root.container, "data-testid", "a11y-badge-radio-group")
+      ).toBeUndefined()
+
+      // 2. running: opening Live a11y kicks off the lazy audit
+      yield* play.click(Locator.testId("audit-tab-a11y"))
+      const runningPanel = findByAttr(
+        play.root.container,
+        "data-testid",
+        "a11y-panel"
+      )
+      expect(runningPanel?.attrs["data-a11y-state"]).toBe("running")
+      if (runningPanel === undefined) {
+        throw new Error("Expected a11y-panel element in running state")
+      }
+      expect(textContent(runningPanel)).toContain("Running live checks…")
+      const checkingBadge = findByAttr(
+        play.root.container,
+        "data-testid",
+        "a11y-badge-radio-group"
+      )
+      expect(checkingBadge).toBeDefined()
+      if (checkingBadge === undefined) {
+        throw new Error("Expected a11y-badge-radio-group while running")
+      }
+      expect(textContent(checkingBadge)).toContain("Checking…")
+
+      // 3. passed: resolving the clean audit shows 0 violations on all 13 badges
+      yield* Deferred.succeed(currentGate, cleanReport)
+      yield* TestHost.settle
+      const passedPanel = findByAttr(
+        play.root.container,
+        "data-testid",
+        "a11y-panel"
+      )
+      expect(passedPanel?.attrs["data-a11y-state"]).toBe("passed")
+      if (passedPanel === undefined) {
+        throw new Error("Expected a11y-panel element in passed state")
+      }
+      expect(textContent(passedPanel)).toContain("0 violations (13 components)")
+      for (const row of cleanReport.results) {
+        const badge = findByAttr(
+          play.root.container,
+          "data-testid",
+          `a11y-badge-${row.id}`
+        )
+        expect(badge?.attrs["data-violations"]).toBe("0")
+        if (badge === undefined) {
+          throw new Error(`Missing gallery badge for ${row.id}`)
+        }
+        expect(textContent(badge)).toContain("0 violations")
+      }
+      const menubarRow = findByAttr(
+        play.root.container,
+        "data-testid",
+        "a11y-row-menubar"
+      )
+      if (menubarRow === undefined) {
+        throw new Error("Expected a11y-row-menubar")
+      }
+      expect(textContent(menubarRow)).toContain("roving-tabindex-count")
+      expect(textContent(menubarRow)).toContain("menubar-arrow-forward")
+
+      yield* checkAccessibleNames(play)
+
+      // 4. failed: flipping "Plant a defect" on swaps Radio group and flags keyboard-arrow-down
+      currentGate = yield* Deferred.make<A11yReport, string>()
+      yield* play.click(Locator.testId("plant-defect-switch"))
+      expect(
+        findByAttr(play.root.container, "data-testid", "a11y-panel")?.attrs[
+          "data-a11y-state"
+        ]
+      ).toBe("running")
+      expect(
+        findByAttr(play.root.container, "data-planted-defect", "radio-group")
+      ).toBeDefined()
+
+      yield* Deferred.succeed(currentGate, brokenReport)
+      yield* TestHost.settle
+      const failedPanel = findByAttr(
+        play.root.container,
+        "data-testid",
+        "a11y-panel"
+      )
+      expect(failedPanel?.attrs["data-a11y-state"]).toBe("failed")
+      if (failedPanel === undefined) {
+        throw new Error("Expected a11y-panel element in failed state")
+      }
+      expect(textContent(failedPanel)).toContain("keyboard-arrow-down")
+      const failedRadioBadge = findByAttr(
+        play.root.container,
+        "data-testid",
+        "a11y-badge-radio-group"
+      )
+      expect(failedRadioBadge?.attrs["data-violations"]).toBe(
+        String(brokenRadio?.violations.length)
+      )
+      if (failedRadioBadge === undefined) {
+        throw new Error("Expected a11y-badge-radio-group in failed state")
+      }
+      expect(textContent(failedRadioBadge)).toContain("keyboard-arrow-down")
+
+      // 5. restore clean: toggling "Plant a defect" back off restores 0 violations
+      currentGate = yield* Deferred.make<A11yReport, string>()
+      yield* play.click(Locator.testId("plant-defect-switch"))
+      yield* Deferred.succeed(currentGate, cleanReport)
+      yield* TestHost.settle
+      expect(
+        findByAttr(play.root.container, "data-testid", "a11y-panel")?.attrs[
+          "data-a11y-state"
+        ]
+      ).toBe("passed")
+      expect(
+        findByAttr(play.root.container, "data-planted-defect", "radio-group")
+      ).toBeUndefined()
+      expect(
+        findByAttr(play.root.container, "data-testid", "a11y-badge-radio-group")
+          ?.attrs["data-violations"]
+      ).toBe("0")
     }).pipe(Effect.scoped, Effect.provide(TestLayer))
 
     await Effect.runPromise(program)

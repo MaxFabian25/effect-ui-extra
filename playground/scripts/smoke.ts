@@ -65,12 +65,36 @@ try {
   })
   const page = await desktopCtx.newPage()
   const errors: Array<string> = []
+  const initialJsRequests: Array<string> = []
+  let trackingInitialJs = true
+  const allJsRequests: Array<string> = []
   page.on("pageerror", (e) => errors.push(`pageerror: ${String(e)}`))
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(`console.error: ${m.text()}`)
   })
+  page.on("request", (req) => {
+    const pathname = new URL(req.url()).pathname
+    if (pathname.endsWith(".js")) {
+      allJsRequests.push(pathname)
+      if (trackingInitialJs) initialJsRequests.push(pathname)
+    }
+  })
 
   await page.goto(baseUrl, { waitUntil: "networkidle" })
+  trackingInitialJs = false
+
+  // Lazy-load proof (#33): checker chunk must NOT be requested at first paint.
+  if (initialJsRequests.length === 0) {
+    throw new Error("Expected initial entry JS bundle request on first paint")
+  }
+  const eagerA11yRequests = initialJsRequests.filter((p) =>
+    p.includes("a11yRunner")
+  )
+  if (eagerA11yRequests.length > 0 || initialJsRequests.length > 1) {
+    throw new Error(
+      `Expected only entry JS chunk at first paint (no lazy a11yRunner), got: ${JSON.stringify(initialJsRequests)}`
+    )
+  }
 
   const readPrimaryBg = () =>
     page.evaluate(() => {
@@ -398,6 +422,155 @@ try {
     { timeout: 5000 }
   )
 
+  // Live accessibility checks (#33): lazy-loaded on panel open, 0 violations across all 13 badges,
+  // planted defect flags keyboard-arrow-down within one interaction, toggling off restores 0 violations.
+  const EXPECTED_BADGE_IDS = [
+    "button",
+    "input",
+    "checkbox",
+    "switch",
+    "radio-group",
+    "tabs",
+    "select",
+    "combobox",
+    "slider",
+    "dialog",
+    "dropdown-menu",
+    "menubar",
+    "toast"
+  ] as const
+
+  const jsBeforeA11yOpen = allJsRequests.filter((p) => p.includes("a11yRunner"))
+  if (jsBeforeA11yOpen.length > 0) {
+    throw new Error(
+      `Expected a11yRunner chunk to remain unloaded before opening Live a11y, got ${JSON.stringify(jsBeforeA11yOpen)}`
+    )
+  }
+
+  await page.locator('[data-testid="audit-tab-a11y"]').click()
+  await page
+    .locator('[data-testid="a11y-panel"][data-a11y-state="passed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+
+  const lazyA11yRequests = allJsRequests.filter((p) => p.includes("a11yRunner"))
+  if (lazyA11yRequests.length === 0) {
+    throw new Error(
+      `Expected lazy a11yRunner JS request after opening Live a11y panel; saw ${JSON.stringify(allJsRequests)}`
+    )
+  }
+
+  for (const id of EXPECTED_BADGE_IDS) {
+    const badge = page.locator(`[data-testid="a11y-badge-${id}"]`)
+    const violations = await badge.getAttribute("data-violations")
+    const text = (await badge.textContent()) ?? ""
+    if (violations !== "0" || !text.includes("0 violations")) {
+      throw new Error(
+        `Expected 0 violations on badge ${id}, got data-violations=${String(violations)} text="${text}"`
+      )
+    }
+  }
+
+  const menubarNoteText =
+    (await page.locator('[data-testid="a11y-row-menubar"]').textContent()) ?? ""
+  if (
+    !menubarNoteText.includes("roving-tabindex-count") ||
+    !menubarNoteText.includes("menubar-arrow-forward")
+  ) {
+    throw new Error(
+      `Expected Menubar row to explain #21 omission (roving-tabindex-count & menubar-arrow-forward), got "${menubarNoteText}"`
+    )
+  }
+
+  const overflowDesktopA11y = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth
+  )
+  if (overflowDesktopA11y > 0) {
+    throw new Error(
+      `Desktop overflowed horizontally by ${overflowDesktopA11y}px with Live a11y open`
+    )
+  }
+
+  if (shotsDir.length > 0) {
+    await page.screenshot({
+      path: join(shotsDir, "playground-1280-light-a11y-clean.png"),
+      fullPage: true
+    })
+  }
+
+  // Plant a defect (single click): live check reports keyboard-arrow-down
+  await page.locator('[data-testid="plant-defect-switch"]').click()
+  await page
+    .locator('[data-testid="a11y-panel"][data-a11y-state="failed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+
+  const failedPanelText =
+    (await page.locator('[data-testid="a11y-panel"]').textContent()) ?? ""
+  if (!failedPanelText.includes("keyboard-arrow-down")) {
+    throw new Error(
+      `Expected a11y panel to name keyboard-arrow-down when defect is planted, got "${failedPanelText}"`
+    )
+  }
+  const radioBadgeFailed = page.locator(
+    '[data-testid="a11y-badge-radio-group"]'
+  )
+  const radioFailedCount =
+    await radioBadgeFailed.getAttribute("data-violations")
+  const radioFailedText = (await radioBadgeFailed.textContent()) ?? ""
+  if (
+    radioFailedCount === null ||
+    Number(radioFailedCount) < 1 ||
+    !radioFailedText.includes("keyboard-arrow-down")
+  ) {
+    throw new Error(
+      `Expected radio-group badge to fail with keyboard-arrow-down, got count=${String(radioFailedCount)} text="${radioFailedText}"`
+    )
+  }
+  const plantedMounted = await page
+    .locator('[data-planted-defect="radio-group"]')
+    .count()
+  if (plantedMounted !== 1) {
+    throw new Error(
+      `Expected BrokenRadioGroup to mount in gallery when defect is planted, found ${plantedMounted}`
+    )
+  }
+
+  if (shotsDir.length > 0) {
+    await page.screenshot({
+      path: join(shotsDir, "playground-1280-light-a11y-defect.png"),
+      fullPage: true
+    })
+    // Also capture dark-mode defect view for visual audit
+    await page.getByRole("button", { name: "dark", exact: true }).click()
+    await page.screenshot({
+      path: join(shotsDir, "playground-1280-dark-a11y-defect.png"),
+      fullPage: true
+    })
+    await page.getByRole("button", { name: "light", exact: true }).click()
+  }
+
+  // Toggle "Plant a defect" back off -> restores 0 violations on all 13 badges
+  await page.locator('[data-testid="plant-defect-switch"]').click()
+  await page
+    .locator('[data-testid="a11y-panel"][data-a11y-state="passed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+  if (
+    (await page.locator('[data-planted-defect="radio-group"]').count()) !== 0
+  ) {
+    throw new Error("Expected BrokenRadioGroup to unmount after toggling off")
+  }
+  for (const id of EXPECTED_BADGE_IDS) {
+    const violations = await page
+      .locator(`[data-testid="a11y-badge-${id}"]`)
+      .getAttribute("data-violations")
+    if (violations !== "0") {
+      throw new Error(
+        `Expected badge ${id} to return to 0 violations, got ${String(violations)}`
+      )
+    }
+  }
+
   await desktopCtx.close()
 
   // 2. Mobile 390x844: zero overflow, sticky "Contrast: 0 failures" pill opens and closes drawer.
@@ -521,39 +694,68 @@ try {
     { timeout: 5000 }
   )
 
-  // Tab moves between scroll region and Close while staying trapped in drawer
-  await phone.keyboard.press("Tab")
-  const focusedAfterTab1 = await phone.evaluate(() => ({
-    inDrawer:
-      document
-        .getElementById("mobile-audit-drawer")
-        ?.contains(document.activeElement) ?? false,
-    ariaLabel: document.activeElement?.getAttribute("aria-label") ?? ""
-  }))
-  if (
-    !focusedAfterTab1.inDrawer ||
-    focusedAfterTab1.ariaLabel !== "Close contrast audit"
-  ) {
+  // Tab cycles through Close, Contrast tab, Live a11y tab, and back to #mobile-audit-list while staying trapped in drawer
+  const expectedTabCycle = [
+    { kind: "aria-label", value: "Close contrast audit" },
+    { kind: "data-testid", value: "mobile-audit-tab-contrast" },
+    { kind: "data-testid", value: "mobile-audit-tab-a11y" },
+    { kind: "id", value: "mobile-audit-list" }
+  ] as const
+  for (const expected of expectedTabCycle) {
+    await phone.keyboard.press("Tab")
+    const focused = await phone.evaluate((attr) => {
+      const active = document.activeElement
+      return {
+        inDrawer:
+          document.getElementById("mobile-audit-drawer")?.contains(active) ??
+          false,
+        actual: active?.getAttribute(attr) ?? ""
+      }
+    }, expected.kind)
+    if (!focused.inDrawer || focused.actual !== expected.value) {
+      throw new Error(
+        `Expected Tab cycle inside #mobile-audit-drawer to focus ${expected.kind}="${expected.value}", got ${JSON.stringify(focused)}`
+      )
+    }
+  }
+
+  // Phone Live a11y tab: runs live checks, plants defect, restores clean, 0 overflow
+  await phone.locator('[data-testid="mobile-audit-tab-a11y"]').click()
+  await phone
+    .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="passed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+  const overflowPhoneA11y = await phone.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth
+  )
+  if (overflowPhoneA11y > 0) {
     throw new Error(
-      `Expected Tab from audit list to focus Close button, got ${JSON.stringify(focusedAfterTab1)}`
+      `390px phone overflowed by ${overflowPhoneA11y}px with Live a11y open`
     )
   }
-  await phone.keyboard.press("Tab")
-  const focusedAfterTab2 = await phone.evaluate(() => ({
-    inDrawer:
-      document
-        .getElementById("mobile-audit-drawer")
-        ?.contains(document.activeElement) ?? false,
-    id: document.activeElement?.id ?? ""
-  }))
-  if (
-    !focusedAfterTab2.inDrawer ||
-    focusedAfterTab2.id !== "mobile-audit-list"
-  ) {
+  if (shotsDir.length > 0) {
+    await phone.screenshot({
+      path: join(shotsDir, "playground-390-light-a11y.png")
+    })
+  }
+  await phone.locator('[data-testid="mobile-plant-defect-switch"]').click()
+  await phone
+    .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="failed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+  const phoneFailedText =
+    (await phone.locator('[data-testid="mobile-a11y-panel"]').textContent()) ??
+    ""
+  if (!phoneFailedText.includes("keyboard-arrow-down")) {
     throw new Error(
-      `Expected second Tab to cycle back to #mobile-audit-list, got ${JSON.stringify(focusedAfterTab2)}`
+      `Expected phone a11y panel to name keyboard-arrow-down, got "${phoneFailedText}"`
     )
   }
+  await phone.locator('[data-testid="mobile-plant-defect-switch"]').click()
+  await phone
+    .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="passed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+  await phone.locator('[data-testid="mobile-audit-tab-contrast"]').click()
 
   await phone.keyboard.press("Escape")
   await drawer.waitFor({ state: "hidden", timeout: 5000 })
