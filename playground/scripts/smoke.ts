@@ -434,17 +434,6 @@ try {
     { timeout: 5000 }
   )
 
-  await phone.keyboard.press("Tab")
-  const activeInsideAfterTab = await phone.evaluate(() => {
-    const el = document.getElementById("mobile-audit-drawer")
-    return el !== null && el.contains(document.activeElement)
-  })
-  if (!activeInsideAfterTab) {
-    throw new Error(
-      "Expected Tab to remain trapped inside #mobile-audit-drawer"
-    )
-  }
-
   // Wheel over backdrop must not scroll underlying page
   await phone.mouse.move(20, 20)
   await phone.mouse.wheel(0, 460)
@@ -488,6 +477,56 @@ try {
     })
   }
 
+  // R2-1: Keyboard scrolling inside phone audit sheet (PageDown + End reaches final pair)
+  await phone.keyboard.press("PageDown")
+  await phone.keyboard.press("End")
+  await phone.waitForFunction(
+    () => {
+      const list = document.getElementById("mobile-audit-list")
+      return (
+        list !== null &&
+        list.scrollTop > 0 &&
+        list.scrollTop + list.clientHeight >= list.scrollHeight - 2
+      )
+    },
+    undefined,
+    { timeout: 5000 }
+  )
+
+  // Tab moves between scroll region and Close while staying trapped in drawer
+  await phone.keyboard.press("Tab")
+  const focusedAfterTab1 = await phone.evaluate(() => ({
+    inDrawer:
+      document
+        .getElementById("mobile-audit-drawer")
+        ?.contains(document.activeElement) ?? false,
+    ariaLabel: document.activeElement?.getAttribute("aria-label") ?? ""
+  }))
+  if (
+    !focusedAfterTab1.inDrawer ||
+    focusedAfterTab1.ariaLabel !== "Close contrast audit"
+  ) {
+    throw new Error(
+      `Expected Tab from audit list to focus Close button, got ${JSON.stringify(focusedAfterTab1)}`
+    )
+  }
+  await phone.keyboard.press("Tab")
+  const focusedAfterTab2 = await phone.evaluate(() => ({
+    inDrawer:
+      document
+        .getElementById("mobile-audit-drawer")
+        ?.contains(document.activeElement) ?? false,
+    id: document.activeElement?.id ?? ""
+  }))
+  if (
+    !focusedAfterTab2.inDrawer ||
+    focusedAfterTab2.id !== "mobile-audit-list"
+  ) {
+    throw new Error(
+      `Expected second Tab to cycle back to #mobile-audit-list, got ${JSON.stringify(focusedAfterTab2)}`
+    )
+  }
+
   await phone.keyboard.press("Escape")
   await drawer.waitFor({ state: "hidden", timeout: 5000 })
   await phone.waitForFunction(
@@ -495,6 +534,37 @@ try {
     undefined,
     { timeout: 5000 }
   )
+
+  // R2-2: Opening sheet on phone then resizing to desktop (1280x800) closes dialog,
+  // clears body scroll lock, restores focus to a visible desktop target, and allows wheel scrolling.
+  await phone.locator('[data-testid="audit-pill"]').click()
+  await drawer.waitFor({ state: "visible", timeout: 5000 })
+  await phone.setViewportSize({ width: 1280, height: 800 })
+  await drawer.waitFor({ state: "hidden", timeout: 5000 })
+  await phone.waitForFunction(
+    () => getComputedStyle(document.body).overflowY !== "hidden",
+    undefined,
+    { timeout: 5000 }
+  )
+  await phone.waitForFunction(
+    () => {
+      const active = document.activeElement
+      if (!(active instanceof HTMLElement) || active === document.body) {
+        return false
+      }
+      const rect = active.getBoundingClientRect()
+      return rect.width > 0 && rect.height > 0
+    },
+    undefined,
+    { timeout: 5000 }
+  )
+  await phone.mouse.move(600, 400)
+  await phone.mouse.wheel(0, 460)
+  await phone.waitForFunction(() => window.scrollY > 0, undefined, {
+    timeout: 5000
+  })
+  await phone.evaluate(() => window.scrollTo(0, 0))
+  await phone.setViewportSize({ width: 390, height: 844 })
 
   // B3: Blank ?preset=, whitespace ?preset=%20%20, and 150-char ?preset= at 390px and 320px
   for (const query of [
@@ -518,15 +588,21 @@ try {
     const dismissBox = await phone
       .getByRole("button", { name: "Dismiss notice" })
       .boundingBox()
-    if (dismissBox === null || dismissBox.x + dismissBox.width > 390) {
+    if (
+      dismissBox === null ||
+      dismissBox.x + dismissBox.width > 390 ||
+      dismissBox.y < 0 ||
+      dismissBox.y + dismissBox.height > 844
+    ) {
       throw new Error(
-        `Dismiss notice button outside 390px viewport for ${query.slice(0, 24)}: ${JSON.stringify(dismissBox)}`
+        `Dismiss notice button outside 390x844 viewport for ${query.slice(0, 24)}: ${JSON.stringify(dismissBox)}`
       )
     }
   }
 
-  // 320px reflow check for 150-char preset and drawer labels
-  await phone.setViewportSize({ width: 320, height: 568 })
+  // B3 residual & R2-1 at 320x800: notice + complete Dismiss button visible without scrolling,
+  // zero horizontal overflow, unclipped drawer labels, and keyboard scroll reaches final pair.
+  await phone.setViewportSize({ width: 320, height: 800 })
   await phone.goto(`${baseUrl}/?preset=${"x".repeat(150)}`, {
     waitUntil: "networkidle"
   })
@@ -538,8 +614,28 @@ try {
   if (overflow320 > 0) {
     throw new Error(`320px overflowed by ${overflow320}px on 150-char preset`)
   }
-  await phone.locator('[data-testid="audit-pill"]').click()
-  await drawer.waitFor({ state: "visible" })
+  const dismissBox320 = await phone
+    .getByRole("button", { name: "Dismiss notice" })
+    .boundingBox()
+  if (
+    dismissBox320 === null ||
+    dismissBox320.x + dismissBox320.width > 320 ||
+    dismissBox320.y < 0 ||
+    dismissBox320.y + dismissBox320.height > 800
+  ) {
+    throw new Error(
+      `Dismiss notice button outside initial 320x800 viewport: ${JSON.stringify(dismissBox320)}`
+    )
+  }
+  await phone.keyboard.press("Tab")
+  await phone.keyboard.press("Tab")
+  await phone.keyboard.press("Enter")
+  await drawer.waitFor({ state: "visible", timeout: 5000 })
+  await phone.waitForFunction(
+    () => document.activeElement?.id === "mobile-audit-list",
+    undefined,
+    { timeout: 5000 }
+  )
   const clippedPhone320 = await phone.evaluate(() => {
     const names = document.querySelectorAll<HTMLElement>(
       "#mobile-audit-drawer ol li > div:nth-child(2) > div:first-child"
@@ -556,8 +652,27 @@ try {
       `Expected 0 clipped 320px drawer audit labels, got ${clippedPhone320}`
     )
   }
+  await phone.keyboard.press("PageDown")
+  await phone.keyboard.press("End")
+  await phone.waitForFunction(
+    () => {
+      const list = document.getElementById("mobile-audit-list")
+      return (
+        list !== null &&
+        list.scrollTop > 0 &&
+        list.scrollTop + list.clientHeight >= list.scrollHeight - 2
+      )
+    },
+    undefined,
+    { timeout: 5000 }
+  )
   await phone.keyboard.press("Escape")
-  await drawer.waitFor({ state: "hidden" })
+  await drawer.waitFor({ state: "hidden", timeout: 5000 })
+  await phone.waitForFunction(
+    () => document.activeElement?.getAttribute("data-testid") === "audit-pill",
+    undefined,
+    { timeout: 5000 }
+  )
   await phone.setViewportSize({ width: 390, height: 844 })
 
   // 390px dark mode check

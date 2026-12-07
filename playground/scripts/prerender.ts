@@ -38,5 +38,5 @@ const finalHtml =
 
 writeFileSync(DIST_HTML, finalHtml, "utf8")
 console.log(
-  `Prerendered ${DIST_HTML} (${finalHtml.length} bytes, ${rendered.html.length} bytes app HTML)`
+  `Prerendered ${DIST_HTML} (${Buffer.byteLength(finalHtml, "utf8")} bytes, ${Buffer.byteLength(rendered.html, "utf8")} bytes app HTML)`
 )

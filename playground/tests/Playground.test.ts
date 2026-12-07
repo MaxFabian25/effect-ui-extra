@@ -4,7 +4,7 @@ import { resolve } from "node:path"
 import { Effect, Layer, Predicate } from "effect"
 import { HtmlServer } from "effect/ui/html"
 import type { HtmlHead } from "effect/ui/html"
-import { HtmlPlay } from "effect/ui/html/testing"
+import { HtmlPlay, TestMediaQueries } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { TestClock } from "effect/testing"
 import {
@@ -35,7 +35,8 @@ const DIST_HTML = resolve(ROOT, "dist/index.html")
 const TestLayer = Layer.mergeAll(
   TestHost.layer(),
   A11yFocus.layer,
-  TestClock.layer()
+  TestClock.layer(),
+  TestMediaQueries.layer
 )
 
 const findByTag = (
@@ -234,6 +235,13 @@ describe("preset playground", () => {
         throw new Error("Expected mobile-audit-drawer element")
       }
       expect(drawer.attrs["role"]).toBe("dialog")
+      const scrollRegion = findByAttr(drawer, "id", "mobile-audit-list")
+      expect(scrollRegion).toBeDefined()
+      expect(scrollRegion?.attrs["role"]).toBe("region")
+      expect(scrollRegion?.attrs["aria-label"]).toBe("Contrast audit pairs")
+      expect(scrollRegion?.attrs["tabindex"]).toBe("0")
+      expect(scrollRegion?.attrs["autofocus"]).toBe("")
+
       const drawerText = textContent(drawer)
       expect(drawerText).toContain("needs 4.5:1")
       expect(drawerText).toContain("APCA Lc")
@@ -247,6 +255,17 @@ describe("preset playground", () => {
           Locator.attr("aria-label", "Close contrast audit")
         )
       )
+      expect(
+        findByAttr(play.root.container, "id", "mobile-audit-drawer")
+      ).toBeUndefined()
+
+      // Re-open on phone and verify crossing into desktop closes the sheet (R2-2)
+      yield* play.click(Locator.testId("audit-pill"))
+      expect(
+        findByAttr(play.root.container, "id", "mobile-audit-drawer")
+      ).toBeDefined()
+      yield* TestMediaQueries.set("(min-width: 1024px)", true)
+      yield* TestHost.settle
       expect(
         findByAttr(play.root.container, "id", "mobile-audit-drawer")
       ).toBeUndefined()
