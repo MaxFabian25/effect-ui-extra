@@ -111,7 +111,7 @@ const renderLlmsTxt = (): string => {
     "",
     `> ${pkg.description}`,
     "",
-    "Install pinned to a commit SHA: `github:MaxFabian25/effect-ui-extra#<sha>`.",
+    "Install from npm: `bun add effect-ui-extra effect@^4.2.0`.",
     "Import by subpath so bundlers tree-shake unused modules.",
     "",
     "## Subpath Exports",

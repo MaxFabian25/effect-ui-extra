@@ -28,10 +28,10 @@ const SANDBOX_HOME = "sandbox-home"
 // Nothing here may download a package: a fetch would hit this closed port.
 const NO_REGISTRY = "http://127.0.0.1:9/"
 
-// oxlint-disable-next-line anti-slop/require-excess-property-error -- package.json carries many fields; the tests read only the repository URL, the effect peer range and the bin
+// oxlint-disable-next-line anti-slop/require-excess-property-error -- package.json carries many fields; the tests read only the version, the effect peer range and the bin
 const pkg = Schema.decodeUnknownSync(
   Schema.Struct({
-    repository: Schema.Struct({ url: Schema.String }),
+    version: Schema.String,
     peerDependencies: Schema.Struct({ effect: Schema.String }),
     bin: Schema.Struct({ [BIN]: Schema.String })
   })
@@ -47,7 +47,7 @@ const withTmp = <A>(f: (dir: string) => A): A => {
 }
 
 /**
- * Lays out an app the way `bun add github:...` installs this package: its
+ * Lays out an app the way `bun add effect-ui-extra` installs this package: its
  * files under node_modules, the bin target made executable and linked from
  * node_modules/.bin, and Effect beside it.
  */
@@ -209,7 +209,7 @@ describe("effect-ui-extra prompt", () => {
       "   bunx effect-ui-extra preset apply v1-nova-slate-blue-md --format shadcn"
     )
     expect(mcpStep).toBe(
-      "7. If you support MCP, register `bunx effect-ui-extra mcp` as a stdio server so you can list and compose presets and read the audit checklist as tools."
+      `7. If you support MCP, register \`bunx effect-ui-extra@${pkg.version} mcp\` as a stdio server so you can list and compose presets and read the audit checklist as tools.`
     )
   })
 
@@ -220,22 +220,22 @@ describe("effect-ui-extra prompt", () => {
       )
       expect(commands.length).toBeGreaterThanOrEqual(5)
       for (const command of commands) {
-        expect(command).toStartWith("bunx effect-ui-extra ")
+        const valid =
+          command.startsWith("bunx effect-ui-extra ") ||
+          command.startsWith(`bunx effect-ui-extra@${pkg.version} `)
+        expect({ command, valid }).toEqual({ command, valid: true })
       }
     }
   })
 
-  it("names the package's repository and Effect peer range in the install step", () => {
+  it("installs the matching npm version and Effect peer range with no github: or git ls-remote", () => {
     const res = prompt([])
-    const repo = pkg.repository.url
-      .replace("https://github.com/", "")
-      .replace(/\.git$/, "")
     expect(res.stdout).toContain(
-      `   git ls-remote ${pkg.repository.url} refs/heads/main\n`
+      `   bun add effect-ui-extra@${pkg.version} effect@${pkg.peerDependencies.effect}\n`
     )
-    expect(res.stdout).toContain(
-      `   bun add effect@${pkg.peerDependencies.effect} github:${repo}#`
-    )
+    expect(res.stdout).toContain(`bunx effect-ui-extra@${pkg.version} mcp`)
+    expect(res.stdout).not.toContain("github:")
+    expect(res.stdout).not.toContain("git ls-remote")
   })
 
   it("uses a plain style name with --dir before or after it, without a preset apply step", () => {
