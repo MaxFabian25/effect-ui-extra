@@ -435,7 +435,16 @@ describe("effect-ui MCP server", () => {
 
   it("keeps effect-ui-extra's own version when either CLI entry point is bundled inside a consumer app", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "effect-ui-mcp-bundle-"))
+    let compiledDir: string | undefined
     try {
+      const repoDistCli = resolve(ROOT, "dist/cli/index.js")
+      // Without dist/, compile inside the repo so the output resolves `effect`
+      // from the repo's node_modules.
+      if (!existsSync(repoDistCli)) {
+        compiledDir = mkdtempSync(
+          join(ROOT, "node_modules", ".effect-ui-compiled-")
+        )
+      }
       writeFileSync(
         join(tmp, "package.json"),
         JSON.stringify({ name: "consumer-app", version: "9.8.7" }),
@@ -445,10 +454,8 @@ describe("effect-ui MCP server", () => {
         Schema.Struct({ version: Schema.String }),
         readJson(resolve(ROOT, "package.json"))
       )
-      const repoDistCli = resolve(ROOT, "dist/cli/index.js")
       let distCli = repoDistCli
-      if (!existsSync(distCli)) {
-        const compiledDir = join(tmp, "compiled-dist")
+      if (compiledDir !== undefined) {
         const tscProc = Bun.spawnSync(
           [
             resolve(ROOT, "node_modules/.bin/tsc"),
@@ -507,7 +514,14 @@ describe("effect-ui MCP server", () => {
         expect(parsed.result.serverInfo.version).not.toBe("9.8.7")
       }
     } finally {
-      rmSync(tmp, { recursive: true, force: true })
+      try {
+        rmSync(tmp, { recursive: true, force: true })
+      } finally {
+        if (compiledDir !== undefined) {
+          rmSync(compiledDir, { recursive: true, force: true })
+        }
+      }
     }
-  })
+    // Without dist/, the fallback compile alone takes about 6 s.
+  }, 60_000)
 })
