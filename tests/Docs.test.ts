@@ -80,15 +80,20 @@ test("names only the effect-ui-extra bin and the presets subpath outside docs/ad
   const hits = files.flatMap((file) =>
     readFileSync(join(ROOT, file), "utf8")
       .split("\n")
-      .flatMap((line, i) =>
-        /bunx (--no-install )?effect-ui |effect-ui-extra\/registry|--no-install/.test(
-          line
-        ) &&
-        // CI runs the repo's own Playwright install with --no-install.
-        !/bunx --no-install playwright /.test(line)
+      .flatMap((line, i) => {
+        const oldName =
+          /bunx (--no-install )?effect-ui |effect-ui-extra\/registry|\.\/registry\/shadcn/.test(
+            line
+          )
+        // CI runs the repo's own Playwright install with --no-install; strip
+        // only that exact command before checking for stray --no-install flags.
+        const strayNoInstall = /--no-install/.test(
+          line.replaceAll("bunx --no-install playwright ", "")
+        )
+        return oldName || strayNoInstall
           ? [`${file}:${i + 1}: ${line.trim()}`]
           : []
-      )
+      })
   )
   expect(hits).toEqual([])
 })

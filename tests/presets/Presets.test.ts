@@ -27,11 +27,7 @@ import {
   VISUAL_PRESETS
 } from "../../src/presets/index.js"
 import { runCli } from "../../src/presets/cli.js"
-import {
-  handleMcpLine,
-  handleMcpRequest,
-  MCP_TOOL_DEFINITIONS
-} from "../../src/presets/mcp.js"
+import { handleMcpLine, handleMcpRequest } from "../../src/presets/mcp.js"
 import type { JsonRpcResponse } from "../../src/presets/mcp.js"
 import {
   auditThemeContrast,
@@ -430,7 +426,7 @@ describe("effect-ui-extra theme CLI", () => {
 })
 
 describe("effect-ui-extra MCP server", () => {
-  it("lists exactly the preset and audit tools", () => {
+  it("lists exactly the preset and audit tools with pinned schemas", () => {
     const res = handleMcpRequest({
       jsonrpc: "2.0",
       id: 3,
@@ -439,13 +435,72 @@ describe("effect-ui-extra MCP server", () => {
     expect(res).toEqual({
       jsonrpc: "2.0",
       id: 3,
-      result: { tools: MCP_TOOL_DEFINITIONS }
+      result: {
+        tools: [
+          {
+            name: "list_presets",
+            description:
+              "List all 8 WCAG-audited OKLCH visual presets (vega, nova, maia, lyra, mira, luma, rhea, sera).",
+            inputSchema: {
+              type: "object",
+              properties: {}
+            }
+          },
+          {
+            name: "compose_preset",
+            description:
+              "Compose a shareable v1 preset code combining style, baseColor, accent, and radius.",
+            inputSchema: {
+              type: "object",
+              properties: {
+                style: {
+                  type: "string",
+                  enum: [
+                    "vega",
+                    "nova",
+                    "maia",
+                    "lyra",
+                    "mira",
+                    "luma",
+                    "rhea",
+                    "sera"
+                  ]
+                },
+                baseColor: {
+                  type: "string",
+                  enum: ["neutral", "slate", "zinc", "stone", "gray"]
+                },
+                accent: {
+                  type: "string",
+                  enum: [
+                    "default",
+                    "blue",
+                    "emerald",
+                    "amber",
+                    "rose",
+                    "violet"
+                  ]
+                },
+                radius: {
+                  type: "string",
+                  enum: ["none", "sm", "md", "lg", "full"]
+                }
+              },
+              required: ["style"]
+            }
+          },
+          {
+            name: "get_audit_checklist",
+            description:
+              "Return the accessibility, rendered markup, SSR purity, and WCAG contrast audit checklist for Effect UI.",
+            inputSchema: {
+              type: "object",
+              properties: {}
+            }
+          }
+        ]
+      }
     })
-    expect(MCP_TOOL_DEFINITIONS.map((t) => t.name)).toEqual([
-      "list_presets",
-      "compose_preset",
-      "get_audit_checklist"
-    ])
   })
 
   it("returns whole, pinned responses for each tool", () => {
