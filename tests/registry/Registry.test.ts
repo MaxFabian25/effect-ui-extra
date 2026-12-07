@@ -435,89 +435,92 @@ describe("effect-ui MCP server", () => {
 
   it("keeps effect-ui-extra's own version when either CLI entry point is bundled inside a consumer app", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "effect-ui-mcp-bundle-"))
+    let compiledDir: string | undefined
     try {
       const repoDistCli = resolve(ROOT, "dist/cli/index.js")
       // Without dist/, compile inside the repo so the output resolves `effect`
       // from the repo's node_modules.
-      const compiledDir = existsSync(repoDistCli)
-        ? undefined
-        : mkdtempSync(join(ROOT, "node_modules", ".effect-ui-compiled-"))
-      try {
-        writeFileSync(
-          join(tmp, "package.json"),
-          JSON.stringify({ name: "consumer-app", version: "9.8.7" }),
-          "utf8"
+      if (!existsSync(repoDistCli)) {
+        compiledDir = mkdtempSync(
+          join(ROOT, "node_modules", ".effect-ui-compiled-")
         )
-        const pkg = decodePartial(
-          Schema.Struct({ version: Schema.String }),
-          readJson(resolve(ROOT, "package.json"))
+      }
+      writeFileSync(
+        join(tmp, "package.json"),
+        JSON.stringify({ name: "consumer-app", version: "9.8.7" }),
+        "utf8"
+      )
+      const pkg = decodePartial(
+        Schema.Struct({ version: Schema.String }),
+        readJson(resolve(ROOT, "package.json"))
+      )
+      let distCli = repoDistCli
+      if (compiledDir !== undefined) {
+        const tscProc = Bun.spawnSync(
+          [
+            resolve(ROOT, "node_modules/.bin/tsc"),
+            "-p",
+            resolve(ROOT, "tsconfig.build.json"),
+            "--outDir",
+            compiledDir
+          ],
+          { cwd: ROOT }
         )
-        let distCli = repoDistCli
-        if (compiledDir !== undefined) {
-          const tscProc = Bun.spawnSync(
-            [
-              resolve(ROOT, "node_modules/.bin/tsc"),
-              "-p",
-              resolve(ROOT, "tsconfig.build.json"),
-              "--outDir",
-              compiledDir
-            ],
-            { cwd: ROOT }
-          )
-          expect(tscProc.exitCode).toBe(0)
-          distCli = join(compiledDir, "cli/index.js")
-        }
+        expect(tscProc.exitCode).toBe(0)
+        distCli = join(compiledDir, "cli/index.js")
+      }
 
-        const initPayload = `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" })}\n`
-        const entrypoints: ReadonlyArray<{
-          readonly entry: string
-          readonly outName: string
-        }> = [
-          { entry: CLI_ENTRY, outName: "effect-ui-src.js" },
-          { entry: distCli, outName: "effect-ui-dist.js" }
-        ]
+      const initPayload = `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" })}\n`
+      const entrypoints: ReadonlyArray<{
+        readonly entry: string
+        readonly outName: string
+      }> = [
+        { entry: CLI_ENTRY, outName: "effect-ui-src.js" },
+        { entry: distCli, outName: "effect-ui-dist.js" }
+      ]
 
-        const outDir = join(tmp, "dist", "server")
-        mkdirSync(outDir, { recursive: true })
-        for (const { entry, outName } of entrypoints) {
-          const built = await Bun.build({
-            entrypoints: [entry],
-            outdir: outDir,
-            target: "bun",
-            format: "esm",
-            naming: outName
-          })
-          expect(built.success).toBe(true)
-          const proc = Bun.spawnSync(["bun", join(outDir, outName), "mcp"], {
-            cwd: tmp,
-            stdin: new TextEncoder().encode(initPayload)
-          })
-          expect(proc.exitCode).toBe(0)
-          const line = proc.stdout.toString().trim().split("\n")[0] ?? ""
-          const parsed = decodePartial(
-            Schema.Struct({
-              result: Schema.Struct({
-                protocolVersion: Schema.String,
-                serverInfo: Schema.Struct({
-                  name: Schema.String,
-                  version: Schema.String
-                })
+      const outDir = join(tmp, "dist", "server")
+      mkdirSync(outDir, { recursive: true })
+      for (const { entry, outName } of entrypoints) {
+        const built = await Bun.build({
+          entrypoints: [entry],
+          outdir: outDir,
+          target: "bun",
+          format: "esm",
+          naming: outName
+        })
+        expect(built.success).toBe(true)
+        const proc = Bun.spawnSync(["bun", join(outDir, outName), "mcp"], {
+          cwd: tmp,
+          stdin: new TextEncoder().encode(initPayload)
+        })
+        expect(proc.exitCode).toBe(0)
+        const line = proc.stdout.toString().trim().split("\n")[0] ?? ""
+        const parsed = decodePartial(
+          Schema.Struct({
+            result: Schema.Struct({
+              protocolVersion: Schema.String,
+              serverInfo: Schema.Struct({
+                name: Schema.String,
+                version: Schema.String
               })
-            }),
-            JSON.parse(line)
-          )
-          expect(parsed.result.protocolVersion).toBe("2024-11-05")
-          expect(parsed.result.serverInfo.name).toBe("effect-ui-registry")
-          expect(parsed.result.serverInfo.version).toBe(pkg.version)
-          expect(parsed.result.serverInfo.version).not.toBe("9.8.7")
-        }
+            })
+          }),
+          JSON.parse(line)
+        )
+        expect(parsed.result.protocolVersion).toBe("2024-11-05")
+        expect(parsed.result.serverInfo.name).toBe("effect-ui-registry")
+        expect(parsed.result.serverInfo.version).toBe(pkg.version)
+        expect(parsed.result.serverInfo.version).not.toBe("9.8.7")
+      }
+    } finally {
+      try {
+        rmSync(tmp, { recursive: true, force: true })
       } finally {
         if (compiledDir !== undefined) {
           rmSync(compiledDir, { recursive: true, force: true })
         }
       }
-    } finally {
-      rmSync(tmp, { recursive: true, force: true })
     }
     // Without dist/, the fallback compile alone takes about 6 s.
   }, 60_000)
