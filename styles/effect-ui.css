@@ -435,8 +435,7 @@
     }
     [data-fluid-hover]:not(:has(a:hover, a:focus-visible, a[aria-current]:not([aria-current="false"]))) > [data-fluid-hover-highlight] {
       opacity: 0;
-      transition: inset 0s 80ms, opacity 80ms ease-out;
-      transition-behavior: allow-discrete;
+      transition: inset 0s 80ms allow-discrete, opacity 80ms ease-out;
     }
     [data-fluid-hover]:hover:not(:has(a:hover, a:focus-visible, a[aria-current]:not([aria-current="false"]))) > [data-fluid-hover-highlight] {
       transition-delay: calc(var(--eui-fluid-hover-hold) + 80ms), var(--eui-fluid-hover-hold);
