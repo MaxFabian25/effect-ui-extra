@@ -42,7 +42,8 @@ const DROPPED_FIELDS = [
   "publishConfig",
   "scripts",
   "devDependencies",
-  "packageManager"
+  "packageManager",
+  "workspaces"
 ] as const
 
 /**

@@ -53,7 +53,12 @@ export const checkTarball = (tarball: string): ReadonlyArray<string> => {
       }
     }
   }
-  for (const field of ["publishConfig", "scripts", "devDependencies"]) {
+  for (const field of [
+    "publishConfig",
+    "scripts",
+    "devDependencies",
+    "workspaces"
+  ]) {
     if (manifest[field] !== undefined) {
       problems.push(`manifest still has ${field}`)
     }

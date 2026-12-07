@@ -1,0 +1,5 @@
+Components under src/components/ui/ and helpers under src/lib/ were installed via
+`bunx shadcn@latest init https://shadcn-effect.com/r/init.json` and
+`bunx shadcn@latest add @shadcn-effect/<name>` on 2026-12-07 from
+shadcn-labs/shadcn-effect at commit 3fc495dc0e8fdee240b0bac4a6aaf0e1b497ce0b (MIT).
+See LICENSE.shadcn-effect in this folder.

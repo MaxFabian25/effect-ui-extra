@@ -1,0 +1,361 @@
+import { describe, expect, it } from "bun:test"
+import { existsSync, readFileSync } from "node:fs"
+import { resolve } from "node:path"
+import { Effect, Layer, Predicate } from "effect"
+import { HtmlServer } from "effect/ui/html"
+import type { HtmlHead } from "effect/ui/html"
+import { HtmlPlay, TestMediaQueries } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { TestClock } from "effect/testing"
+import {
+  A11yFocus,
+  checkAccessibleNames,
+  checkMarkup
+} from "effect-ui-extra/a11y"
+import { checkServer } from "effect-ui-extra/page"
+import {
+  generateShadcnCss,
+  shadcnContrastPairs,
+  shadcnTheme
+} from "effect-ui-extra/presets"
+import { GlobalWindow } from "happy-dom"
+import { App } from "../src/App.ts"
+import {
+  auditFor,
+  codeOf,
+  DEFAULT_SPEC,
+  readCode,
+  readMode,
+  STYLES
+} from "../src/theme.ts"
+
+const ROOT = resolve(import.meta.dir, "..")
+const DIST_HTML = resolve(ROOT, "dist/index.html")
+
+const TestLayer = Layer.mergeAll(
+  TestHost.layer(),
+  A11yFocus.layer,
+  TestClock.layer(),
+  TestMediaQueries.layer
+)
+
+const findByTag = (
+  node: TestHost.TestElement,
+  tag: string
+): TestHost.TestElement | undefined => {
+  if (node.tag === tag) return node
+  for (const child of node.children) {
+    if (Predicate.isTagged(child, "Element")) {
+      const found = findByTag(child, tag)
+      if (found !== undefined) return found
+    }
+  }
+  return undefined
+}
+
+const findByAttr = (
+  node: TestHost.TestElement,
+  attr: string,
+  value?: string
+): TestHost.TestElement | undefined => {
+  const actual = node.attrs[attr]
+  if (actual !== undefined && (value === undefined || actual === value)) {
+    return node
+  }
+  for (const child of node.children) {
+    if (Predicate.isTagged(child, "Element")) {
+      const found = findByAttr(child, attr, value)
+      if (found !== undefined) return found
+    }
+  }
+  return undefined
+}
+
+const textContent = (node: TestHost.TestElement): string =>
+  node.children
+    .map((child) =>
+      Predicate.isTagged(child, "Text") ? child.text : textContent(child)
+    )
+    .join("")
+
+describe("preset playground", () => {
+  it("picks each of the 8 styles in light and dark via HtmlPlay, updates CSS variables, and reports 0 contrast failures", async () => {
+    const program = Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(App, {
+        spec: DEFAULT_SPEC,
+        mode: "light",
+        notice: null
+      })
+
+      const seenCss = new Set<string>()
+
+      for (const mode of ["light", "dark"] as const) {
+        yield* play.click(
+          Locator.and(
+            Locator.tag("button"),
+            Locator.text(mode, { exact: true })
+          )
+        )
+        for (const style of STYLES) {
+          yield* play.click(
+            Locator.and(
+              Locator.tag("button"),
+              Locator.text(style, { exact: true })
+            )
+          )
+          const head = play.root.head<HtmlHead.HtmlHead>()
+          if (mode === "dark") {
+            expect(head.html.class).toContain("dark")
+          } else {
+            expect(head.html.class).not.toContain("dark")
+          }
+
+          const expectedCode = codeOf({ ...DEFAULT_SPEC, style })
+          const expectedTheme = shadcnTheme(expectedCode)
+          const styleEl = findByTag(play.root.container, "style")
+          expect(styleEl).toBeDefined()
+          expect(styleEl?.attrs["data-preset"]).toBe(expectedCode)
+          const css = styleEl !== undefined ? textContent(styleEl) : ""
+          expect(css).toBe(generateShadcnCss(expectedCode))
+          expect(css).toContain(expectedTheme[mode].primary)
+          if (mode === "light") seenCss.add(css)
+
+          const auditFailures = findByAttr(
+            play.root.container,
+            "data-testid",
+            "audit-failures"
+          )
+          expect(auditFailures?.attrs["data-failures"]).toBe("0")
+
+          const pill = findByAttr(
+            play.root.container,
+            "data-testid",
+            "audit-pill"
+          )
+          expect(pill?.attrs["data-failures"]).toBe("0")
+
+          const expectedPairs = shadcnContrastPairs(expectedTheme[mode], {
+            dark: mode === "dark"
+          })
+          if (auditFailures === undefined) {
+            throw new Error("Expected audit-failures element")
+          }
+          expect(textContent(auditFailures)).toContain(
+            `0 of ${expectedPairs.length} pairs fail`
+          )
+        }
+      }
+
+      // All 8 styles emit distinct variable sheets.
+      expect(seenCss.size).toBe(STYLES.length)
+    }).pipe(Effect.scoped, Effect.provide(TestLayer))
+
+    await Effect.runPromise(program)
+  })
+
+  it("falls back to the default style for blank, invalid, or long URL codes and shows a bounded dismissible notice", async () => {
+    expect(readCode(null)).toEqual({ spec: DEFAULT_SPEC, notice: null })
+
+    const blank = readCode("")
+    expect(blank.spec).toEqual(DEFAULT_SPEC)
+    expect(blank.notice).toContain("Empty preset code")
+    expect(blank.notice).toContain(codeOf(DEFAULT_SPEC))
+
+    const spaces = readCode("   ")
+    expect(spaces.spec).toEqual(DEFAULT_SPEC)
+    expect(spaces.notice).toContain("Empty preset code")
+
+    const longRaw = "x".repeat(150)
+    const longDecoded = readCode(longRaw)
+    expect(longDecoded.spec).toEqual(DEFAULT_SPEC)
+    expect(longDecoded.notice).toContain("…")
+    expect(longDecoded.notice?.length ?? 0).toBeLessThanOrEqual(120)
+
+    const decoded = readCode("v9-bogus-code")
+    expect(decoded.spec).toEqual(DEFAULT_SPEC)
+    expect(decoded.notice).toContain("v9-bogus-code")
+    expect(decoded.notice).toContain(codeOf(DEFAULT_SPEC))
+    expect(readMode("dark")).toBe("dark")
+    expect(readMode("anything-else")).toBe("light")
+
+    const program = Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(App, {
+        spec: decoded.spec,
+        mode: "light",
+        notice: decoded.notice
+      })
+      const styleEl = findByTag(play.root.container, "style")
+      expect(styleEl?.attrs["data-preset"]).toBe(codeOf(DEFAULT_SPEC))
+
+      const noticeEl = findByAttr(
+        play.root.container,
+        "data-testid",
+        "url-notice"
+      )
+      expect(noticeEl).toBeDefined()
+      if (noticeEl === undefined) {
+        throw new Error("Expected url-notice element")
+      }
+      expect(noticeEl.attrs["role"]).toBe("status")
+      expect(textContent(noticeEl)).toContain("v9-bogus-code")
+
+      yield* play.click(Locator.attr("aria-label", "Dismiss notice"))
+      expect(
+        findByAttr(play.root.container, "data-testid", "url-notice")
+      ).toBeUndefined()
+    }).pipe(Effect.scoped, Effect.provide(TestLayer))
+
+    await Effect.runPromise(program)
+  })
+
+  it("opens and closes the phone Contrast pill drawer with full WCAG ratio, threshold, and APCA rows", async () => {
+    const expectedAudit = auditFor(DEFAULT_SPEC, "light")
+    expect(expectedAudit.failures).toBe(0)
+    expect(expectedAudit.rows.length).toBeGreaterThan(25)
+
+    const program = Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(App, {
+        spec: DEFAULT_SPEC,
+        mode: "light",
+        notice: null
+      })
+
+      expect(
+        findByAttr(play.root.container, "id", "mobile-audit-drawer")
+      ).toBeUndefined()
+
+      yield* play.click(Locator.testId("audit-pill"))
+      const drawer = findByAttr(
+        play.root.container,
+        "id",
+        "mobile-audit-drawer"
+      )
+      expect(drawer).toBeDefined()
+      if (drawer === undefined) {
+        throw new Error("Expected mobile-audit-drawer element")
+      }
+      expect(drawer.attrs["role"]).toBe("dialog")
+      const scrollRegion = findByAttr(drawer, "id", "mobile-audit-list")
+      expect(scrollRegion).toBeDefined()
+      expect(scrollRegion?.attrs["role"]).toBe("region")
+      expect(scrollRegion?.attrs["aria-label"]).toBe("Contrast audit pairs")
+      expect(scrollRegion?.attrs["tabindex"]).toBe("0")
+      expect(scrollRegion?.attrs["autofocus"]).toBe("")
+
+      const drawerText = textContent(drawer)
+      expect(drawerText).toContain("needs 4.5:1")
+      expect(drawerText).toContain("APCA Lc")
+      expect(drawerText).toContain("foreground on background")
+
+      yield* checkAccessibleNames(play)
+
+      yield* play.click(
+        Locator.inside(
+          Locator.attr("id", "mobile-audit-drawer"),
+          Locator.attr("aria-label", "Close contrast audit")
+        )
+      )
+      expect(
+        findByAttr(play.root.container, "id", "mobile-audit-drawer")
+      ).toBeUndefined()
+
+      const desktopAudit = findByAttr(
+        play.root.container,
+        "id",
+        "desktop-audit"
+      )
+      expect(desktopAudit).toBeDefined()
+      expect(desktopAudit?.attrs["tabindex"]).toBe("0")
+      expect(desktopAudit?.attrs["aria-label"]).toBe("Contrast audit")
+      expect(desktopAudit?.attrs["data-final-focus"]).toBe(
+        "mobile-audit-drawer"
+      )
+
+      // Re-open on phone and verify crossing into desktop (64rem) closes the sheet (R2-2 / R3-2)
+      yield* play.click(Locator.testId("audit-pill"))
+      expect(
+        findByAttr(play.root.container, "id", "mobile-audit-drawer")
+      ).toBeDefined()
+      yield* TestMediaQueries.set("(min-width: 64rem)", true)
+      yield* TestHost.settle
+      expect(
+        findByAttr(play.root.container, "id", "mobile-audit-drawer")
+      ).toBeUndefined()
+    }).pipe(Effect.scoped, Effect.provide(TestLayer))
+
+    await Effect.runPromise(program)
+  })
+
+  it("passes checkServer SSR purity in light, dark, and invalid-URL fallback states", async () => {
+    await Effect.runPromise(
+      checkServer(App, { spec: DEFAULT_SPEC, mode: "light", notice: null })
+    )
+    await Effect.runPromise(
+      checkServer(App, { spec: DEFAULT_SPEC, mode: "dark", notice: null })
+    )
+    const fallback = readCode("bad-code")
+    await Effect.runPromise(
+      checkServer(App, {
+        spec: fallback.spec,
+        mode: "light",
+        notice: fallback.notice
+      })
+    )
+  })
+
+  it("passes checkMarkup and checkAccessibleNames on SSR HTML, mounted HtmlPlay, and prerendered dist/index.html", async () => {
+    const rendered = await Effect.runPromise(
+      HtmlServer.renderToHtml(
+        App,
+        { spec: DEFAULT_SPEC, mode: "light", notice: null },
+        { static: true }
+      )
+    )
+    expect(rendered.failures).toEqual([])
+    await Effect.runPromise(checkMarkup(rendered.html))
+
+    // Verify mounted HtmlPlay accessible names
+    const playProgram = Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(App, {
+        spec: DEFAULT_SPEC,
+        mode: "light",
+        notice: null
+      })
+      yield* checkAccessibleNames(play)
+    }).pipe(Effect.scoped, Effect.provide(TestLayer))
+    await Effect.runPromise(playProgram)
+
+    // Verify prerendered dist/index.html with both checkMarkup and checkAccessibleNames
+    if (existsSync(DIST_HTML)) {
+      const distHtml = readFileSync(DIST_HTML, "utf8")
+      expect(distHtml).not.toContain("<!--ssr-outlet-->")
+      expect(distHtml).toContain("Preset playground")
+      expect(distHtml).toContain('data-preset="v1-vega-neutral-default-md"')
+      await Effect.runPromise(checkMarkup(distHtml))
+
+      const win = new GlobalWindow()
+      const prevDocument = Object.getOwnPropertyDescriptor(
+        globalThis,
+        "document"
+      )
+      Object.defineProperty(globalThis, "document", {
+        configurable: true,
+        writable: true,
+        value: win.document
+      })
+      try {
+        win.document.write(distHtml)
+        await Effect.runPromise(
+          checkAccessibleNames(globalThis.document.documentElement)
+        )
+      } finally {
+        if (prevDocument === undefined) {
+          Reflect.deleteProperty(globalThis, "document")
+        } else {
+          Object.defineProperty(globalThis, "document", prevDocument)
+        }
+        await win.happyDOM.close()
+      }
+    }
+  })
+})

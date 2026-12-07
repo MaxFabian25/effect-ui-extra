@@ -76,7 +76,8 @@ describe("published manifest", () => {
       "publishConfig",
       "scripts",
       "devDependencies",
-      "packageManager"
+      "packageManager",
+      "workspaces"
     ]) {
       expect({ field, value: published[field] }).toEqual({
         field,
