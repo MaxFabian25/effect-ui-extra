@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs"
 import { extname, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { chromium, webkit } from "playwright"
+import { AUDITED_SPECIMEN_IDS } from "../src/specimens.ts"
 
 const { values } = parseArgs({
   options: {
@@ -65,12 +66,36 @@ try {
   })
   const page = await desktopCtx.newPage()
   const errors: Array<string> = []
+  const initialJsRequests: Array<string> = []
+  let trackingInitialJs = true
+  const allJsRequests: Array<string> = []
   page.on("pageerror", (e) => errors.push(`pageerror: ${String(e)}`))
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(`console.error: ${m.text()}`)
   })
+  page.on("request", (req) => {
+    const pathname = new URL(req.url()).pathname
+    if (pathname.endsWith(".js")) {
+      allJsRequests.push(pathname)
+      if (trackingInitialJs) initialJsRequests.push(pathname)
+    }
+  })
 
   await page.goto(baseUrl, { waitUntil: "networkidle" })
+  trackingInitialJs = false
+
+  // Lazy-load proof (#33): checker chunk must NOT be requested at first paint.
+  if (initialJsRequests.length === 0) {
+    throw new Error("Expected initial entry JS bundle request on first paint")
+  }
+  const eagerA11yRequests = initialJsRequests.filter((p) =>
+    p.includes("a11yRunner")
+  )
+  if (eagerA11yRequests.length > 0 || initialJsRequests.length > 1) {
+    throw new Error(
+      `Expected only entry JS chunk at first paint (no lazy a11yRunner), got: ${JSON.stringify(initialJsRequests)}`
+    )
+  }
 
   const readPrimaryBg = () =>
     page.evaluate(() => {
@@ -398,6 +423,234 @@ try {
     { timeout: 5000 }
   )
 
+  // Live accessibility checks (#33 + B1-B3): lazy-loaded on panel open, 0 violations across all 14 badges
+  // (derived from AUDITED_SPECIMEN_IDS + verified against every interactive gallery figure),
+  // Copy code does not mask audit status (B3), Re-run keeps keyboard focus (B2),
+  // planted defect flags keyboard-arrow-down within one interaction, toggling off restores 0 violations.
+  const jsBeforeA11yOpen = allJsRequests.filter((p) => p.includes("a11yRunner"))
+  if (jsBeforeA11yOpen.length > 0) {
+    throw new Error(
+      `Expected a11yRunner chunk to remain unloaded before opening Accessibility, got ${JSON.stringify(jsBeforeA11yOpen)}`
+    )
+  }
+
+  // B3: click Copy code before opening Accessibility
+  await page.getByRole("button", { name: "Copy code", exact: true }).click()
+  await page.waitForFunction(
+    () =>
+      (document.querySelector('[data-testid="copy-status"]')?.textContent ?? "")
+        .length > 0,
+    undefined,
+    { timeout: 5000 }
+  )
+
+  await page.locator('[data-testid="audit-tab-a11y"]').click()
+  await page
+    .locator('[data-testid="a11y-panel"][data-a11y-state="passed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+
+  const lazyA11yRequests = allJsRequests.filter((p) => p.includes("a11yRunner"))
+  if (lazyA11yRequests.length === 0) {
+    throw new Error(
+      `Expected lazy a11yRunner JS request after opening Accessibility panel; saw ${JSON.stringify(allJsRequests)}`
+    )
+  }
+
+  // B3: desktop audit live region announces clean pass even after Copy code
+  const desktopCleanStatus =
+    (await page.locator('[data-testid="desktop-a11y-status"]').textContent()) ??
+    ""
+  if (
+    !desktopCleanStatus.includes(
+      `0 violations across ${AUDITED_SPECIMEN_IDS.length} components`
+    )
+  ) {
+    throw new Error(
+      `Expected desktop-a11y-status to announce clean pass after Copy code, got "${desktopCleanStatus}"`
+    )
+  }
+
+  // B1: every gallery figure with an interactive control has a 0-violation badge (14 total, including card & toast)
+  const interactiveFigureIds = await page.evaluate(() =>
+    Array.from(
+      document.querySelectorAll<HTMLElement>(
+        "#gallery figure[data-specimen-id]"
+      )
+    )
+      .filter(
+        (fig) =>
+          fig.querySelector(
+            'button, input, [role="checkbox"], [role="switch"], [role="radio"], [role="tab"], [role="combobox"], [role="slider"], [role="menuitem"]'
+          ) !== null
+      )
+      .map((fig) => fig.getAttribute("data-specimen-id") ?? "")
+  )
+  if (
+    interactiveFigureIds.length !== AUDITED_SPECIMEN_IDS.length ||
+    interactiveFigureIds.some((id, i) => id !== AUDITED_SPECIMEN_IDS[i])
+  ) {
+    throw new Error(
+      `Interactive figure coverage mismatch: rendered=${JSON.stringify(interactiveFigureIds)} expected=${JSON.stringify(AUDITED_SPECIMEN_IDS)}`
+    )
+  }
+
+  for (const id of AUDITED_SPECIMEN_IDS) {
+    const badge = page.locator(`[data-testid="a11y-badge-${id}"]`)
+    const violations = await badge.getAttribute("data-violations")
+    const text = (await badge.textContent()) ?? ""
+    if (violations !== "0" || !text.includes("0 violations")) {
+      throw new Error(
+        `Expected 0 violations on badge ${id}, got data-violations=${String(violations)} text="${text}"`
+      )
+    }
+  }
+
+  // B2: focusing Re-run and pressing Space keeps keyboard focus on Re-run after clean completion
+  await page.locator('[data-testid="a11y-rerun"]').focus()
+  await page.keyboard.press("Space")
+  await page
+    .locator('[data-testid="a11y-panel"][data-a11y-state="passed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+  const activeAfterCleanRerun = await page.evaluate(
+    () =>
+      document.activeElement?.getAttribute("data-testid") ??
+      document.activeElement?.tagName ??
+      ""
+  )
+  if (activeAfterCleanRerun !== "a11y-rerun") {
+    throw new Error(
+      `Expected focus to stay on a11y-rerun after clean Space re-run, got "${activeAfterCleanRerun}"`
+    )
+  }
+
+  const menubarNoteText =
+    (await page.locator('[data-testid="a11y-row-menubar"]').textContent()) ?? ""
+  if (
+    !menubarNoteText.includes("roving-tabindex-count") ||
+    !menubarNoteText.includes("menubar-arrow-forward")
+  ) {
+    throw new Error(
+      `Expected Menubar row to explain #21 omission (roving-tabindex-count & menubar-arrow-forward), got "${menubarNoteText}"`
+    )
+  }
+
+  const overflowDesktopA11y = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth
+  )
+  if (overflowDesktopA11y > 0) {
+    throw new Error(
+      `Desktop overflowed horizontally by ${overflowDesktopA11y}px with Accessibility open`
+    )
+  }
+
+  if (shotsDir.length > 0) {
+    await page.screenshot({
+      path: join(shotsDir, "playground-1280-light-a11y-clean.png"),
+      fullPage: true
+    })
+  }
+
+  // Plant a defect (single click): live check reports keyboard-arrow-down
+  await page.locator('[data-testid="plant-defect-switch"]').click()
+  await page
+    .locator('[data-testid="a11y-panel"][data-a11y-state="failed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+
+  const failedPanelText =
+    (await page.locator('[data-testid="a11y-panel"]').textContent()) ?? ""
+  if (!failedPanelText.includes("keyboard-arrow-down")) {
+    throw new Error(
+      `Expected a11y panel to name keyboard-arrow-down when defect is planted, got "${failedPanelText}"`
+    )
+  }
+  // B3: desktop audit status announces failure even after Copy code
+  const desktopFailedStatus =
+    (await page.locator('[data-testid="desktop-a11y-status"]').textContent()) ??
+    ""
+  if (!desktopFailedStatus.includes("keyboard-arrow-down")) {
+    throw new Error(
+      `Expected desktop-a11y-status to announce keyboard-arrow-down after Copy code, got "${desktopFailedStatus}"`
+    )
+  }
+  const radioBadgeFailed = page.locator(
+    '[data-testid="a11y-badge-radio-group"]'
+  )
+  const radioFailedCount =
+    await radioBadgeFailed.getAttribute("data-violations")
+  const radioFailedText = (await radioBadgeFailed.textContent()) ?? ""
+  if (
+    radioFailedCount === null ||
+    Number(radioFailedCount) < 1 ||
+    !radioFailedText.includes("keyboard-arrow-down")
+  ) {
+    throw new Error(
+      `Expected radio-group badge to fail with keyboard-arrow-down, got count=${String(radioFailedCount)} text="${radioFailedText}"`
+    )
+  }
+  const plantedMounted = await page
+    .locator('[data-planted-defect="radio-group"]')
+    .count()
+  if (plantedMounted !== 1) {
+    throw new Error(
+      `Expected BrokenRadioGroup to mount in gallery when defect is planted, found ${plantedMounted}`
+    )
+  }
+
+  // B2: focusing Re-run and pressing Space keeps keyboard focus on Re-run after failed completion
+  await page.locator('[data-testid="a11y-rerun"]').focus()
+  await page.keyboard.press("Space")
+  await page
+    .locator('[data-testid="a11y-panel"][data-a11y-state="failed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+  const activeAfterFailedRerun = await page.evaluate(
+    () =>
+      document.activeElement?.getAttribute("data-testid") ??
+      document.activeElement?.tagName ??
+      ""
+  )
+  if (activeAfterFailedRerun !== "a11y-rerun") {
+    throw new Error(
+      `Expected focus to stay on a11y-rerun after failed Space re-run, got "${activeAfterFailedRerun}"`
+    )
+  }
+
+  if (shotsDir.length > 0) {
+    await page.screenshot({
+      path: join(shotsDir, "playground-1280-light-a11y-defect.png"),
+      fullPage: true
+    })
+    // Also capture dark-mode defect view for visual audit
+    await page.getByRole("button", { name: "dark", exact: true }).click()
+    await page.screenshot({
+      path: join(shotsDir, "playground-1280-dark-a11y-defect.png"),
+      fullPage: true
+    })
+    await page.getByRole("button", { name: "light", exact: true }).click()
+  }
+
+  // Toggle "Plant a defect" back off -> restores 0 violations on all 14 badges
+  await page.locator('[data-testid="plant-defect-switch"]').click()
+  await page
+    .locator('[data-testid="a11y-panel"][data-a11y-state="passed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+  if (
+    (await page.locator('[data-planted-defect="radio-group"]').count()) !== 0
+  ) {
+    throw new Error("Expected BrokenRadioGroup to unmount after toggling off")
+  }
+  for (const id of AUDITED_SPECIMEN_IDS) {
+    const violations = await page
+      .locator(`[data-testid="a11y-badge-${id}"]`)
+      .getAttribute("data-violations")
+    if (violations !== "0") {
+      throw new Error(
+        `Expected badge ${id} to return to 0 violations, got ${String(violations)}`
+      )
+    }
+  }
+
   await desktopCtx.close()
 
   // 2. Mobile 390x844: zero overflow, sticky "Contrast: 0 failures" pill opens and closes drawer.
@@ -521,39 +774,149 @@ try {
     { timeout: 5000 }
   )
 
-  // Tab moves between scroll region and Close while staying trapped in drawer
-  await phone.keyboard.press("Tab")
-  const focusedAfterTab1 = await phone.evaluate(() => ({
-    inDrawer:
-      document
-        .getElementById("mobile-audit-drawer")
-        ?.contains(document.activeElement) ?? false,
-    ariaLabel: document.activeElement?.getAttribute("aria-label") ?? ""
-  }))
-  if (
-    !focusedAfterTab1.inDrawer ||
-    focusedAfterTab1.ariaLabel !== "Close contrast audit"
-  ) {
+  // Tab cycles through Close, Contrast tab, Live a11y tab, and back to #mobile-audit-list while staying trapped in drawer
+  const expectedTabCycle = [
+    { kind: "aria-label", value: "Close contrast audit" },
+    { kind: "data-testid", value: "mobile-audit-tab-contrast" },
+    { kind: "data-testid", value: "mobile-audit-tab-a11y" },
+    { kind: "id", value: "mobile-audit-list" }
+  ] as const
+  for (const expected of expectedTabCycle) {
+    await phone.keyboard.press("Tab")
+    const focused = await phone.evaluate((attr) => {
+      const active = document.activeElement
+      return {
+        inDrawer:
+          document.getElementById("mobile-audit-drawer")?.contains(active) ??
+          false,
+        actual: active?.getAttribute(attr) ?? ""
+      }
+    }, expected.kind)
+    if (!focused.inDrawer || focused.actual !== expected.value) {
+      throw new Error(
+        `Expected Tab cycle inside #mobile-audit-drawer to focus ${expected.kind}="${expected.value}", got ${JSON.stringify(focused)}`
+      )
+    }
+  }
+
+  // Phone Accessibility tab (B2, B3, B5): reset scroll to top, run checks, verify Re-run focus,
+  // verify Copy code doesn't mask mobile-a11y-status, and verify keyboard-arrow-down is visibly above the fold at 390x844!
+  await phone.evaluate(() => {
+    const list = document.getElementById("mobile-audit-list")
+    if (list !== null) list.scrollTop = 0
+  })
+  await phone.locator('[data-testid="mobile-audit-tab-a11y"]').click()
+  await phone
+    .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="passed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+  const overflowPhoneA11y = await phone.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth
+  )
+  if (overflowPhoneA11y > 0) {
     throw new Error(
-      `Expected Tab from audit list to focus Close button, got ${JSON.stringify(focusedAfterTab1)}`
+      `390px phone overflowed by ${overflowPhoneA11y}px with Accessibility open`
     )
   }
-  await phone.keyboard.press("Tab")
-  const focusedAfterTab2 = await phone.evaluate(() => ({
-    inDrawer:
-      document
-        .getElementById("mobile-audit-drawer")
-        ?.contains(document.activeElement) ?? false,
-    id: document.activeElement?.id ?? ""
-  }))
-  if (
-    !focusedAfterTab2.inDrawer ||
-    focusedAfterTab2.id !== "mobile-audit-list"
-  ) {
+  if (shotsDir.length > 0) {
+    await phone.screenshot({
+      path: join(shotsDir, "playground-390-light-a11y.png")
+    })
+  }
+  // B2 on phone: Re-run keeps focus on clean re-run
+  await phone.locator('[data-testid="mobile-a11y-rerun"]').focus()
+  await phone.keyboard.press("Space")
+  await phone
+    .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="passed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+  const phoneActiveCleanRerun = await phone.evaluate(
+    () =>
+      document.activeElement?.getAttribute("data-testid") ??
+      document.activeElement?.tagName ??
+      ""
+  )
+  if (phoneActiveCleanRerun !== "mobile-a11y-rerun") {
     throw new Error(
-      `Expected second Tab to cycle back to #mobile-audit-list, got ${JSON.stringify(focusedAfterTab2)}`
+      `Expected phone focus to stay on mobile-a11y-rerun after clean Space re-run, got "${phoneActiveCleanRerun}"`
     )
   }
+
+  // B5 at 390x844: single switch activation surfaces keyboard-arrow-down visibly inside drawer without scrolling
+  await phone.evaluate(() => {
+    const list = document.getElementById("mobile-audit-list")
+    if (list !== null) list.scrollTop = 0
+  })
+  await phone.locator('[data-testid="mobile-plant-defect-switch"]').click()
+  await phone
+    .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="failed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+  const phone390Visibility = await phone.evaluate(() => {
+    const list = document.getElementById("mobile-audit-list")
+    const rule = document.querySelector<HTMLElement>(
+      '#mobile-audit-drawer [data-violation-rule="keyboard-arrow-down"]'
+    )
+    if (list === null || rule === null) return null
+    const listRect = list.getBoundingClientRect()
+    const ruleRect = rule.getBoundingClientRect()
+    return {
+      activeId: document.activeElement?.id ?? "",
+      viewportHeight: window.innerHeight,
+      listTop: listRect.top,
+      listBottom: listRect.bottom,
+      ruleTop: ruleRect.top,
+      ruleBottom: ruleRect.bottom,
+      ruleHeight: ruleRect.height
+    }
+  })
+  if (
+    phone390Visibility === null ||
+    phone390Visibility.ruleHeight <= 0 ||
+    phone390Visibility.ruleTop < phone390Visibility.listTop ||
+    phone390Visibility.ruleBottom >
+      Math.min(phone390Visibility.listBottom, phone390Visibility.viewportHeight)
+  ) {
+    throw new Error(
+      `Expected keyboard-arrow-down to be visibly inside 390x844 drawer without scrolling (B5), got ${JSON.stringify(phone390Visibility)}`
+    )
+  }
+  const mobileFailedStatus =
+    (await phone.locator('[data-testid="mobile-a11y-status"]').textContent()) ??
+    ""
+  if (!mobileFailedStatus.includes("keyboard-arrow-down")) {
+    throw new Error(
+      `Expected mobile-a11y-status to announce keyboard-arrow-down, got "${mobileFailedStatus}"`
+    )
+  }
+  if (shotsDir.length > 0) {
+    await phone.screenshot({
+      path: join(shotsDir, "playground-390-light-a11y-defect.png")
+    })
+  }
+
+  // B2 on phone: Re-run keeps focus on failed re-run
+  await phone.locator('[data-testid="mobile-a11y-rerun"]').focus()
+  await phone.keyboard.press("Space")
+  await phone
+    .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="failed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+  const phoneActiveFailedRerun = await phone.evaluate(
+    () =>
+      document.activeElement?.getAttribute("data-testid") ??
+      document.activeElement?.tagName ??
+      ""
+  )
+  if (phoneActiveFailedRerun !== "mobile-a11y-rerun") {
+    throw new Error(
+      `Expected phone focus to stay on mobile-a11y-rerun after failed Space re-run, got "${phoneActiveFailedRerun}"`
+    )
+  }
+
+  await phone.locator('[data-testid="mobile-plant-defect-switch"]').click()
+  await phone
+    .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="passed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+  await phone.locator('[data-testid="mobile-audit-tab-contrast"]').click()
 
   await phone.keyboard.press("Escape")
   await drawer.waitFor({ state: "hidden", timeout: 5000 })
@@ -694,6 +1057,72 @@ try {
     undefined,
     { timeout: 5000 }
   )
+
+  // B5 & B3 at 320x800: close, click Copy code, reopen drawer, open Accessibility, click Plant a defect once,
+  // verify keyboard-arrow-down is visibly inside 320x800 drawer without scrolling AND mobile-a11y-status announces it.
+  await phone.keyboard.press("Escape")
+  await drawer.waitFor({ state: "hidden", timeout: 5000 })
+  await phone.getByRole("button", { name: "Copy code", exact: true }).click()
+  await phone.locator('[data-testid="audit-pill"]').click()
+  await drawer.waitFor({ state: "visible", timeout: 5000 })
+  await phone.locator('[data-testid="mobile-audit-tab-a11y"]').click()
+  await phone
+    .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="passed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+  const mobile320CleanStatus =
+    (await phone.locator('[data-testid="mobile-a11y-status"]').textContent()) ??
+    ""
+  if (
+    !mobile320CleanStatus.includes(
+      `0 violations across ${AUDITED_SPECIMEN_IDS.length} components`
+    )
+  ) {
+    throw new Error(
+      `Expected mobile-a11y-status at 320px to announce clean pass after Copy code, got "${mobile320CleanStatus}"`
+    )
+  }
+  await phone.locator('[data-testid="mobile-plant-defect-switch"]').click()
+  await phone
+    .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="failed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+  const phone320Visibility = await phone.evaluate(() => {
+    const list = document.getElementById("mobile-audit-list")
+    const rule = document.querySelector<HTMLElement>(
+      '#mobile-audit-drawer [data-violation-rule="keyboard-arrow-down"]'
+    )
+    if (list === null || rule === null) return null
+    const listRect = list.getBoundingClientRect()
+    const ruleRect = rule.getBoundingClientRect()
+    return {
+      viewportHeight: window.innerHeight,
+      listTop: listRect.top,
+      listBottom: listRect.bottom,
+      ruleTop: ruleRect.top,
+      ruleBottom: ruleRect.bottom,
+      ruleHeight: ruleRect.height
+    }
+  })
+  if (
+    phone320Visibility === null ||
+    phone320Visibility.ruleHeight <= 0 ||
+    phone320Visibility.ruleTop < phone320Visibility.listTop ||
+    phone320Visibility.ruleBottom >
+      Math.min(phone320Visibility.listBottom, phone320Visibility.viewportHeight)
+  ) {
+    throw new Error(
+      `Expected keyboard-arrow-down to be visibly inside 320x800 drawer without scrolling (B5), got ${JSON.stringify(phone320Visibility)}`
+    )
+  }
+  if (shotsDir.length > 0) {
+    await phone.screenshot({
+      path: join(shotsDir, "playground-320-light-a11y-defect.png")
+    })
+  }
+  await phone.locator('[data-testid="mobile-plant-defect-switch"]').click()
+  await phone
+    .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="passed"]')
+    .waitFor({ state: "visible", timeout: 15000 })
+  await phone.locator('[data-testid="mobile-audit-tab-contrast"]').click()
   await phone.keyboard.press("Escape")
   await drawer.waitFor({ state: "hidden", timeout: 5000 })
   await phone.waitForFunction(
@@ -856,6 +1285,134 @@ try {
         `Expected forced-colors 2px solid -2px outline on #desktop-audit, got ${JSON.stringify(forcedDesktopOutline)}`
       )
     }
+
+    // B4: Chromium forced-colors preserves distinct switch thumb/track colors in OFF and ON states
+    // AND distinct pressed vs unpressed styling on Contrast/Accessibility view selector buttons
+    // in both light and dark forced palettes.
+    for (const scheme of ["light", "dark"] as const) {
+      const forcedStateCtx = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        forcedColors: "active",
+        colorScheme: scheme
+      })
+      const forcedStatePage = await forcedStateCtx.newPage()
+      await forcedStatePage.goto(`${baseUrl}/?mode=${scheme}`, {
+        waitUntil: "networkidle"
+      })
+      const readTabStyles = () =>
+        forcedStatePage.evaluate(() => {
+          const contrast = document.querySelector<HTMLElement>(
+            '[data-testid="audit-tab-contrast"]'
+          )
+          const a11y = document.querySelector<HTMLElement>(
+            '[data-testid="audit-tab-a11y"]'
+          )
+          if (contrast === null || a11y === null) return null
+          const cs = getComputedStyle(contrast)
+          const as = getComputedStyle(a11y)
+          return {
+            contrastPressed: contrast.getAttribute("aria-pressed"),
+            contrastBg: cs.backgroundColor,
+            contrastColor: cs.color,
+            contrastBorder: cs.borderTopWidth,
+            a11yPressed: a11y.getAttribute("aria-pressed"),
+            a11yBg: as.backgroundColor,
+            a11yColor: as.color,
+            a11yBorder: as.borderTopWidth
+          }
+        })
+      const contrastSelected = await readTabStyles()
+      if (
+        contrastSelected === null ||
+        contrastSelected.contrastPressed !== "true" ||
+        contrastSelected.contrastBg === contrastSelected.a11yBg ||
+        contrastSelected.contrastColor === contrastSelected.a11yColor
+      ) {
+        throw new Error(
+          `Expected forced-colors (${scheme}) selected Contrast tab to differ visually from Accessibility tab, got ${JSON.stringify(contrastSelected)}`
+        )
+      }
+
+      await forcedStatePage.locator('[data-testid="audit-tab-a11y"]').click()
+      await forcedStatePage
+        .locator('[data-testid="a11y-panel"][data-a11y-state="passed"]')
+        .waitFor({ state: "visible", timeout: 15000 })
+
+      const a11ySelected = await readTabStyles()
+      if (
+        a11ySelected === null ||
+        a11ySelected.a11yPressed !== "true" ||
+        a11ySelected.a11yBg === a11ySelected.contrastBg ||
+        a11ySelected.a11yColor === a11ySelected.contrastColor
+      ) {
+        throw new Error(
+          `Expected forced-colors (${scheme}) selected Accessibility tab to differ visually from Contrast tab, got ${JSON.stringify(a11ySelected)}`
+        )
+      }
+
+      const readSwitchColors = () =>
+        forcedStatePage.evaluate(() => {
+          const track = document.querySelector<HTMLElement>(
+            '[data-testid="plant-defect-switch"]'
+          )
+          const thumb = track?.querySelector<HTMLElement>(
+            '[data-slot="switch-thumb"]'
+          )
+          if (track === null || thumb === null || thumb === undefined) {
+            return null
+          }
+          const ts = getComputedStyle(track)
+          const bs = getComputedStyle(thumb)
+          return {
+            checked: track.getAttribute("aria-checked"),
+            trackBg: ts.backgroundColor,
+            trackBorder: ts.borderTopColor,
+            thumbBg: bs.backgroundColor
+          }
+        })
+
+      const offColors = await readSwitchColors()
+      if (
+        offColors === null ||
+        offColors.checked !== "false" ||
+        offColors.thumbBg === offColors.trackBg
+      ) {
+        throw new Error(
+          `Expected forced-colors (${scheme}) OFF switch thumb to contrast against track, got ${JSON.stringify(offColors)}`
+        )
+      }
+      if (shotsDir.length > 0 && scheme === "light") {
+        await forcedStatePage.screenshot({
+          path: join(shotsDir, "forced-light-switch-off.png")
+        })
+      }
+
+      await forcedStatePage
+        .locator('[data-testid="plant-defect-switch"]')
+        .click()
+      await forcedStatePage
+        .locator('[data-testid="a11y-panel"][data-a11y-state="failed"]')
+        .waitFor({ state: "visible", timeout: 15000 })
+
+      const onColors = await readSwitchColors()
+      if (
+        onColors === null ||
+        onColors.checked !== "true" ||
+        onColors.thumbBg === onColors.trackBg ||
+        onColors.trackBg === offColors.trackBg
+      ) {
+        throw new Error(
+          `Expected forced-colors (${scheme}) ON switch thumb/track to contrast and differ from OFF state: off=${JSON.stringify(offColors)} on=${JSON.stringify(onColors)}`
+        )
+      }
+      if (shotsDir.length > 0) {
+        await forcedStatePage.screenshot({
+          path: join(shotsDir, `forced-${scheme}-switch-on.png`)
+        })
+      }
+      await forcedStateCtx.close()
+    }
+
     await forcedDesktopCtx.close()
   }
 
