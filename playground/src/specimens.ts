@@ -724,6 +724,26 @@ export const ToastTriggerSpecimen = Html.component({
     )
 })
 
+export const SectionIdSchema = Schema.Literals([
+  "basics",
+  "forms",
+  "selection",
+  "overlays"
+])
+export type SectionId = typeof SectionIdSchema.Type
+
+export interface SectionMeta {
+  readonly id: SectionId
+  readonly label: string
+}
+
+export const GALLERY_SECTIONS: ReadonlyArray<SectionMeta> = [
+  { id: "basics", label: "Basics" },
+  { id: "forms", label: "Forms" },
+  { id: "selection", label: "Selection" },
+  { id: "overlays", label: "Overlays" }
+]
+
 export type SpecimenId =
   | "button"
   | "badge"
@@ -743,6 +763,7 @@ export type SpecimenId =
 
 export interface SpecimenMeta {
   readonly id: SpecimenId
+  readonly section: SectionId
   readonly label: string
   readonly audited: boolean
   readonly pattern: ApgPattern | null
@@ -757,6 +778,7 @@ export interface SpecimenMeta {
 export const GALLERY_SPECIMENS: ReadonlyArray<SpecimenMeta> = [
   {
     id: "button",
+    section: "basics",
     label: "Button",
     audited: true,
     pattern: null,
@@ -764,6 +786,7 @@ export const GALLERY_SPECIMENS: ReadonlyArray<SpecimenMeta> = [
   },
   {
     id: "badge",
+    section: "basics",
     label: "Badge",
     audited: false,
     pattern: null,
@@ -771,6 +794,7 @@ export const GALLERY_SPECIMENS: ReadonlyArray<SpecimenMeta> = [
   },
   {
     id: "card",
+    section: "basics",
     label: "Card",
     audited: true,
     pattern: null,
@@ -778,6 +802,7 @@ export const GALLERY_SPECIMENS: ReadonlyArray<SpecimenMeta> = [
   },
   {
     id: "input",
+    section: "forms",
     label: "Input",
     audited: true,
     pattern: null,
@@ -785,6 +810,7 @@ export const GALLERY_SPECIMENS: ReadonlyArray<SpecimenMeta> = [
   },
   {
     id: "checkbox",
+    section: "forms",
     label: "Checkbox",
     audited: true,
     pattern: "checkbox",
@@ -792,6 +818,7 @@ export const GALLERY_SPECIMENS: ReadonlyArray<SpecimenMeta> = [
   },
   {
     id: "switch",
+    section: "forms",
     label: "Switch",
     audited: true,
     pattern: "switch",
@@ -799,6 +826,7 @@ export const GALLERY_SPECIMENS: ReadonlyArray<SpecimenMeta> = [
   },
   {
     id: "radio-group",
+    section: "forms",
     label: "Radio group",
     audited: true,
     pattern: "radio-group",
@@ -806,6 +834,7 @@ export const GALLERY_SPECIMENS: ReadonlyArray<SpecimenMeta> = [
   },
   {
     id: "tabs",
+    section: "selection",
     label: "Tabs",
     audited: true,
     pattern: "tabs",
@@ -813,6 +842,7 @@ export const GALLERY_SPECIMENS: ReadonlyArray<SpecimenMeta> = [
   },
   {
     id: "select",
+    section: "selection",
     label: "Select",
     audited: true,
     pattern: "combobox",
@@ -820,6 +850,7 @@ export const GALLERY_SPECIMENS: ReadonlyArray<SpecimenMeta> = [
   },
   {
     id: "combobox",
+    section: "selection",
     label: "Combobox",
     audited: true,
     pattern: "combobox",
@@ -827,6 +858,7 @@ export const GALLERY_SPECIMENS: ReadonlyArray<SpecimenMeta> = [
   },
   {
     id: "slider",
+    section: "selection",
     label: "Slider",
     audited: true,
     pattern: "slider",
@@ -834,6 +866,7 @@ export const GALLERY_SPECIMENS: ReadonlyArray<SpecimenMeta> = [
   },
   {
     id: "dialog",
+    section: "overlays",
     label: "Dialog",
     audited: true,
     pattern: "dialog",
@@ -841,6 +874,7 @@ export const GALLERY_SPECIMENS: ReadonlyArray<SpecimenMeta> = [
   },
   {
     id: "dropdown-menu",
+    section: "overlays",
     label: "Dropdown menu",
     audited: true,
     pattern: "menu",
@@ -848,6 +882,7 @@ export const GALLERY_SPECIMENS: ReadonlyArray<SpecimenMeta> = [
   },
   {
     id: "menubar",
+    section: "overlays",
     label: "Menubar",
     audited: true,
     pattern: null,
@@ -855,6 +890,7 @@ export const GALLERY_SPECIMENS: ReadonlyArray<SpecimenMeta> = [
   },
   {
     id: "toast",
+    section: "overlays",
     label: "Toast (sonner)",
     audited: true,
     pattern: null,

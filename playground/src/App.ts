@@ -1,10 +1,11 @@
-import { Effect, Match, Predicate, Schema } from "effect"
+import { Context, Effect, Match, Predicate, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html, HtmlHead, HtmlSubscription } from "effect/ui/html"
 import {
   AccentColorSchema,
   BaseColorSchema,
+  formatAgentPrompt,
   PresetNameSchema,
   RadiusScaleSchema,
   shadcnTheme
@@ -27,6 +28,7 @@ import {
 } from "./a11yTypes.ts"
 import type { A11yPanelState, A11yReport } from "./a11yTypes.ts"
 import { Gallery } from "./Gallery.ts"
+import { GALLERY_SECTIONS, SectionIdSchema } from "./specimens.ts"
 import {
   ACCENTS,
   auditFor,
@@ -38,6 +40,24 @@ import {
 } from "./theme.ts"
 import type { Audit, Mode } from "./theme.ts"
 
+export type ClipboardWriteFn = (text: string) => Effect.Effect<void, string>
+
+/**
+ * Clipboard writer service used by Copy code and Copy agent prompt. Tests can
+ * override via `Effect.provideService(ClipboardWriter, ...)` to inspect the
+ * exact text written and verify both success and failure states.
+ */
+export const ClipboardWriter: Context.Reference<ClipboardWriteFn> =
+  Context.Reference<ClipboardWriteFn>("playground/ClipboardWriter", {
+    defaultValue: () => (text) =>
+      Effect.uninterruptible(
+        Effect.tryPromise({
+          try: () => navigator.clipboard.writeText(text),
+          catch: (cause) => String(cause)
+        })
+      )
+  })
+
 const SpecSchema = Schema.Struct({
   style: PresetNameSchema,
   baseColor: BaseColorSchema,
@@ -47,6 +67,7 @@ const SpecSchema = Schema.Struct({
 
 const ModeSchema = Schema.Literals(["light", "dark"])
 const AuditTabSchema = Schema.Literals(["contrast", "a11y"])
+const CopyActionSchema = Schema.Literals(["code", "prompt"])
 
 const AppMessage = UiSchema.TaggedEnum({
   PickedStyle: { value: PresetNameSchema },
@@ -54,8 +75,11 @@ const AppMessage = UiSchema.TaggedEnum({
   PickedAccent: { value: AccentColorSchema },
   PickedRadius: { value: RadiusScaleSchema },
   PickedMode: { mode: ModeSchema },
+  SelectedSection: { section: SectionIdSchema },
   ClickedCopy: {},
   CopiedCode: { ok: Schema.Boolean },
+  ClickedCopyPrompt: {},
+  CopiedPrompt: { ok: Schema.Boolean },
   SetAuditOpen: { open: Schema.Boolean },
   SelectedAuditTab: { tab: AuditTabSchema },
   ClickedRunA11y: {},
@@ -96,15 +120,29 @@ const CopyCode = Command.make(
   "CopyCode",
   { args: { code: Schema.String } },
   ({ code }) =>
-    Effect.uninterruptible(
-      Effect.tryPromise({
-        try: () => navigator.clipboard.writeText(code),
-        catch: () => "clipboard-error" as const
-      })
-    ).pipe(
+    Effect.gen(function* () {
+      const write = yield* ClipboardWriter
+      yield* write(code)
+    }).pipe(
       Effect.match({
         onSuccess: () => AppMessage.CopiedCode({ ok: true }),
         onFailure: () => AppMessage.CopiedCode({ ok: false })
+      })
+    )
+)
+
+const CopyAgentPrompt = Command.make(
+  "CopyAgentPrompt",
+  { args: { code: Schema.String } },
+  ({ code }) =>
+    Effect.gen(function* () {
+      const prompt = formatAgentPrompt({ preset: code })
+      const write = yield* ClipboardWriter
+      yield* write(prompt)
+    }).pipe(
+      Effect.match({
+        onSuccess: () => AppMessage.CopiedPrompt({ ok: true }),
+        onFailure: () => AppMessage.CopiedPrompt({ ok: false })
       })
     )
 )
@@ -113,6 +151,12 @@ const copyLabel = (copied: boolean | null): string => {
   if (copied === true) return "Copied"
   if (copied === false) return "Copy failed"
   return "Copy code"
+}
+
+const copyPromptLabel = (copiedPrompt: boolean | null): string => {
+  if (copiedPrompt === true) return "Prompt copied"
+  if (copiedPrompt === false) return "Copy failed"
+  return "Copy agent prompt"
 }
 
 const reportOf = (state: A11yPanelState): A11yReport | null =>
@@ -155,7 +199,21 @@ const a11yAnnouncement = (state: A11yPanelState): string =>
     })
   )
 
-const copyAnnouncement = (copied: boolean | null, code: string): string => {
+const copyAnnouncement = (
+  lastCopyAction: "code" | "prompt" | null,
+  copied: boolean | null,
+  copiedPrompt: boolean | null,
+  code: string
+): string => {
+  if (lastCopyAction === "prompt") {
+    if (copiedPrompt === true) {
+      return `Copied agent setup prompt for ${code} to clipboard.`
+    }
+    if (copiedPrompt === false) {
+      return "Could not copy agent setup prompt to clipboard."
+    }
+    return ""
+  }
   if (copied === true) return `Copied preset code ${code} to clipboard.`
   if (copied === false) return "Could not copy preset code to clipboard."
   return ""
@@ -178,12 +236,15 @@ export const App = Html.component({
     spec: SpecSchema,
     mode: ModeSchema,
     notice: Schema.NullOr(Schema.String),
+    activeSection: SectionIdSchema,
     auditOpen: Schema.Boolean,
     auditTab: AuditTabSchema,
     plantedDefect: Schema.Boolean,
     a11yState: A11yPanelStateSchema,
     a11yRunId: Schema.Finite,
-    copied: Schema.NullOr(Schema.Boolean)
+    copied: Schema.NullOr(Schema.Boolean),
+    copiedPrompt: Schema.NullOr(Schema.Boolean),
+    lastCopyAction: Schema.NullOr(CopyActionSchema)
   }),
   message: AppMessage
 }).make({
@@ -191,47 +252,87 @@ export const App = Html.component({
     spec: $.props.spec,
     mode: $.props.mode,
     notice: $.props.notice,
+    activeSection: "basics",
     auditOpen: false,
     auditTab: "contrast",
     plantedDefect: false,
     a11yState: A11yIdleSchema.make({}),
     a11yRunId: 0,
-    copied: null
+    copied: null,
+    copiedPrompt: null,
+    lastCopyAction: null
   }),
   update: {
     PickedStyle: ($, { value }) => {
       const spec: PresetSpec = { ...$.model.spec, style: value }
-      return $.evolve({ spec, notice: null, copied: null }).run(
+      return $.evolve({
+        spec,
+        notice: null,
+        copied: null,
+        copiedPrompt: null,
+        lastCopyAction: null
+      }).run(
         Command.asNoop(WriteUrl.make({ search: searchOf(spec, $.model.mode) }))
       )
     },
     PickedBase: ($, { value }) => {
       const spec: PresetSpec = { ...$.model.spec, baseColor: value }
-      return $.evolve({ spec, notice: null, copied: null }).run(
+      return $.evolve({
+        spec,
+        notice: null,
+        copied: null,
+        copiedPrompt: null,
+        lastCopyAction: null
+      }).run(
         Command.asNoop(WriteUrl.make({ search: searchOf(spec, $.model.mode) }))
       )
     },
     PickedAccent: ($, { value }) => {
       const spec: PresetSpec = { ...$.model.spec, accent: value }
-      return $.evolve({ spec, notice: null, copied: null }).run(
+      return $.evolve({
+        spec,
+        notice: null,
+        copied: null,
+        copiedPrompt: null,
+        lastCopyAction: null
+      }).run(
         Command.asNoop(WriteUrl.make({ search: searchOf(spec, $.model.mode) }))
       )
     },
     PickedRadius: ($, { value }) => {
       const spec: PresetSpec = { ...$.model.spec, radius: value }
-      return $.evolve({ spec, notice: null, copied: null }).run(
+      return $.evolve({
+        spec,
+        notice: null,
+        copied: null,
+        copiedPrompt: null,
+        lastCopyAction: null
+      }).run(
         Command.asNoop(WriteUrl.make({ search: searchOf(spec, $.model.mode) }))
       )
     },
     PickedMode: ($, { mode }) =>
-      $.evolve({ mode, notice: null, copied: null }).run(
+      $.evolve({
+        mode,
+        notice: null,
+        copied: null,
+        copiedPrompt: null,
+        lastCopyAction: null
+      }).run(
         Command.asNoop(WriteUrl.make({ search: searchOf($.model.spec, mode) }))
       ),
+    SelectedSection: ($, { section }) => $.evolve({ activeSection: section }),
     ClickedCopy: ($) =>
-      $.evolve({ copied: null }).run(
+      $.evolve({ copied: null, lastCopyAction: "code" }).run(
         CopyCode.make({ code: codeOf($.model.spec) })
       ),
-    CopiedCode: ($, { ok }) => $.evolve({ copied: ok }),
+    CopiedCode: ($, { ok }) => $.evolve({ copied: ok, lastCopyAction: "code" }),
+    ClickedCopyPrompt: ($) =>
+      $.evolve({ copiedPrompt: null, lastCopyAction: "prompt" }).run(
+        CopyAgentPrompt.make({ code: codeOf($.model.spec) })
+      ),
+    CopiedPrompt: ($, { ok }) =>
+      $.evolve({ copiedPrompt: ok, lastCopyAction: "prompt" }),
     SetAuditOpen: ($, { open }) => $.evolve({ auditOpen: open }),
     SelectedAuditTab: ($, { tab }) => {
       if (tab === "a11y" && Predicate.isTagged($.model.a11yState, "Idle")) {
@@ -304,7 +405,8 @@ export const App = Html.component({
     )
   ],
   head: ({ model }) => [
-    HtmlHead.htmlClass(model.mode === "dark" ? ["dark"] : [])
+    HtmlHead.htmlClass(model.mode === "dark" ? ["dark"] : []),
+    HtmlHead.htmlData("data-color-scheme", model.mode)
   ],
   view: (h, model) => {
     const spec = model.spec
@@ -421,7 +523,39 @@ export const App = Html.component({
         size: "sm",
         class: "w-full",
         onPress: AppMessage.ClickedCopy()
-      }).children(copyLabel(model.copied))
+      }).children(copyLabel(model.copied)),
+      Button(h, {
+        variant: "default",
+        size: "sm",
+        class: "w-full",
+        onPress: AppMessage.ClickedCopyPrompt()
+      })
+        .attr("data-testid", "copy-agent-prompt")
+        .children(copyPromptLabel(model.copiedPrompt)),
+      model.copiedPrompt === null
+        ? undefined
+        : h.p
+            .attr("data-testid", "agent-prompt-confirmation")
+            .class(
+              cn(
+                "inline-flex items-start gap-1 text-xs leading-snug font-medium",
+                model.copiedPrompt
+                  ? "text-emerald-700 dark:text-emerald-400"
+                  : "text-destructive"
+              )
+            )
+            .children(
+              h.span
+                .class("mt-0.5 shrink-0")
+                .children(statusIcon(model.copiedPrompt)),
+              h.span
+                .class("min-w-0 break-words")
+                .children(
+                  model.copiedPrompt
+                    ? `Copied setup prompt for ${code}.`
+                    : "Could not copy agent prompt to clipboard."
+                )
+            )
     )
 
     const auditSummaryClass = (failures: number) =>
@@ -849,7 +983,7 @@ export const App = Html.component({
                 dialog
                   .popup(
                     h.div.class(
-                      "bg-card text-card-foreground border-border fixed inset-x-0 bottom-0 z-50 flex max-h-[75dvh] flex-col overflow-hidden rounded-t-2xl border-t shadow-2xl outline-none lg:hidden"
+                      "bg-card text-card-foreground border-border fixed inset-x-0 bottom-0 z-50 flex max-h-[75dvh] max-w-none flex-col overflow-hidden rounded-t-2xl border-t p-0 shadow-2xl outline-none lg:hidden"
                     )
                   )
                   .children(
@@ -965,6 +1099,32 @@ export const App = Html.component({
                 .children("×")
             )
 
+    const sectionNav = h.div.class("border-border border-b pb-1").children(
+      h.nav
+        .attrs({
+          id: "section-nav",
+          "aria-label": "Component sections",
+          "data-fluid-hover": ""
+        })
+        .children(
+          ...GALLERY_SECTIONS.map((section) =>
+            h.a
+              .key(section.id)
+              .attrs({
+                href: `#section-${section.id}`,
+                "aria-current":
+                  model.activeSection === section.id ? "location" : undefined
+              })
+              .on("click", AppMessage.SelectedSection({ section: section.id }))
+              .children(section.label)
+          ),
+          h.span.attrs({
+            "data-fluid-hover-highlight": "",
+            "aria-hidden": "true"
+          })
+        )
+    )
+
     const liveAnnouncement = h.div
       .attrs({
         role: "status",
@@ -973,7 +1133,14 @@ export const App = Html.component({
         "data-testid": "copy-status"
       })
       .class("sr-only")
-      .children(copyAnnouncement(model.copied, code))
+      .children(
+        copyAnnouncement(
+          model.lastCopyAction,
+          model.copied,
+          model.copiedPrompt,
+          code
+        )
+      )
 
     const currentA11yReport = reportOf(model.a11yState)
 
@@ -1072,8 +1239,9 @@ export const App = Html.component({
                 ),
               h.main
                 .attrs({ id: "gallery", tabindex: "-1" })
-                .class("grid min-w-0 gap-4 outline-none")
+                .class("grid min-w-0 gap-5 outline-none")
                 .children(
+                  sectionNav,
                   Gallery(h, {
                     key: "gallery",
                     props: {

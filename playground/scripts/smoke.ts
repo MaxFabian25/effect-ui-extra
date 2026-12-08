@@ -3,7 +3,9 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs"
 import { extname, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
+import { formatAgentPrompt } from "effect-ui-extra/presets"
 import { chromium, webkit } from "playwright"
+import type { Page } from "playwright"
 import { AUDITED_SPECIMEN_IDS } from "../src/specimens.ts"
 
 const { values } = parseArgs({
@@ -64,7 +66,33 @@ try {
   const desktopCtx = await browser.newContext({
     viewport: { width: 1280, height: 800 }
   })
+  if (values.engine === "chromium") {
+    await desktopCtx.grantPermissions(["clipboard-read", "clipboard-write"])
+  } else {
+    // Headless WebKit denies navigator.clipboard.readText without interactive permission prompt;
+    // record the exact string passed to navigator.clipboard.writeText during trusted clicks.
+    await desktopCtx.addInitScript(() => {
+      const store = { lastText: "" }
+      Object.defineProperty(window, "__smokeClipboard", {
+        value: store,
+        configurable: true
+      })
+      const clip = {
+        writeText: (text: string) => {
+          store.lastText = text
+          return Promise.resolve()
+        },
+        readText: () => Promise.resolve(store.lastText)
+      }
+      Object.defineProperty(navigator, "clipboard", {
+        value: clip,
+        configurable: true
+      })
+    })
+  }
   const page = await desktopCtx.newPage()
+  const readClipboard = (): Promise<string> =>
+    page.evaluate(() => navigator.clipboard.readText())
   const errors: Array<string> = []
   const initialJsRequests: Array<string> = []
   let trackingInitialJs = true
@@ -386,7 +414,8 @@ try {
     )
   }
 
-  // Keyboard check & R3-1: on a fresh desktop page, Tab reaches #desktop-audit and End scrolls to final pair
+  // Keyboard check & R3-1: on a fresh desktop page, Tab reaches Copy agent prompt, #section-nav links,
+  // and #desktop-audit (where End scrolls to final pair).
   await page.goto(baseUrl, { waitUntil: "networkidle" })
   await page.keyboard.press("Tab")
   const activeTag = await page.evaluate(() => document.activeElement?.tagName)
@@ -396,13 +425,40 @@ try {
     )
   }
   let reachedDesktopAudit = false
-  for (let i = 0; i < 100; i++) {
+  let reachedCopyPrompt = false
+  const reachedSectionHrefs: Array<string> = []
+  for (let i = 0; i < 120; i++) {
     await page.keyboard.press("Tab")
-    const activeId = await page.evaluate(() => document.activeElement?.id ?? "")
-    if (activeId === "desktop-audit") {
+    const info = await page.evaluate(() => {
+      const el = document.activeElement
+      return {
+        id: el?.id ?? "",
+        testId: el?.getAttribute("data-testid") ?? "",
+        inSectionNav: el?.closest("#section-nav") !== null,
+        href: el?.getAttribute("href") ?? ""
+      }
+    })
+    if (info.testId === "copy-agent-prompt") reachedCopyPrompt = true
+    if (info.inSectionNav && info.href.length > 0) {
+      reachedSectionHrefs.push(info.href)
+    }
+    if (info.id === "desktop-audit") {
       reachedDesktopAudit = true
       break
     }
+  }
+  if (!reachedCopyPrompt) {
+    throw new Error(
+      "Expected ordinary desktop Tab order to reach Copy agent prompt button (#34)"
+    )
+  }
+  if (
+    reachedSectionHrefs.join(",") !==
+    "#section-basics,#section-forms,#section-selection,#section-overlays"
+  ) {
+    throw new Error(
+      `Expected Tab order to traverse all 4 #section-nav links, got ${JSON.stringify(reachedSectionHrefs)}`
+    )
   }
   if (!reachedDesktopAudit) {
     throw new Error(
@@ -422,6 +478,301 @@ try {
     undefined,
     { timeout: 5000 }
   )
+
+  // #34 Copy agent prompt: exact formatAgentPrompt output for default and switched URL presets,
+  // visible confirmation, and polite live-region announcement.
+  const verifyCopyAgentPrompt = async (expectedCode: string) => {
+    const expectedPrompt = formatAgentPrompt({ preset: expectedCode })
+    if (!expectedPrompt.includes("bun add effect-ui-extra@")) {
+      throw new Error(
+        `Expected formatAgentPrompt to include npm install line from #30, got: ${expectedPrompt.slice(0, 200)}`
+      )
+    }
+    await page.locator('[data-testid="copy-agent-prompt"]').click()
+    await page
+      .locator('[data-testid="agent-prompt-confirmation"]')
+      .waitFor({ state: "visible", timeout: 5000 })
+    const confirmationText =
+      (await page
+        .locator('[data-testid="agent-prompt-confirmation"]')
+        .textContent()) ?? ""
+    if (!confirmationText.includes(expectedCode)) {
+      throw new Error(
+        `Expected visible confirmation for ${expectedCode}, got "${confirmationText}"`
+      )
+    }
+    const copyStatusText =
+      (await page.locator('[data-testid="copy-status"]').textContent()) ?? ""
+    if (
+      !copyStatusText.includes(
+        `Copied agent setup prompt for ${expectedCode} to clipboard.`
+      )
+    ) {
+      throw new Error(
+        `Expected polite live region to announce agent prompt copy for ${expectedCode}, got "${copyStatusText}"`
+      )
+    }
+    const clipboardText = await readClipboard()
+    if (clipboardText !== expectedPrompt) {
+      throw new Error(
+        `Clipboard text mismatch for ${expectedCode}: got ${clipboardText.length} chars, expected ${expectedPrompt.length} chars`
+      )
+    }
+  }
+
+  await verifyCopyAgentPrompt("v1-vega-neutral-default-md")
+  await page.getByRole("button", { name: "sera", exact: true }).click()
+  await page.getByRole("button", { name: "emerald", exact: true }).click()
+  await verifyCopyAgentPrompt("v1-sera-neutral-emerald-md")
+  // Restore default preset for downstream checks
+  await page.getByRole("button", { name: "vega", exact: true }).click()
+  await page.getByRole("button", { name: "default", exact: true }).click()
+
+  // #34 Fluid hover section navigation: #20 CSS-only contract (gapless, highlight last child),
+  // rest state, forward & reverse hover glides, mid-gap hover, forward & reverse Tab focus,
+  // and reduced-motion 0-frame jump in both directions.
+  const navLit = (targetPage: Page): Promise<string> =>
+    targetPage.evaluate(() => {
+      for (const a of document.getAnimations()) a.finish()
+      const nav = document.getElementById("section-nav")
+      const hl = nav?.querySelector<HTMLElement>("[data-fluid-hover-highlight]")
+      if (nav === null || hl === null || hl === undefined) return "missing"
+      if (Number(getComputedStyle(hl).opacity) < 0.5) return "hidden"
+      const h = hl.getBoundingClientRect()
+      const style = getComputedStyle(nav)
+      const ix =
+        parseFloat(style.getPropertyValue("--eui-fluid-hover-inset-inline")) ||
+        0
+      const iy =
+        parseFloat(style.getPropertyValue("--eui-fluid-hover-inset-block")) || 0
+      for (const a of nav.querySelectorAll("a")) {
+        const r = a.getBoundingClientRect()
+        const near = (x: number, y: number) => Math.abs(x - y) <= 1.5
+        if (
+          near(h.left, r.left + ix) &&
+          near(h.right, r.right - ix) &&
+          near(h.top, r.top + iy) &&
+          near(h.bottom, r.bottom - iy)
+        ) {
+          return a.textContent?.trim() ?? ""
+        }
+      }
+      return "elsewhere"
+    })
+
+  const navLinkCenter = (targetPage: Page, href: string) =>
+    targetPage.evaluate((h) => {
+      const a = document.querySelector<HTMLElement>(
+        `#section-nav a[href="${h}"]`
+      )
+      if (a === null) throw new Error(`Missing #section-nav a[href="${h}"]`)
+      const r = a.getBoundingClientRect()
+      return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }
+    }, href)
+
+  const measureNavHop = async (
+    targetPage: Page,
+    fromHref: string,
+    toHref: string,
+    expectedEndLabel: string
+  ): Promise<{ readonly frames: number; readonly endLit: string }> => {
+    const from = await navLinkCenter(targetPage, fromHref)
+    const to = await navLinkCenter(targetPage, toHref)
+    await targetPage.mouse.move(from.x, from.y)
+    await navLit(targetPage)
+    await targetPage.evaluate(() => {
+      const hl = document.querySelector(
+        "#section-nav [data-fluid-hover-highlight]"
+      )
+      const t0 = performance.now()
+      document.body.dataset.fluidXs = ""
+      const step = () => {
+        if (hl !== null) {
+          document.body.dataset.fluidXs += ` ${Math.round(hl.getBoundingClientRect().left)}`
+        }
+        if (performance.now() - t0 < 500) requestAnimationFrame(step)
+      }
+      requestAnimationFrame(step)
+    })
+    await targetPage.waitForTimeout(30)
+    await targetPage.mouse.move(to.x, to.y)
+    await targetPage.waitForTimeout(550)
+    const xs = (
+      await targetPage.evaluate(() => document.body.dataset.fluidXs ?? "")
+    )
+      .trim()
+      .split(/\s+/)
+      .filter((s) => s.length > 0)
+      .map(Number)
+    const start = xs[0] ?? 0
+    const end = xs.at(-1) ?? 0
+    const lo = Math.min(start, end)
+    const hi = Math.max(start, end)
+    const intermediate = new Set(xs.filter((x) => x > lo && x < hi)).size
+    const endLit = await navLit(targetPage)
+    if (endLit !== expectedEndLabel) {
+      throw new Error(
+        `Fluid hover hop ${fromHref} -> ${toHref} ended on "${endLit}", expected "${expectedEndLabel}"`
+      )
+    }
+    return { frames: intermediate, endLit }
+  }
+
+  const parseCssTimeMs = (raw: string): number => {
+    const trimmed = raw.trim()
+    if (trimmed.endsWith("ms")) return Number.parseFloat(trimmed)
+    if (trimmed.endsWith("s")) return Number.parseFloat(trimmed) * 1000
+    return Number.NaN
+  }
+
+  // Verify #20 DOM & gapless layout contract
+  const navContract = await page.evaluate(() => {
+    const nav = document.getElementById("section-nav")
+    if (nav === null) return null
+    const cs = getComputedStyle(nav)
+    const last = nav.lastElementChild
+    return {
+      hasFluidHover: nav.hasAttribute("data-fluid-hover"),
+      lastIsHighlight:
+        last?.hasAttribute("data-fluid-hover-highlight") ?? false,
+      lastAriaHidden: last?.getAttribute("aria-hidden") ?? "",
+      gap: cs.columnGap,
+      pad: `${cs.paddingTop}/${cs.paddingRight}/${cs.paddingBottom}/${cs.paddingLeft}`,
+      insetX: parseFloat(cs.getPropertyValue("--eui-fluid-hover-inset-inline")),
+      insetY: parseFloat(cs.getPropertyValue("--eui-fluid-hover-inset-block")),
+      glide: cs.getPropertyValue("--eui-fluid-hover-glide").trim()
+    }
+  })
+  if (
+    navContract === null ||
+    !navContract.hasFluidHover ||
+    !navContract.lastIsHighlight ||
+    navContract.lastAriaHidden !== "true" ||
+    (navContract.gap !== "0px" && navContract.gap !== "normal") ||
+    navContract.pad !== "0px/0px/0px/0px" ||
+    !(navContract.insetX > 0) ||
+    !(navContract.insetY > 0) ||
+    Math.abs(parseCssTimeMs(navContract.glide) - 376) > 1
+  ) {
+    throw new Error(
+      `Fluid hover #20 contract failed: ${JSON.stringify(navContract)}`
+    )
+  }
+
+  // At rest (pointer outside nav), highlight sits on aria-current="location" (Basics)
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.mouse.move(5, 5)
+  const restLit = await navLit(page)
+  if (restLit !== "Basics") {
+    throw new Error(
+      `Expected #section-nav rest highlight on Basics, got "${restLit}"`
+    )
+  }
+
+  // Forward AND reverse hover glide hops independently capture intermediate frames
+  const forwardHop = await measureNavHop(
+    page,
+    "#section-basics",
+    "#section-overlays",
+    "Overlays"
+  )
+  if (forwardHop.frames < 2) {
+    throw new Error(
+      `Expected forward fluid hover glide (Basics -> Overlays) >= 2 intermediate frames, got ${forwardHop.frames}`
+    )
+  }
+  const reverseHop = await measureNavHop(
+    page,
+    "#section-overlays",
+    "#section-basics",
+    "Basics"
+  )
+  if (reverseHop.frames < 2) {
+    throw new Error(
+      `Expected reverse fluid hover glide (Overlays -> Basics) >= 2 intermediate frames, got ${reverseHop.frames}`
+    )
+  }
+
+  // Mid-gap hover between Forms and Selection keeps highlight active (never hidden/elsewhere)
+  const midGap = await page.evaluate(() => {
+    const forms = document.querySelector(
+      '#section-nav a[href="#section-forms"]'
+    )
+    const sel = document.querySelector(
+      '#section-nav a[href="#section-selection"]'
+    )
+    if (forms === null || sel === null) return null
+    const fr = forms.getBoundingClientRect()
+    const sr = sel.getBoundingClientRect()
+    return { x: (fr.right + sr.left) / 2, y: (fr.top + fr.bottom) / 2 }
+  })
+  if (midGap === null) throw new Error("Missing Forms/Selection nav links")
+  await page.mouse.move(midGap.x, midGap.y)
+  const gapLit = await navLit(page)
+  if (gapLit !== "Forms" && gapLit !== "Selection") {
+    throw new Error(
+      `Expected gapless hover between Forms and Selection to light Forms or Selection, got "${gapLit}"`
+    )
+  }
+
+  // Keyboard Tab forward and Shift+Tab reverse move the single highlight between items
+  await page.mouse.move(5, 5)
+  await page.locator('[data-testid="copy-agent-prompt"]').focus()
+  for (const label of ["Basics", "Forms", "Selection", "Overlays"]) {
+    await page.keyboard.press("Tab")
+    const got = await navLit(page)
+    if (got !== label) {
+      throw new Error(
+        `Expected Tab into #section-nav to light "${label}", got "${got}"`
+      )
+    }
+  }
+  for (const label of ["Selection", "Forms", "Basics"]) {
+    await page.keyboard.press("Shift+Tab")
+    const got = await navLit(page)
+    if (got !== label) {
+      throw new Error(
+        `Expected Shift+Tab in #section-nav to light "${label}", got "${got}"`
+      )
+    }
+  }
+
+  // Reduced motion: #20 sets --eui-fluid-hover-glide: 0s!important and both forward & reverse hops jump with 0 frames
+  const reducedCtx = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    reducedMotion: "reduce"
+  })
+  const reducedPage = await reducedCtx.newPage()
+  await reducedPage.goto(baseUrl, { waitUntil: "networkidle" })
+  const reducedGlide = await reducedPage.evaluate(() => {
+    const nav = document.getElementById("section-nav")
+    return nav === null
+      ? ""
+      : getComputedStyle(nav).getPropertyValue("--eui-fluid-hover-glide").trim()
+  })
+  if (parseCssTimeMs(reducedGlide) !== 0) {
+    throw new Error(
+      `Expected --eui-fluid-hover-glide to be 0ms under prefers-reduced-motion: reduce, got "${reducedGlide}"`
+    )
+  }
+  const reducedForward = await measureNavHop(
+    reducedPage,
+    "#section-basics",
+    "#section-overlays",
+    "Overlays"
+  )
+  const reducedReverse = await measureNavHop(
+    reducedPage,
+    "#section-overlays",
+    "#section-basics",
+    "Basics"
+  )
+  if (reducedForward.frames !== 0 || reducedReverse.frames !== 0) {
+    throw new Error(
+      `Expected 0 intermediate frames under reduced motion, got forward=${reducedForward.frames} reverse=${reducedReverse.frames}`
+    )
+  }
+  await reducedCtx.close()
 
   // Live accessibility checks (#33 + B1-B3): lazy-loaded on panel open, 0 violations across all 14 badges
   // (derived from AUDITED_SPECIMEN_IDS + verified against every interactive gallery figure),
@@ -1410,6 +1761,35 @@ try {
           path: join(shotsDir, `forced-${scheme}-switch-on.png`)
         })
       }
+
+      // #34 forced-colors check on #section-nav: active link differs visually from inactive links
+      const forcedNavStyles = await forcedStatePage.evaluate(() => {
+        const current = document.querySelector<HTMLElement>(
+          '#section-nav a[aria-current="location"]'
+        )
+        const other = document.querySelector<HTMLElement>(
+          '#section-nav a[href="#section-overlays"]'
+        )
+        if (current === null || other === null) return null
+        const cs = getComputedStyle(current)
+        const os = getComputedStyle(other)
+        return {
+          currentBg: cs.backgroundColor,
+          currentColor: cs.color,
+          otherBg: os.backgroundColor,
+          otherColor: os.color
+        }
+      })
+      if (
+        forcedNavStyles === null ||
+        forcedNavStyles.currentBg === forcedNavStyles.otherBg ||
+        forcedNavStyles.currentColor === forcedNavStyles.otherColor
+      ) {
+        throw new Error(
+          `Expected forced-colors (${scheme}) active #section-nav link to differ visually from inactive link, got ${JSON.stringify(forcedNavStyles)}`
+        )
+      }
+
       await forcedStateCtx.close()
     }
 

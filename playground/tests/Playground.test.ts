@@ -15,6 +15,7 @@ import {
 } from "effect-ui-extra/a11y"
 import { checkServer } from "effect-ui-extra/page"
 import {
+  formatAgentPrompt,
   generateShadcnCss,
   shadcnContrastPairs,
   shadcnTheme
@@ -23,9 +24,13 @@ import { GlobalWindow } from "happy-dom"
 import { auditSpecimen, runLiveA11yAudit } from "../src/a11yRunner.ts"
 import { A11yAuditRunner } from "../src/a11yTypes.ts"
 import type { A11yReport } from "../src/a11yTypes.ts"
-import { App } from "../src/App.ts"
+import { App, ClipboardWriter } from "../src/App.ts"
 import { Input } from "../src/components/ui/input.ts"
-import { AUDITED_SPECIMEN_IDS, GALLERY_SPECIMENS } from "../src/specimens.ts"
+import {
+  AUDITED_SPECIMEN_IDS,
+  GALLERY_SECTIONS,
+  GALLERY_SPECIMENS
+} from "../src/specimens.ts"
 import {
   auditFor,
   codeOf,
@@ -599,6 +604,216 @@ describe("preset playground", () => {
     }).pipe(Effect.scoped, Effect.provide(TestLayer))
 
     await Effect.runPromise(program)
+  })
+
+  it("renders gapless fluid-hover section navigation with highlight last child and updates aria-current (#34)", async () => {
+    const program = Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(App, {
+        spec: DEFAULT_SPEC,
+        mode: "light",
+        notice: null
+      })
+
+      const nav = findByAttr(play.root.container, "id", "section-nav")
+      expect(nav).toBeDefined()
+      if (nav === undefined) throw new Error("Expected #section-nav")
+      expect(nav.attrs["data-fluid-hover"]).toBe("")
+      expect(nav.attrs["aria-label"]).toBe("Component sections")
+
+      const navElements = nav.children.filter((child) =>
+        Predicate.isTagged(child, "Element")
+      )
+      expect(navElements.length).toBe(GALLERY_SECTIONS.length + 1)
+
+      // Highlight span MUST be the container's last child per #20 contract
+      const lastChild = navElements.at(-1)
+      expect(lastChild?.tag).toBe("span")
+      expect(lastChild?.attrs["data-fluid-hover-highlight"]).toBe("")
+      expect(lastChild?.attrs["aria-hidden"]).toBe("true")
+
+      // Each nav link points to a matching gallery section; Basics starts active
+      for (const section of GALLERY_SECTIONS) {
+        const link = findByAttr(nav, "href", `#section-${section.id}`)
+        expect(link).toBeDefined()
+        if (section.id === "basics") {
+          expect(link?.attrs["aria-current"]).toBe("location")
+        } else {
+          expect(link?.attrs["aria-current"]).toBeUndefined()
+        }
+        expect(
+          findByAttr(play.root.container, "id", `section-${section.id}`)
+        ).toBeDefined()
+      }
+
+      // Clicking Overlays updates aria-current="location"
+      yield* play.click(
+        Locator.and(Locator.tag("a"), Locator.attr("href", "#section-overlays"))
+      )
+      const updatedNav = findByAttr(play.root.container, "id", "section-nav")
+      if (updatedNav === undefined) throw new Error("Expected #section-nav")
+      expect(
+        findByAttr(updatedNav, "href", "#section-overlays")?.attrs[
+          "aria-current"
+        ]
+      ).toBe("location")
+      expect(
+        findByAttr(updatedNav, "href", "#section-basics")?.attrs["aria-current"]
+      ).toBeUndefined()
+
+      yield* checkAccessibleNames(play)
+    }).pipe(Effect.scoped, Effect.provide(TestLayer))
+
+    await Effect.runPromise(program)
+  })
+
+  it("copies exact formatAgentPrompt output for default and switched presets with visible confirmation and live announcement (#34)", async () => {
+    const written: Array<string> = []
+    const successProgram = Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(App, {
+        spec: DEFAULT_SPEC,
+        mode: "light",
+        notice: null
+      }).pipe(
+        Effect.provideService(ClipboardWriter, (text) =>
+          Effect.sync(() => {
+            written.push(text)
+          })
+        )
+      )
+
+      const defaultCode = codeOf(DEFAULT_SPEC)
+      const expectedDefaultPrompt = formatAgentPrompt({ preset: defaultCode })
+      expect(expectedDefaultPrompt).toContain("bun add effect-ui-extra@")
+
+      yield* play.click(Locator.testId("copy-agent-prompt"))
+      expect(written).toEqual([expectedDefaultPrompt])
+
+      const promptBtn = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-agent-prompt"
+      )
+      if (promptBtn === undefined) {
+        throw new Error("Expected copy-agent-prompt button")
+      }
+      expect(textContent(promptBtn)).toBe("Prompt copied")
+
+      const confirmation = findByAttr(
+        play.root.container,
+        "data-testid",
+        "agent-prompt-confirmation"
+      )
+      if (confirmation === undefined) {
+        throw new Error("Expected visible agent-prompt-confirmation")
+      }
+      expect(textContent(confirmation)).toContain(defaultCode)
+
+      const copyStatus = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-status"
+      )
+      if (copyStatus === undefined) {
+        throw new Error("Expected copy-status live region")
+      }
+      expect(copyStatus.attrs["role"]).toBe("status")
+      expect(copyStatus.attrs["aria-live"]).toBe("polite")
+      expect(textContent(copyStatus)).toContain(
+        `Copied agent setup prompt for ${defaultCode} to clipboard.`
+      )
+
+      // Switch preset to sera + emerald: confirmation clears, next copy matches switched preset's formatter output
+      yield* play.click(
+        Locator.and(
+          Locator.tag("button"),
+          Locator.text("sera", { exact: true })
+        )
+      )
+      yield* play.click(
+        Locator.and(
+          Locator.tag("button"),
+          Locator.text("emerald", { exact: true })
+        )
+      )
+      expect(
+        findByAttr(
+          play.root.container,
+          "data-testid",
+          "agent-prompt-confirmation"
+        )
+      ).toBeUndefined()
+
+      const switchedCode = codeOf({
+        ...DEFAULT_SPEC,
+        style: "sera",
+        accent: "emerald"
+      })
+      const expectedSwitchedPrompt = formatAgentPrompt({ preset: switchedCode })
+      yield* play.click(Locator.testId("copy-agent-prompt"))
+      expect(written).toEqual([expectedDefaultPrompt, expectedSwitchedPrompt])
+
+      const switchedConfirmation = findByAttr(
+        play.root.container,
+        "data-testid",
+        "agent-prompt-confirmation"
+      )
+      if (switchedConfirmation === undefined) {
+        throw new Error("Expected confirmation after switched copy")
+      }
+      expect(textContent(switchedConfirmation)).toContain(switchedCode)
+
+      const switchedStatus = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-status"
+      )
+      if (switchedStatus === undefined) {
+        throw new Error("Expected copy-status live region")
+      }
+      expect(textContent(switchedStatus)).toContain(switchedCode)
+
+      yield* checkAccessibleNames(play)
+    }).pipe(Effect.scoped, Effect.provide(TestLayer))
+
+    await Effect.runPromise(successProgram)
+
+    // Failure branch: rejected clipboard write displays visible failure and announces politely
+    const failureProgram = Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(App, {
+        spec: DEFAULT_SPEC,
+        mode: "light",
+        notice: null
+      }).pipe(
+        Effect.provideService(ClipboardWriter, () =>
+          Effect.fail("clipboard-denied")
+        )
+      )
+      yield* play.click(Locator.testId("copy-agent-prompt"))
+      const confirmation = findByAttr(
+        play.root.container,
+        "data-testid",
+        "agent-prompt-confirmation"
+      )
+      if (confirmation === undefined) {
+        throw new Error("Expected failure confirmation")
+      }
+      expect(textContent(confirmation)).toContain(
+        "Could not copy agent prompt to clipboard."
+      )
+      const copyStatus = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-status"
+      )
+      if (copyStatus === undefined) {
+        throw new Error("Expected copy-status live region")
+      }
+      expect(textContent(copyStatus)).toContain(
+        "Could not copy agent setup prompt to clipboard."
+      )
+    }).pipe(Effect.scoped, Effect.provide(TestLayer))
+
+    await Effect.runPromise(failureProgram)
   })
 
   it("passes checkServer SSR purity in light, dark, and invalid-URL fallback states", async () => {
