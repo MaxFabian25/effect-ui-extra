@@ -27,6 +27,8 @@ import {
   extractAssetPath,
   extractDeployedUrl,
   hasImmutableAssetCacheControl,
+  isTransientPropagationStatus,
+  parseArgs as parseCheckDeployArgs,
   parseMediaType,
   validateImmutableAssetCacheControl
 } from "../scripts/check-deploy.ts"
@@ -569,6 +571,302 @@ describe("playground post-deploy verification (offline HTTP + planted faults, B5
       expect(badRun.exitCode).toBe(1)
     } finally {
       rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("retries only transient propagation errors when --retry-timeout-ms is set and fails fast on deterministic faults or default timeout=0", async () => {
+    for (const transient of [404, 502, 503, 520, 522, 525, 530] as const) {
+      expect(isTransientPropagationStatus(transient)).toBe(true)
+    }
+    for (const deterministic of [200, 301, 302, 403, 500] as const) {
+      expect(isTransientPropagationStatus(deterministic)).toBe(false)
+    }
+
+    expect(parseCheckDeployArgs(["https://example.com"])).toMatchObject({
+      mode: "check",
+      retryTimeoutMs: 0,
+      retryIntervalMs: 3_000
+    })
+    expect(
+      parseCheckDeployArgs([
+        "--require-asset",
+        "--retry-timeout-ms",
+        "45000",
+        "--retry-interval-ms",
+        "3000",
+        "https://example.com"
+      ])
+    ).toMatchObject({
+      mode: "check",
+      requireAsset: true,
+      retryTimeoutMs: 45_000,
+      retryIntervalMs: 3_000
+    })
+    expect(() =>
+      parseCheckDeployArgs(["--retry-interval-ms", "0", "https://example.com"])
+    ).toThrow(/positive integer/)
+    expect(() =>
+      parseCheckDeployArgs([
+        "--extract-url",
+        "deploy.log",
+        "--retry-timeout-ms",
+        "5000"
+      ])
+    ).toThrow(/cannot be combined/)
+
+    const html = (await renderFallbackHtml()).replace(
+      "</head>",
+      '<script type="module" src="/assets/index-AbCd1234.js"></script></head>'
+    )
+    const assetPath = "/assets/index-AbCd1234.js"
+
+    // 1. Asset 404 twice then 200 succeeds when retryTimeoutMs > 0 (API + CLI).
+    let assetHitsApi = 0
+    const sleepsApi: Array<number> = []
+    let nowApi = 1_000
+    await withTempServer(
+      (req) => {
+        const url = new URL(req.url)
+        if (url.pathname === assetPath) {
+          assetHitsApi++
+          if (assetHitsApi <= 2) {
+            return new Response("Not Found", { status: 404 })
+          }
+          return new Response(null, {
+            status: 200,
+            headers: {
+              "content-type": "application/javascript; charset=utf-8",
+              "cache-control": "public, max-age=31536000, immutable"
+            }
+          })
+        }
+        const headers = { "content-type": "text/html; charset=utf-8" }
+        return req.method === "HEAD"
+          ? new Response(null, { status: 200, headers })
+          : new Response(html, { status: 200, headers })
+      },
+      async (baseUrl) => {
+        const res = await checkDeployedPlayground({
+          url: baseUrl,
+          requireAsset: true,
+          retryTimeoutMs: 45_000,
+          retryIntervalMs: 3_000,
+          nowImpl: () => nowApi,
+          sleepImpl: async (ms) => {
+            sleepsApi.push(ms)
+            nowApi += ms
+          }
+        })
+        expect(res.ok).toBe(true)
+        expect(res.attempts).toBe(3)
+        expect(res.assetStatus).toBe(200)
+        expect(sleepsApi).toEqual([3_000, 3_000])
+      }
+    )
+
+    let assetHitsCli = 0
+    await withTempServer(
+      (req) => {
+        const url = new URL(req.url)
+        if (url.pathname === assetPath) {
+          assetHitsCli++
+          if (assetHitsCli <= 2) {
+            return new Response("Not Found", { status: 404 })
+          }
+          return new Response(null, {
+            status: 200,
+            headers: {
+              "content-type": "application/javascript; charset=utf-8",
+              "cache-control": "public, max-age=31536000, immutable"
+            }
+          })
+        }
+        const headers = { "content-type": "text/html; charset=utf-8" }
+        return req.method === "HEAD"
+          ? new Response(null, { status: 200, headers })
+          : new Response(html, { status: 200, headers })
+      },
+      async (baseUrl) => {
+        const cli = await runScriptCli(CHECK_SCRIPT, [
+          "--require-asset",
+          "--retry-timeout-ms",
+          "5000",
+          "--retry-interval-ms",
+          "25",
+          baseUrl
+        ])
+        expect(cli.exitCode).toBe(0)
+        expect(cli.stdout).toContain("DEPLOY_CHECK_OK")
+        expect(cli.stdout).toContain("attempts=3")
+      }
+    )
+
+    // 2. Transient network/DNS throw (ENOTFOUND) twice then 200 succeeds when retryTimeoutMs > 0.
+    let fetchCalls = 0
+    const netSleeps: Array<number> = []
+    let netNow = 0
+    const mockFetch = async (
+      reqUrl: string,
+      init?: RequestInit
+    ): Promise<Response> => {
+      const method = init?.method ?? "GET"
+      if (method === "HEAD" && !reqUrl.includes("/assets/")) {
+        fetchCalls++
+        if (fetchCalls <= 2) {
+          throw new Error(
+            "Unable to connect. Is the computer able to access the url? (ENOTFOUND)"
+          )
+        }
+        return new Response(null, {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" }
+        })
+      }
+      if (reqUrl.includes("/assets/")) {
+        return new Response(null, {
+          status: 200,
+          headers: {
+            "content-type": "application/javascript; charset=utf-8",
+            "cache-control": "public, max-age=31536000, immutable"
+          }
+        })
+      }
+      return new Response(html, {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8" }
+      })
+    }
+
+    const netOk = await checkDeployedPlayground({
+      url: "https://effect-ui-extra.maximilianfabian.dev",
+      requireAsset: true,
+      fetchImpl: mockFetch,
+      retryTimeoutMs: 45_000,
+      retryIntervalMs: 3_000,
+      nowImpl: () => netNow,
+      sleepImpl: async (ms) => {
+        netSleeps.push(ms)
+        netNow += ms
+      }
+    })
+    expect(netOk.ok).toBe(true)
+    expect(netOk.attempts).toBe(3)
+    expect(netSleeps).toEqual([3_000, 3_000])
+
+    // 3. Default retryTimeoutMs=0 fails on attempt 1 on 404 (zero retries).
+    let defaultHits = 0
+    await withTempServer(
+      () => {
+        defaultHits++
+        return new Response("Not Found", { status: 404 })
+      },
+      async (baseUrl) => {
+        const res = await checkDeployedPlayground({ url: baseUrl })
+        expect(res.ok).toBe(false)
+        expect(res.attempts).toBe(1)
+        expect(defaultHits).toBe(1)
+      }
+    )
+
+    // 4. Exhausted retryTimeoutMs stops cleanly once deadline passes.
+    let exhaustNow = 0
+    const exhaustSleeps: Array<number> = []
+    const exhaustRes = await checkDeployedPlayground({
+      url: "https://effect-ui-extra.maximilianfabian.dev",
+      fetchImpl: async () => new Response("Not Found", { status: 404 }),
+      retryTimeoutMs: 7_000,
+      retryIntervalMs: 3_000,
+      nowImpl: () => exhaustNow,
+      sleepImpl: async (ms) => {
+        exhaustSleeps.push(ms)
+        exhaustNow += ms
+      }
+    })
+    expect(exhaustRes.ok).toBe(false)
+    expect(exhaustRes.attempts).toBe(4)
+    expect(exhaustSleeps).toEqual([3_000, 3_000, 1_000])
+
+    // 5. Deterministic faults fail IMMEDIATELY on attempt 1 even when retryTimeoutMs=45_000.
+    const deterministicCases: ReadonlyArray<{
+      readonly label: string
+      readonly handler: (req: Request) => Response
+      readonly expectedError: RegExp
+    }> = [
+      {
+        label: "200 missing marker",
+        handler: (req) => {
+          const headers = { "content-type": "text/html; charset=utf-8" }
+          return req.method === "HEAD"
+            ? new Response(null, { status: 200, headers })
+            : new Response("<!doctype html><html><body>Wrong</body></html>", {
+                status: 200,
+                headers
+              })
+        },
+        expectedError: /Missing required HTML marker/
+      },
+      {
+        label: "bad Cache-Control",
+        handler: (req) => {
+          const url = new URL(req.url)
+          if (url.pathname === assetPath) {
+            return new Response(null, {
+              status: 200,
+              headers: {
+                "content-type": "application/javascript",
+                "cache-control": "public, max-age=60"
+              }
+            })
+          }
+          const headers = { "content-type": "text/html; charset=utf-8" }
+          return req.method === "HEAD"
+            ? new Response(null, { status: 200, headers })
+            : new Response(html, { status: 200, headers })
+        },
+        expectedError: /Invalid Cache-Control/
+      },
+      {
+        label: "301 redirect",
+        handler: () =>
+          new Response(null, { status: 301, headers: { location: "/moved" } }),
+        expectedError: /HTTP 301/
+      },
+      {
+        label: "500 internal error",
+        handler: () =>
+          new Response("boom", {
+            status: 500,
+            headers: { "content-type": "text/html; charset=utf-8" }
+          }),
+        expectedError: /HTTP 500/
+      }
+    ]
+
+    for (const testCase of deterministicCases) {
+      const sleeps: Array<number> = []
+      await withTempServer(testCase.handler, async (baseUrl) => {
+        const res = await checkDeployedPlayground({
+          url: baseUrl,
+          requireAsset: true,
+          retryTimeoutMs: 45_000,
+          retryIntervalMs: 3_000,
+          sleepImpl: async (ms) => {
+            sleeps.push(ms)
+          }
+        })
+        expect({
+          label: testCase.label,
+          ok: res.ok,
+          attempts: res.attempts,
+          sleeps
+        }).toEqual({
+          label: testCase.label,
+          ok: false,
+          attempts: 1,
+          sleeps: []
+        })
+        expect(res.error ?? "").toMatch(testCase.expectedError)
+      })
     }
   })
 })
@@ -1144,6 +1442,7 @@ describe("reconciliation, root-first state listing, reopen-race safety, and work
     })
     expect(ok).toEqual({
       shouldProceed: true,
+      intent: "deploy",
       prNumber: 50,
       headSha: "abc123",
       artifactId: 888,
@@ -1151,6 +1450,71 @@ describe("reconciliation, root-first state listing, reopen-race safety, and work
       reason:
         "Resolved trusted same-repo PR #50 (sha=abc123, artifact=888, size=250000)."
     })
+
+    // Closed same-repo PR resolves to intent: "destroy" with zero artifacts and regardless of head SHA.
+    expect(
+      resolveWorkflowRunPreview({
+        repository: repo,
+        run: {
+          id: 785,
+          path: PREVIEW_BUILD_WORKFLOW_PATH,
+          event: "pull_request",
+          conclusion: "success",
+          head_sha: "closed-run-sha",
+          head_branch: "feat/closed-demo",
+          head_repository: { full_name: repo },
+          pull_requests: [{ number: 52 }]
+        },
+        pulls: [
+          {
+            number: 52,
+            state: "closed",
+            head: {
+              sha: "different-sha",
+              ref: "feat/closed-demo",
+              repo: { full_name: repo }
+            }
+          }
+        ],
+        artifacts: []
+      })
+    ).toEqual({
+      shouldProceed: true,
+      intent: "destroy",
+      prNumber: 52,
+      headSha: "closed-run-sha",
+      artifactId: "",
+      reason: "Resolved closed same-repo PR #52 for immediate preview teardown."
+    })
+
+    // Closed fork PR MUST still be rejected.
+    expect(
+      resolveWorkflowRunPreview({
+        repository: repo,
+        run: {
+          id: 786,
+          path: PREVIEW_BUILD_WORKFLOW_PATH,
+          event: "pull_request",
+          conclusion: "success",
+          head_sha: "closed-fork-sha",
+          head_branch: "feat/fork",
+          head_repository: { full_name: "attacker/effect-ui-extra" },
+          pull_requests: [{ number: 53 }]
+        },
+        pulls: [
+          {
+            number: 53,
+            state: "closed",
+            head: {
+              sha: "closed-fork-sha",
+              ref: "feat/fork",
+              repo: { full_name: "attacker/effect-ui-extra" }
+            }
+          }
+        ],
+        artifacts: []
+      }).shouldProceed
+    ).toBe(false)
 
     // R3-1: run associated with #42 whose head moved MUST skip (never route to #2 sharing old SHA!).
     expect(
@@ -1453,6 +1817,34 @@ describe("reconciliation, root-first state listing, reopen-race safety, and work
       }).action
     ).toBe("skip-stale")
     expect(
+      decidePreviewDeploy({
+        isSameRepo: true,
+        prState: "open",
+        builtHeadSha: "sha-1",
+        liveHeadSha: "sha-1",
+        intent: "destroy"
+      }).action
+    ).toBe("skip-reopened")
+    const reopenedCli = await runScriptCli(RECONCILE_SCRIPT, [
+      "preview-deploy",
+      "--same-repo",
+      "true",
+      "--pr-state",
+      "open",
+      "--built-head-sha",
+      "sha-1",
+      "--live-head-sha",
+      "sha-1",
+      "--intent",
+      "destroy"
+    ])
+    expect(reopenedCli.exitCode).toBe(0)
+    // oxlint-disable-next-line anti-slop/require-excess-property-error -- preview-deploy decision JSON also includes reason
+    const reopenedParsed = Schema.decodeUnknownSync(
+      Schema.Struct({ action: Schema.String })
+    )(JSON.parse(reopenedCli.stdout))
+    expect(reopenedParsed.action).toBe("skip-reopened")
+    expect(
       decidePreviewDestroy({
         isSameRepo: true,
         prState: "closed",
@@ -1565,6 +1957,7 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
     ),
     environment: Schema.optional(Schema.String),
     permissions: Schema.Record(Schema.String, Schema.String),
+    outputs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
     concurrency: Schema.optional(
       Schema.Struct({
         group: Schema.String,
@@ -1610,9 +2003,6 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
         workflow_run: Schema.Struct({
           workflows: Schema.Array(Schema.String),
           types: Schema.Array(Schema.String)
-        }),
-        pull_request_target: Schema.Struct({
-          types: Schema.Array(Schema.String)
         })
       }),
       permissions: Schema.Record(Schema.String, Schema.String),
@@ -1620,26 +2010,49 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
         "deploy-prod": Job,
         "resolve-preview-pr": Job,
         "deploy-preview": Job,
-        "destroy-preview": Job,
         "discover-sweep-previews": Job,
         "sweep-preview-stage": Job
       })
     })
   )(deployYamlRaw)
 
-  it("isolates untrusted PR builds in playground-preview-build.yml with zero secrets and zero pull_request trigger in playground-deploy.yml (R2-1)", () => {
+  it("isolates untrusted PR builds in playground-preview-build.yml with zero secrets, handles PR close via workflow_run without pull_request_target, and passes bounded edge retry flags on both verify steps", () => {
     expect(buildWorkflow.name).toBe("Playground Preview Build")
+    expect(buildWorkflow.on.pull_request.types).toEqual([
+      "opened",
+      "synchronize",
+      "reopened",
+      "closed"
+    ])
     expect(buildWorkflow.jobs["build-preview"].environment).toBeUndefined()
     const buildJson = JSON.stringify(buildWorkflow)
     expect(buildJson).not.toContain("CLOUDFLARE_")
     expect(buildJson).not.toContain("secrets.")
 
-    // Credentialed deploy workflow MUST NOT have a pull_request trigger!
+    // Closed PRs run only the lightweight no-op signal step; all build/upload steps are gated on != 'closed'.
+    const buildSteps = buildWorkflow.jobs["build-preview"].steps
+    const closeSignalSteps = buildSteps.filter(
+      (step) => step.if === "github.event.action == 'closed'"
+    )
+    expect(closeSignalSteps.length).toBe(1)
+    const nonCloseSteps = buildSteps.filter(
+      (step) => step.if !== "github.event.action == 'closed'"
+    )
+    expect(nonCloseSteps.length).toBeGreaterThan(0)
+    for (const step of nonCloseSteps) {
+      expect(step.if).toBe("github.event.action != 'closed'")
+    }
+
+    // Credentialed deploy workflow MUST NOT have pull_request or pull_request_target triggers or a separate destroy-preview job.
     expect(Object.hasOwn(deployWorkflow.on, "pull_request")).toBe(false)
+    expect(Object.hasOwn(deployWorkflow.on, "pull_request_target")).toBe(false)
+    expect(Object.hasOwn(deployWorkflow.jobs, "destroy-preview")).toBe(false)
     expect(deployWorkflow.on.workflow_run.workflows).toEqual([
       "Playground Preview Build"
     ])
-    expect(deployWorkflow.on.pull_request_target.types).toEqual(["closed"])
+    expect(deployWorkflow.jobs["resolve-preview-pr"].outputs?.intent).toBe(
+      "${{ steps.resolve.outputs.intent }}"
+    )
 
     // Pin all actions across both workflows by 40-char SHA and enforce persist-credentials: false.
     const allJobs = {
@@ -1663,19 +2076,35 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
       }
     }
 
-    // Trusted deploy/destroy/sweep jobs MUST check out refs/heads/main, never call actions/download-artifact,
-    // use bounded preview-artifact download, and never combine gh api --slurp --jq (R2-1, R2-2, R3-2, R3-5).
+    // Trusted deploy/sweep jobs MUST check out refs/heads/main, never call actions/download-artifact,
+    // use bounded preview-artifact download, pass --intent to preview-deploy, and pass bounded edge retry flags.
     const deployJson = JSON.stringify(deployWorkflow)
     expect(deployJson).not.toContain("actions/download-artifact")
     expect(deployJson).toContain("preview-artifact.ts download")
     expect(deployJson).not.toContain("--slurp --jq")
     expect(deployJson).toContain("gh api --paginate --slurp")
     expect(deployJson).toContain("reconcile-preview.ts discover-sweep")
+    const reconcileStep = deployWorkflow.jobs["deploy-preview"].steps.find(
+      (s) => s.id === "reconcile"
+    )
+    expect(reconcileStep?.run).toContain('--intent "$INTENT"')
+
+    const prodVerifyStep = deployWorkflow.jobs["deploy-prod"].steps.find(
+      (s) => s.name === "Verify deployed production playground"
+    )
+    expect(prodVerifyStep?.run).toContain(
+      "--retry-timeout-ms 45000 --retry-interval-ms 3000"
+    )
+    const previewVerifyStep = deployWorkflow.jobs["deploy-preview"].steps.find(
+      (s) => s.name === "Verify deployed PR preview"
+    )
+    expect(previewVerifyStep?.run).toContain(
+      "--retry-timeout-ms 45000 --retry-interval-ms 3000"
+    )
 
     for (const jobName of [
       "resolve-preview-pr",
       "deploy-preview",
-      "destroy-preview",
       "discover-sweep-previews",
       "sweep-preview-stage"
     ] as const) {
@@ -1697,7 +2126,6 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
       JSON.stringify(deployWorkflow.jobs["resolve-preview-pr"])
     ).not.toContain("CLOUDFLARE_")
     expect(deployWorkflow.jobs["deploy-preview"].environment).toBe("preview")
-    expect(deployWorkflow.jobs["destroy-preview"].environment).toBe("preview")
     expect(deployWorkflow.jobs["discover-sweep-previews"].environment).toBe(
       "preview"
     )
@@ -1705,10 +2133,7 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
       "preview"
     )
 
-    // Explicit pull-requests: read on close and sweep jobs (R2-4, N4).
-    expect(
-      deployWorkflow.jobs["destroy-preview"].permissions["pull-requests"]
-    ).toBe("read")
+    // Explicit pull-requests: read on sweep jobs (R2-4, N4).
     expect(
       deployWorkflow.jobs["discover-sweep-previews"].permissions[
         "pull-requests"
@@ -1718,12 +2143,9 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
       deployWorkflow.jobs["sweep-preview-stage"].permissions["pull-requests"]
     ).toBe("read")
 
-    // deploy-preview, destroy-preview, AND sweep-preview-stage all serialize on playground-pr-<number> (R2-4).
+    // deploy-preview AND sweep-preview-stage both serialize on playground-pr-<number> (R2-4).
     expect(deployWorkflow.jobs["deploy-preview"].concurrency?.group).toBe(
       "playground-pr-${{ needs.resolve-preview-pr.outputs.pr_number }}"
-    )
-    expect(deployWorkflow.jobs["destroy-preview"].concurrency?.group).toBe(
-      "playground-pr-${{ github.event.pull_request.number }}"
     )
     expect(deployWorkflow.jobs["sweep-preview-stage"].concurrency?.group).toBe(
       "playground-pr-${{ matrix.pr_number }}"
@@ -1731,7 +2153,6 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
     for (const jobName of [
       "deploy-prod",
       "deploy-preview",
-      "destroy-preview",
       "discover-sweep-previews",
       "sweep-preview-stage"
     ] as const) {
@@ -1753,14 +2174,13 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
     expect(prodSteps[guardIdx]?.run).toContain("git rev-parse HEAD")
   })
 
-  it("replays exact job if-guards across main, branch/tag dispatches, workflow_run, pull_request_target, forks, and flag off (R2-1, B2)", () => {
+  it("replays exact job if-guards across main, branch/tag dispatches, workflow_run, pull_request close, forks, and flag off (R2-1, B2)", () => {
     interface EventCtx {
       readonly ref: string
       readonly eventName:
         | "push"
         | "workflow_dispatch"
         | "pull_request"
-        | "pull_request_target"
         | "workflow_run"
         | "schedule"
       readonly action?: string
@@ -1868,7 +2288,7 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
       }
     }
 
-    // Fork workflow_run and fork pull_request_target are both rejected (R2-1).
+    // Fork workflow_run and fork pull_request close are both rejected (R2-1).
     expect(
       evalJobIf(deployWorkflow.jobs["resolve-preview-pr"].if, {
         ref: "refs/heads/main",
@@ -1881,9 +2301,9 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
       })
     ).toBe(false)
     expect(
-      evalJobIf(deployWorkflow.jobs["destroy-preview"].if, {
-        ref: "refs/heads/main",
-        eventName: "pull_request_target",
+      evalJobIf(buildWorkflow.jobs["build-preview"].if, {
+        ref: "refs/pull/99/merge",
+        eventName: "pull_request",
         action: "closed",
         headRepo: "attacker/effect-ui-extra",
         repo,
@@ -1891,7 +2311,7 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
       })
     ).toBe(false)
 
-    // Same-repo workflow_run (success) and pull_request_target (closed) on main match cleanly.
+    // Same-repo workflow_run (success) on main and same-repo pull_request (closed) match cleanly.
     expect(
       evalJobIf(deployWorkflow.jobs["resolve-preview-pr"].if, {
         ref: "refs/heads/main",
@@ -1904,9 +2324,9 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
       })
     ).toBe(true)
     expect(
-      evalJobIf(deployWorkflow.jobs["destroy-preview"].if, {
-        ref: "refs/heads/main",
-        eventName: "pull_request_target",
+      evalJobIf(buildWorkflow.jobs["build-preview"].if, {
+        ref: "refs/pull/52/merge",
+        eventName: "pull_request",
         action: "closed",
         headRepo: repo,
         repo,

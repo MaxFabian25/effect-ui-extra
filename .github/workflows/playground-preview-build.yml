@@ -2,7 +2,7 @@ name: Playground Preview Build
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, closed]
 
 permissions:
   contents: read
@@ -16,22 +16,34 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Signal PR close for workflow_run teardown
+        if: github.event.action == 'closed'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          echo "PR #${PR_NUMBER} closed; delegating preview teardown to Playground Deploy via workflow_run."
+
+      - if: github.event.action != 'closed'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - if: github.event.action != 'closed'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.5"
 
       - name: Install dependencies
+        if: github.event.action != 'closed'
         run: bun install --frozen-lockfile
 
       - name: Build playground static assets
+        if: github.event.action != 'closed'
         working-directory: playground
         run: bun run build
 
       - name: Stage static files without untrusted _headers
+        if: github.event.action != 'closed'
         working-directory: playground
         run: |
           STAGE_DIR="${RUNNER_TEMP}/playground-preview-upload"
@@ -41,6 +53,7 @@ jobs:
           cp dist/assets/* "${STAGE_DIR}/assets/"
 
       - name: Upload static preview artifact
+        if: github.event.action != 'closed'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playground-preview-dist

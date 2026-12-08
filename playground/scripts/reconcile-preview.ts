@@ -49,6 +49,7 @@ export const decideProdDeploy = (input: {
 export type PreviewDeployDecision =
   | { readonly action: "deploy"; readonly reason: string }
   | { readonly action: "destroy"; readonly reason: string }
+  | { readonly action: "skip-reopened"; readonly reason: string }
   | { readonly action: "skip-stale"; readonly reason: string }
   | { readonly action: "skip-fork"; readonly reason: string }
 
@@ -57,6 +58,7 @@ export const decidePreviewDeploy = (input: {
   readonly prState: "open" | "closed"
   readonly builtHeadSha: string
   readonly liveHeadSha: string
+  readonly intent?: "deploy" | "destroy"
 }): PreviewDeployDecision => {
   if (!input.isSameRepo) {
     return {
@@ -69,7 +71,14 @@ export const decidePreviewDeploy = (input: {
     return {
       action: "destroy",
       reason:
-        "Pull request closed before preview deploy ran; reconciling with destroy."
+        "Pull request is closed; reconciling by destroying any recorded preview stage."
+    }
+  }
+  if (input.intent === "destroy") {
+    return {
+      action: "skip-reopened",
+      reason:
+        "Pull request reopened before close teardown acquired the lock; skipping teardown so the reopen deploy reconciles."
     }
   }
   if (input.builtHeadSha !== input.liveHeadSha) {
@@ -507,10 +516,19 @@ export interface WorkflowArtifactSummary {
 export type ResolvedWorkflowRunPreview =
   | {
       readonly shouldProceed: true
+      readonly intent: "deploy"
       readonly prNumber: number
       readonly headSha: string
       readonly artifactId: number
       readonly artifactSizeBytes: number
+      readonly reason: string
+    }
+  | {
+      readonly shouldProceed: true
+      readonly intent: "destroy"
+      readonly prNumber: number
+      readonly headSha: string
+      readonly artifactId: ""
       readonly reason: string
     }
   | { readonly shouldProceed: false; readonly reason: string }
@@ -518,8 +536,11 @@ export type ResolvedWorkflowRunPreview =
 /**
  * Strictly binds the upstream workflow path and derives exactly one same-repo
  * PR from GitHub's `workflow_run.pull_requests` association (never guessing a
- * different PR by SHA or branch name, R3-1) and rejects over-limit artifact
- * metadata before transfer (R3-2).
+ * different PR by SHA or branch name, R3-1). For closed PRs, emits
+ * `intent: "destroy"` without requiring an uploaded artifact so PR-close
+ * teardown runs immediately over `workflow_run` without `pull_request_target`.
+ * For open PRs, requires exact live `head.sha` parity and rejects over-limit
+ * artifact metadata before transfer (R3-2).
  */
 export const resolveWorkflowRunPreview = (input: {
   readonly repository: string
@@ -596,6 +617,18 @@ export const resolveWorkflowRunPreview = (input: {
       reason: `Refusing associated PR #${associatedNumber}: head repository '${matchedPr.head.repo?.full_name ?? "<none>"}' does not match '${input.repository}'.`
     }
   }
+
+  if (matchedPr.state === "closed") {
+    return {
+      shouldProceed: true,
+      intent: "destroy",
+      prNumber: matchedPr.number,
+      headSha: input.run.head_sha,
+      artifactId: "",
+      reason: `Resolved closed same-repo PR #${matchedPr.number} for immediate preview teardown.`
+    }
+  }
+
   if (matchedPr.head.sha !== input.run.head_sha) {
     return {
       shouldProceed: false,
@@ -627,6 +660,7 @@ export const resolveWorkflowRunPreview = (input: {
 
   return {
     shouldProceed: true,
+    intent: "deploy",
     prNumber: matchedPr.number,
     headSha: input.run.head_sha,
     artifactId: artifact.id,
@@ -783,11 +817,16 @@ if (import.meta.main) {
       if (stateRaw !== "open" && stateRaw !== "closed") {
         throw new Error(`Invalid --pr-state: ${stateRaw}`)
       }
+      const intentRaw = getOptionalFlag(rest, "--intent") ?? "deploy"
+      if (intentRaw !== "deploy" && intentRaw !== "destroy") {
+        throw new Error(`Invalid --intent: ${intentRaw}`)
+      }
       const decision = decidePreviewDeploy({
         isSameRepo: getFlag(rest, "--same-repo") === "true",
         prState: stateRaw,
         builtHeadSha: getFlag(rest, "--built-head-sha"),
-        liveHeadSha: getFlag(rest, "--live-head-sha")
+        liveHeadSha: getFlag(rest, "--live-head-sha"),
+        intent: intentRaw
       })
       console.log(JSON.stringify(decision))
     } else if (command === "preview-destroy") {
