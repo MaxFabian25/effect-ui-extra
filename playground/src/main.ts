@@ -1,8 +1,8 @@
 import { Effect, Layer, Schema } from "effect"
 import type { Renderer } from "effect/ui"
 import { BrowserHost, HtmlHydrate } from "effect/ui/html"
-import { App } from "./App.ts"
-import { codeOf, DEFAULT_SPEC, readCode, readMode } from "./theme.ts"
+import { App, readUrlState } from "./App.ts"
+import { codeOf, DEFAULT_SPEC } from "./theme.ts"
 
 const StateRecordSchema = Schema.Record(Schema.String, Schema.Unknown)
 
@@ -11,17 +11,16 @@ if (container === null) {
   throw new Error("Missing #app container")
 }
 
-const params = new URLSearchParams(location.search)
-const { spec, notice } = readCode(params.get("preset"))
-const mode = readMode(params.get("mode"))
-const props = { spec, mode, notice }
+const props = readUrlState(location.search, location.hash)
+const { spec, mode, notice, section } = props
 
 const stateEl = document.getElementById("__eui_state__")
 const matchesPrerender =
   stateEl !== null &&
   codeOf(spec) === codeOf(DEFAULT_SPEC) &&
   mode === "light" &&
-  notice === null
+  notice === null &&
+  section === "basics"
 
 if (matchesPrerender && stateEl.textContent !== null) {
   // oxlint-disable-next-line anti-slop/require-excess-property-error -- Effect UI serialized hydration state carries dynamic per-component keys

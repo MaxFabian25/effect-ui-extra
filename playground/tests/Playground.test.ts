@@ -15,6 +15,7 @@ import {
 } from "effect-ui-extra/a11y"
 import { checkServer } from "effect-ui-extra/page"
 import {
+  formatAgentPrompt,
   generateShadcnCss,
   shadcnContrastPairs,
   shadcnTheme
@@ -23,9 +24,14 @@ import { GlobalWindow } from "happy-dom"
 import { auditSpecimen, runLiveA11yAudit } from "../src/a11yRunner.ts"
 import { A11yAuditRunner } from "../src/a11yTypes.ts"
 import type { A11yReport } from "../src/a11yTypes.ts"
-import { App } from "../src/App.ts"
+import { App, ClipboardWriter, readUrlState } from "../src/App.ts"
 import { Input } from "../src/components/ui/input.ts"
-import { AUDITED_SPECIMEN_IDS, GALLERY_SPECIMENS } from "../src/specimens.ts"
+import {
+  AUDITED_SPECIMEN_IDS,
+  GALLERY_SECTIONS,
+  GALLERY_SPECIMENS,
+  readSectionHash
+} from "../src/specimens.ts"
 import {
   auditFor,
   codeOf,
@@ -599,6 +605,583 @@ describe("preset playground", () => {
     }).pipe(Effect.scoped, Effect.provide(TestLayer))
 
     await Effect.runPromise(program)
+  })
+
+  it("renders gapless fluid-hover section navigation with highlight last child and updates aria-current (#34)", async () => {
+    const program = Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(App, {
+        spec: DEFAULT_SPEC,
+        mode: "light",
+        notice: null
+      })
+
+      const nav = findByAttr(play.root.container, "id", "section-nav")
+      expect(nav).toBeDefined()
+      if (nav === undefined) throw new Error("Expected #section-nav")
+      expect(nav.attrs["data-fluid-hover"]).toBe("")
+      expect(nav.attrs["aria-label"]).toBe("Component sections")
+
+      const navElements = nav.children.filter((child) =>
+        Predicate.isTagged(child, "Element")
+      )
+      expect(navElements.length).toBe(GALLERY_SECTIONS.length + 1)
+
+      // Highlight span MUST be the container's last child per #20 contract
+      const lastChild = navElements.at(-1)
+      expect(lastChild?.tag).toBe("span")
+      expect(lastChild?.attrs["data-fluid-hover-highlight"]).toBe("")
+      expect(lastChild?.attrs["aria-hidden"]).toBe("true")
+
+      // Each nav link points to a matching gallery section; Basics starts active
+      for (const section of GALLERY_SECTIONS) {
+        const link = findByAttr(nav, "href", `#section-${section.id}`)
+        expect(link).toBeDefined()
+        if (section.id === "basics") {
+          expect(link?.attrs["aria-current"]).toBe("location")
+        } else {
+          expect(link?.attrs["aria-current"]).toBeUndefined()
+        }
+        expect(
+          findByAttr(play.root.container, "id", `section-${section.id}`)
+        ).toBeDefined()
+      }
+
+      // Clicking Overlays updates aria-current="location"
+      yield* play.click(
+        Locator.and(Locator.tag("a"), Locator.attr("href", "#section-overlays"))
+      )
+      const updatedNav = findByAttr(play.root.container, "id", "section-nav")
+      if (updatedNav === undefined) throw new Error("Expected #section-nav")
+      expect(
+        findByAttr(updatedNav, "href", "#section-overlays")?.attrs[
+          "aria-current"
+        ]
+      ).toBe("location")
+      expect(
+        findByAttr(updatedNav, "href", "#section-basics")?.attrs["aria-current"]
+      ).toBeUndefined()
+
+      yield* checkAccessibleNames(play)
+    }).pipe(Effect.scoped, Effect.provide(TestLayer))
+
+    await Effect.runPromise(program)
+  })
+
+  it("copies exact formatAgentPrompt output for default and switched presets with visible confirmation and live announcement (#34)", async () => {
+    const written: Array<string> = []
+    const successProgram = Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(App, {
+        spec: DEFAULT_SPEC,
+        mode: "light",
+        notice: null
+      }).pipe(
+        Effect.provideService(ClipboardWriter, (text) =>
+          Effect.sync(() => {
+            written.push(text)
+          })
+        )
+      )
+
+      const defaultCode = codeOf(DEFAULT_SPEC)
+      const expectedDefaultPrompt = formatAgentPrompt({ preset: defaultCode })
+      expect(expectedDefaultPrompt).toContain("bun add effect-ui-extra@")
+
+      yield* play.click(Locator.testId("copy-agent-prompt"))
+      expect(written).toEqual([expectedDefaultPrompt])
+
+      const promptBtn = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-agent-prompt"
+      )
+      if (promptBtn === undefined) {
+        throw new Error("Expected copy-agent-prompt button")
+      }
+      expect(textContent(promptBtn)).toBe("Prompt copied")
+
+      const confirmation = findByAttr(
+        play.root.container,
+        "data-testid",
+        "agent-prompt-confirmation"
+      )
+      if (confirmation === undefined) {
+        throw new Error("Expected visible agent-prompt-confirmation")
+      }
+      expect(textContent(confirmation)).toContain(defaultCode)
+
+      const copyStatus = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-status"
+      )
+      if (copyStatus === undefined) {
+        throw new Error("Expected copy-status live region")
+      }
+      expect(copyStatus.attrs["role"]).toBe("status")
+      expect(copyStatus.attrs["aria-live"]).toBe("polite")
+      expect(textContent(copyStatus)).toContain(
+        `Copied agent setup prompt for ${defaultCode} to clipboard.`
+      )
+
+      // Switch preset to sera + emerald: confirmation clears, next copy matches switched preset's formatter output
+      yield* play.click(
+        Locator.and(
+          Locator.tag("button"),
+          Locator.text("sera", { exact: true })
+        )
+      )
+      yield* play.click(
+        Locator.and(
+          Locator.tag("button"),
+          Locator.text("emerald", { exact: true })
+        )
+      )
+      expect(
+        findByAttr(
+          play.root.container,
+          "data-testid",
+          "agent-prompt-confirmation"
+        )
+      ).toBeUndefined()
+
+      const switchedCode = codeOf({
+        ...DEFAULT_SPEC,
+        style: "sera",
+        accent: "emerald"
+      })
+      const expectedSwitchedPrompt = formatAgentPrompt({ preset: switchedCode })
+      yield* play.click(Locator.testId("copy-agent-prompt"))
+      expect(written).toEqual([expectedDefaultPrompt, expectedSwitchedPrompt])
+
+      const switchedConfirmation = findByAttr(
+        play.root.container,
+        "data-testid",
+        "agent-prompt-confirmation"
+      )
+      if (switchedConfirmation === undefined) {
+        throw new Error("Expected confirmation after switched copy")
+      }
+      expect(textContent(switchedConfirmation)).toContain(switchedCode)
+
+      const switchedStatus = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-status"
+      )
+      if (switchedStatus === undefined) {
+        throw new Error("Expected copy-status live region")
+      }
+      expect(textContent(switchedStatus)).toContain(switchedCode)
+
+      yield* checkAccessibleNames(play)
+    }).pipe(Effect.scoped, Effect.provide(TestLayer))
+
+    await Effect.runPromise(successProgram)
+
+    // Failure branch: rejected clipboard write displays visible failure and announces politely
+    const failureProgram = Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(App, {
+        spec: DEFAULT_SPEC,
+        mode: "light",
+        notice: null
+      }).pipe(
+        Effect.provideService(ClipboardWriter, () =>
+          Effect.fail("clipboard-denied")
+        )
+      )
+      yield* play.click(Locator.testId("copy-agent-prompt"))
+      const confirmation = findByAttr(
+        play.root.container,
+        "data-testid",
+        "agent-prompt-confirmation"
+      )
+      if (confirmation === undefined) {
+        throw new Error("Expected failure confirmation")
+      }
+      expect(textContent(confirmation)).toContain(
+        "Could not copy agent prompt to clipboard."
+      )
+      const copyStatus = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-status"
+      )
+      if (copyStatus === undefined) {
+        throw new Error("Expected copy-status live region")
+      }
+      expect(textContent(copyStatus)).toContain(
+        "Could not copy agent setup prompt to clipboard."
+      )
+    }).pipe(Effect.scoped, Effect.provide(TestLayer))
+
+    await Effect.runPromise(failureProgram)
+  })
+
+  it("discards stale clipboard completions after preset change or newer copy (PR #48 B1)", async () => {
+    // (a) Held Vega write -> switch to Sera / Emerald -> resolve held write -> stays cleared
+    const presetRaceProgram = Effect.gen(function* () {
+      const heldGate = yield* Deferred.make<void, string>()
+      const written: Array<string> = []
+      const play = yield* HtmlPlay.make(App, {
+        spec: DEFAULT_SPEC,
+        mode: "light",
+        notice: null
+      }).pipe(
+        Effect.provideService(ClipboardWriter, (text) =>
+          Effect.sync(() => {
+            written.push(text)
+          }).pipe(Effect.andThen(Deferred.await(heldGate)))
+        )
+      )
+
+      yield* play.click(Locator.testId("copy-agent-prompt"))
+      expect(written).toEqual([
+        formatAgentPrompt({ preset: codeOf(DEFAULT_SPEC) })
+      ])
+
+      // Switch preset while Vega write is still in flight
+      yield* play.click(
+        Locator.and(
+          Locator.tag("button"),
+          Locator.text("sera", { exact: true })
+        )
+      )
+      yield* play.click(
+        Locator.and(
+          Locator.tag("button"),
+          Locator.text("emerald", { exact: true })
+        )
+      )
+
+      // Release held Vega write: stale completion must be discarded
+      yield* Deferred.succeed(heldGate, undefined)
+      yield* TestHost.settle
+
+      expect(
+        findByAttr(
+          play.root.container,
+          "data-testid",
+          "agent-prompt-confirmation"
+        )
+      ).toBeUndefined()
+      const promptBtn = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-agent-prompt"
+      )
+      if (promptBtn === undefined) {
+        throw new Error("Expected copy-agent-prompt button")
+      }
+      expect(textContent(promptBtn)).toBe("Copy agent prompt")
+      const copyStatus = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-status"
+      )
+      if (copyStatus === undefined) {
+        throw new Error("Expected copy-status live region")
+      }
+      expect(textContent(copyStatus)).toBe("")
+    }).pipe(Effect.scoped, Effect.provide(TestLayer))
+
+    await Effect.runPromise(presetRaceProgram)
+
+    // (b) Held first copy (prompt) -> start second copy (code) -> second resolves -> first resolves late and is discarded
+    const overlapRaceProgram = Effect.gen(function* () {
+      const firstGate = yield* Deferred.make<void, string>()
+      const secondGate = yield* Deferred.make<void, string>()
+      let calls = 0
+      const play = yield* HtmlPlay.make(App, {
+        spec: DEFAULT_SPEC,
+        mode: "light",
+        notice: null
+      }).pipe(
+        Effect.provideService(ClipboardWriter, () => {
+          calls += 1
+          return Deferred.await(calls === 1 ? firstGate : secondGate)
+        })
+      )
+
+      yield* play.click(Locator.testId("copy-agent-prompt"))
+      yield* play.click(
+        Locator.and(
+          Locator.tag("button"),
+          Locator.text("Copy code", { exact: true })
+        )
+      )
+      expect(calls).toBe(2)
+
+      // Second request wins first
+      yield* Deferred.succeed(secondGate, undefined)
+      yield* TestHost.settle
+
+      // Late completion of first request must NOT overwrite second result
+      yield* Deferred.succeed(firstGate, undefined)
+      yield* TestHost.settle
+
+      expect(
+        findByAttr(
+          play.root.container,
+          "data-testid",
+          "agent-prompt-confirmation"
+        )
+      ).toBeUndefined()
+      const copyStatus = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-status"
+      )
+      if (copyStatus === undefined) {
+        throw new Error("Expected copy-status live region")
+      }
+      expect(textContent(copyStatus)).toBe(
+        `Copied preset code ${codeOf(DEFAULT_SPEC)} to clipboard.`
+      )
+    }).pipe(Effect.scoped, Effect.provide(TestLayer))
+
+    await Effect.runPromise(overlapRaceProgram)
+  })
+
+  it("initializes active section from validated URL fragment hash (PR #48 B3)", async () => {
+    expect(readSectionHash("#section-basics")).toBe("basics")
+    expect(readSectionHash("#section-forms")).toBe("forms")
+    expect(readSectionHash("#section-selection")).toBe("selection")
+    expect(readSectionHash("#section-overlays")).toBe("overlays")
+    expect(readSectionHash("")).toBe("basics")
+    expect(readSectionHash(null)).toBe("basics")
+    expect(readSectionHash("#unknown-fragment")).toBe("basics")
+
+    const program = Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(App, {
+        spec: DEFAULT_SPEC,
+        mode: "light",
+        notice: null,
+        section: readSectionHash("#section-forms")
+      })
+      const nav = findByAttr(play.root.container, "id", "section-nav")
+      if (nav === undefined) throw new Error("Expected #section-nav")
+      expect(
+        findByAttr(nav, "href", "#section-forms")?.attrs["aria-current"]
+      ).toBe("location")
+      expect(
+        findByAttr(nav, "href", "#section-basics")?.attrs["aria-current"]
+      ).toBeUndefined()
+    }).pipe(Effect.scoped, Effect.provide(TestLayer))
+
+    await Effect.runPromise(program)
+  })
+
+  it("reconciles preset, mode, notice, section, and in-flight copy state on history navigation (PR #48 R2-1)", async () => {
+    const seraSpec = {
+      ...DEFAULT_SPEC,
+      style: "sera",
+      accent: "emerald"
+    } as const
+    const seraCode = codeOf(seraSpec)
+    const vegaCode = codeOf(DEFAULT_SPEC)
+
+    expect(
+      readUrlState(`?preset=${seraCode}&mode=dark`, "#section-overlays")
+    ).toEqual({
+      spec: seraSpec,
+      mode: "dark",
+      notice: null,
+      section: "overlays"
+    })
+    const invalidParsed = readUrlState(
+      "?preset=v9-bogus&mode=light",
+      "#section-selection"
+    )
+    expect(invalidParsed.spec).toEqual(DEFAULT_SPEC)
+    expect(invalidParsed.mode).toBe("light")
+    expect(invalidParsed.section).toBe("selection")
+    expect(invalidParsed.notice).toContain("v9-bogus")
+
+    const win = new GlobalWindow({
+      url: `http://localhost/?preset=${seraCode}&mode=dark#section-overlays`
+    })
+    const prevWindow = Object.getOwnPropertyDescriptor(globalThis, "window")
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      writable: true,
+      value: win
+    })
+
+    try {
+      const program = Effect.gen(function* () {
+        const heldGate = yield* Deferred.make<void, string>()
+        const written: Array<string> = []
+        let holdFirst = true
+
+        const play = yield* HtmlPlay.make(
+          App,
+          readUrlState(win.location.search, win.location.hash)
+        ).pipe(
+          Effect.provideService(ClipboardWriter, (text) =>
+            Effect.sync(() => {
+              written.push(text)
+              const shouldHold = holdFirst
+              holdFirst = false
+              return shouldHold
+            }).pipe(
+              Effect.flatMap((shouldHold) =>
+                shouldHold ? Deferred.await(heldGate) : Effect.void
+              )
+            )
+          )
+        )
+
+        // Start a held copy while on Sera / Emerald dark #section-overlays
+        yield* play.click(Locator.testId("copy-agent-prompt"))
+        expect(written).toEqual([formatAgentPrompt({ preset: seraCode })])
+
+        // Simulate browser Back to Vega light #section-forms while copy is in flight
+        win.happyDOM.setURL(
+          `http://localhost/?preset=${vegaCode}&mode=light#section-forms`
+        )
+        win.dispatchEvent(new win.Event("popstate"))
+        yield* TestHost.settle
+
+        const styleAfterBack = findByTag(play.root.container, "style")
+        expect(styleAfterBack?.attrs["data-preset"]).toBe(vegaCode)
+        expect(play.root.head<HtmlHead.HtmlHead>().html.class).not.toContain(
+          "dark"
+        )
+        const navAfterBack = findByAttr(
+          play.root.container,
+          "id",
+          "section-nav"
+        )
+        if (navAfterBack === undefined) throw new Error("Expected #section-nav")
+        expect(
+          findByAttr(navAfterBack, "href", "#section-forms")?.attrs[
+            "aria-current"
+          ]
+        ).toBe("location")
+        expect(
+          findByAttr(navAfterBack, "href", "#section-overlays")?.attrs[
+            "aria-current"
+          ]
+        ).toBeUndefined()
+
+        // Resolving the held Sera copy after Back must be discarded
+        yield* Deferred.succeed(heldGate, undefined)
+        yield* TestHost.settle
+        expect(
+          findByAttr(
+            play.root.container,
+            "data-testid",
+            "agent-prompt-confirmation"
+          )
+        ).toBeUndefined()
+        const statusAfterStale = findByAttr(
+          play.root.container,
+          "data-testid",
+          "copy-status"
+        )
+        if (statusAfterStale === undefined) {
+          throw new Error("Expected copy-status live region")
+        }
+        expect(textContent(statusAfterStale)).toBe("")
+
+        // Clicking Copy agent prompt after Back copies the restored Vega preset
+        yield* play.click(Locator.testId("copy-agent-prompt"))
+        expect(written).toEqual([
+          formatAgentPrompt({ preset: seraCode }),
+          formatAgentPrompt({ preset: vegaCode })
+        ])
+        const vegaConfirm = findByAttr(
+          play.root.container,
+          "data-testid",
+          "agent-prompt-confirmation"
+        )
+        if (vegaConfirm === undefined) {
+          throw new Error("Expected confirmation for restored Vega preset")
+        }
+        expect(textContent(vegaConfirm)).toContain(vegaCode)
+
+        // Simulate browser Forward back to Sera / Emerald dark #section-overlays
+        win.happyDOM.setURL(
+          `http://localhost/?preset=${seraCode}&mode=dark#section-overlays`
+        )
+        win.dispatchEvent(new win.Event("popstate"))
+        yield* TestHost.settle
+
+        const styleAfterForward = findByTag(play.root.container, "style")
+        expect(styleAfterForward?.attrs["data-preset"]).toBe(seraCode)
+        expect(play.root.head<HtmlHead.HtmlHead>().html.class).toContain("dark")
+        const navAfterForward = findByAttr(
+          play.root.container,
+          "id",
+          "section-nav"
+        )
+        if (navAfterForward === undefined) {
+          throw new Error("Expected #section-nav")
+        }
+        expect(
+          findByAttr(navAfterForward, "href", "#section-overlays")?.attrs[
+            "aria-current"
+          ]
+        ).toBe("location")
+        // Copy confirmation from Vega must be cleared on Forward
+        expect(
+          findByAttr(
+            play.root.container,
+            "data-testid",
+            "agent-prompt-confirmation"
+          )
+        ).toBeUndefined()
+
+        // Clicking Copy agent prompt after Forward copies Sera / Emerald
+        yield* play.click(Locator.testId("copy-agent-prompt"))
+        expect(written).toEqual([
+          formatAgentPrompt({ preset: seraCode }),
+          formatAgentPrompt({ preset: vegaCode }),
+          formatAgentPrompt({ preset: seraCode })
+        ])
+
+        // History hashchange to an invalid preset restores fallback + notice + section
+        win.happyDOM.setURL(
+          "http://localhost/?preset=v9-bogus&mode=light#section-selection"
+        )
+        win.dispatchEvent(new win.Event("hashchange"))
+        yield* TestHost.settle
+
+        const styleAfterInvalid = findByTag(play.root.container, "style")
+        expect(styleAfterInvalid?.attrs["data-preset"]).toBe(vegaCode)
+        const noticeEl = findByAttr(
+          play.root.container,
+          "data-testid",
+          "url-notice"
+        )
+        if (noticeEl === undefined) {
+          throw new Error("Expected url-notice after invalid history URL")
+        }
+        expect(textContent(noticeEl)).toContain("v9-bogus")
+        const navAfterInvalid = findByAttr(
+          play.root.container,
+          "id",
+          "section-nav"
+        )
+        if (navAfterInvalid === undefined) {
+          throw new Error("Expected #section-nav")
+        }
+        expect(
+          findByAttr(navAfterInvalid, "href", "#section-selection")?.attrs[
+            "aria-current"
+          ]
+        ).toBe("location")
+      }).pipe(Effect.scoped, Effect.provide(TestLayer))
+
+      await Effect.runPromise(program)
+    } finally {
+      if (prevWindow === undefined) {
+        Reflect.deleteProperty(globalThis, "window")
+      } else {
+        Object.defineProperty(globalThis, "window", prevWindow)
+      }
+      await win.happyDOM.close()
+    }
   })
 
   it("passes checkServer SSR purity in light, dark, and invalid-URL fallback states", async () => {

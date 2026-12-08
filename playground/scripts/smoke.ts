@@ -3,7 +3,9 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs"
 import { extname, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
+import { formatAgentPrompt } from "effect-ui-extra/presets"
 import { chromium, webkit } from "playwright"
+import type { BrowserContext, Page } from "playwright"
 import { AUDITED_SPECIMEN_IDS } from "../src/specimens.ts"
 
 const { values } = parseArgs({
@@ -59,12 +61,42 @@ const browser = useRemote
 const shotsDir = values.shots.length > 0 ? resolve(values.shots) : ""
 if (shotsDir.length > 0) mkdirSync(shotsDir, { recursive: true })
 
+const enableClipboard = async (ctx: BrowserContext) => {
+  if (values.engine === "chromium") {
+    await ctx.grantPermissions(["clipboard-read", "clipboard-write"])
+  } else {
+    // Headless WebKit denies navigator.clipboard.readText without interactive permission prompt;
+    // record the exact string passed to navigator.clipboard.writeText during trusted clicks.
+    await ctx.addInitScript(() => {
+      const store = { lastText: "" }
+      Object.defineProperty(window, "__smokeClipboard", {
+        value: store,
+        configurable: true
+      })
+      const clip = {
+        writeText: (text: string) => {
+          store.lastText = text
+          return Promise.resolve()
+        },
+        readText: () => Promise.resolve(store.lastText)
+      }
+      Object.defineProperty(navigator, "clipboard", {
+        value: clip,
+        configurable: true
+      })
+    })
+  }
+}
+
 try {
   // 1. Desktop 1280x800: preset switch changes computed button colour, URL persists across reload, dark mode works.
   const desktopCtx = await browser.newContext({
     viewport: { width: 1280, height: 800 }
   })
+  await enableClipboard(desktopCtx)
   const page = await desktopCtx.newPage()
+  const readClipboard = (targetPage: Page = page): Promise<string> =>
+    targetPage.evaluate(() => navigator.clipboard.readText())
   const errors: Array<string> = []
   const initialJsRequests: Array<string> = []
   let trackingInitialJs = true
@@ -386,7 +418,8 @@ try {
     )
   }
 
-  // Keyboard check & R3-1: on a fresh desktop page, Tab reaches #desktop-audit and End scrolls to final pair
+  // Keyboard check & R3-1: on a fresh desktop page, Tab reaches Copy agent prompt, #section-nav links,
+  // and #desktop-audit (where End scrolls to final pair).
   await page.goto(baseUrl, { waitUntil: "networkidle" })
   await page.keyboard.press("Tab")
   const activeTag = await page.evaluate(() => document.activeElement?.tagName)
@@ -396,13 +429,40 @@ try {
     )
   }
   let reachedDesktopAudit = false
-  for (let i = 0; i < 100; i++) {
+  let reachedCopyPrompt = false
+  const reachedSectionHrefs: Array<string> = []
+  for (let i = 0; i < 120; i++) {
     await page.keyboard.press("Tab")
-    const activeId = await page.evaluate(() => document.activeElement?.id ?? "")
-    if (activeId === "desktop-audit") {
+    const info = await page.evaluate(() => {
+      const el = document.activeElement
+      return {
+        id: el?.id ?? "",
+        testId: el?.getAttribute("data-testid") ?? "",
+        inSectionNav: el?.closest("#section-nav") !== null,
+        href: el?.getAttribute("href") ?? ""
+      }
+    })
+    if (info.testId === "copy-agent-prompt") reachedCopyPrompt = true
+    if (info.inSectionNav && info.href.length > 0) {
+      reachedSectionHrefs.push(info.href)
+    }
+    if (info.id === "desktop-audit") {
       reachedDesktopAudit = true
       break
     }
+  }
+  if (!reachedCopyPrompt) {
+    throw new Error(
+      "Expected ordinary desktop Tab order to reach Copy agent prompt button (#34)"
+    )
+  }
+  if (
+    reachedSectionHrefs.join(",") !==
+    "#section-basics,#section-forms,#section-selection,#section-overlays"
+  ) {
+    throw new Error(
+      `Expected Tab order to traverse all 4 #section-nav links, got ${JSON.stringify(reachedSectionHrefs)}`
+    )
   }
   if (!reachedDesktopAudit) {
     throw new Error(
@@ -422,6 +482,610 @@ try {
     undefined,
     { timeout: 5000 }
   )
+
+  // #34 Copy agent prompt: exact formatAgentPrompt output for default and switched URL presets,
+  // visible confirmation, and polite live-region announcement.
+  const verifyCopyAgentPrompt = async (expectedCode: string) => {
+    const expectedPrompt = formatAgentPrompt({ preset: expectedCode })
+    if (!expectedPrompt.includes("bun add effect-ui-extra@")) {
+      throw new Error(
+        `Expected formatAgentPrompt to include npm install line from #30, got: ${expectedPrompt.slice(0, 200)}`
+      )
+    }
+    await page.locator('[data-testid="copy-agent-prompt"]').click()
+    await page
+      .locator('[data-testid="agent-prompt-confirmation"]')
+      .waitFor({ state: "visible", timeout: 5000 })
+    const confirmationText =
+      (await page
+        .locator('[data-testid="agent-prompt-confirmation"]')
+        .textContent()) ?? ""
+    if (!confirmationText.includes(expectedCode)) {
+      throw new Error(
+        `Expected visible confirmation for ${expectedCode}, got "${confirmationText}"`
+      )
+    }
+    const copyStatusText =
+      (await page.locator('[data-testid="copy-status"]').textContent()) ?? ""
+    if (
+      !copyStatusText.includes(
+        `Copied agent setup prompt for ${expectedCode} to clipboard.`
+      )
+    ) {
+      throw new Error(
+        `Expected polite live region to announce agent prompt copy for ${expectedCode}, got "${copyStatusText}"`
+      )
+    }
+    const clipboardText = await readClipboard()
+    if (clipboardText !== expectedPrompt) {
+      throw new Error(
+        `Clipboard text mismatch for ${expectedCode}: got ${clipboardText.length} chars, expected ${expectedPrompt.length} chars`
+      )
+    }
+  }
+
+  await verifyCopyAgentPrompt("v1-vega-neutral-default-md")
+  await page.getByRole("button", { name: "sera", exact: true }).click()
+  await page.getByRole("button", { name: "emerald", exact: true }).click()
+  await verifyCopyAgentPrompt("v1-sera-neutral-emerald-md")
+  // Restore default preset for downstream checks
+  await page.getByRole("button", { name: "vega", exact: true }).click()
+  await page.getByRole("button", { name: "default", exact: true }).click()
+
+  // #34 Fluid hover section navigation: #20 CSS-only contract (gapless, highlight last child),
+  // rest state, forward & reverse hover glides, mid-gap hover, forward & reverse Tab focus,
+  // and reduced-motion 0-frame jump in both directions.
+  const navLit = (targetPage: Page): Promise<string> =>
+    targetPage.evaluate(() => {
+      for (const a of document.getAnimations()) a.finish()
+      const nav = document.getElementById("section-nav")
+      const hl = nav?.querySelector<HTMLElement>("[data-fluid-hover-highlight]")
+      if (nav === null || hl === null || hl === undefined) return "missing"
+      if (Number(getComputedStyle(hl).opacity) < 0.5) return "hidden"
+      const h = hl.getBoundingClientRect()
+      const style = getComputedStyle(nav)
+      const ix =
+        parseFloat(style.getPropertyValue("--eui-fluid-hover-inset-inline")) ||
+        0
+      const iy =
+        parseFloat(style.getPropertyValue("--eui-fluid-hover-inset-block")) || 0
+      for (const a of nav.querySelectorAll("a")) {
+        const r = a.getBoundingClientRect()
+        const near = (x: number, y: number) => Math.abs(x - y) <= 1.5
+        if (
+          near(h.left, r.left + ix) &&
+          near(h.right, r.right - ix) &&
+          near(h.top, r.top + iy) &&
+          near(h.bottom, r.bottom - iy)
+        ) {
+          return a.textContent?.trim() ?? ""
+        }
+      }
+      return "elsewhere"
+    })
+
+  const navLinkCenter = (targetPage: Page, href: string) =>
+    targetPage.evaluate((h) => {
+      const a = document.querySelector<HTMLElement>(
+        `#section-nav a[href="${h}"]`
+      )
+      if (a === null) throw new Error(`Missing #section-nav a[href="${h}"]`)
+      const r = a.getBoundingClientRect()
+      return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }
+    }, href)
+
+  const measureNavHop = async (
+    targetPage: Page,
+    fromHref: string,
+    toHref: string,
+    expectedEndLabel: string
+  ): Promise<{ readonly frames: number; readonly endLit: string }> => {
+    const from = await navLinkCenter(targetPage, fromHref)
+    const to = await navLinkCenter(targetPage, toHref)
+    await targetPage.mouse.move(from.x, from.y)
+    await navLit(targetPage)
+    await targetPage.evaluate(() => {
+      const hl = document.querySelector(
+        "#section-nav [data-fluid-hover-highlight]"
+      )
+      const t0 = performance.now()
+      document.body.dataset.fluidXs = ""
+      const step = () => {
+        if (hl !== null) {
+          document.body.dataset.fluidXs += ` ${Math.round(hl.getBoundingClientRect().left)}`
+        }
+        if (performance.now() - t0 < 500) requestAnimationFrame(step)
+      }
+      requestAnimationFrame(step)
+    })
+    await targetPage.waitForTimeout(30)
+    await targetPage.mouse.move(to.x, to.y)
+    await targetPage.waitForTimeout(550)
+    const xs = (
+      await targetPage.evaluate(() => document.body.dataset.fluidXs ?? "")
+    )
+      .trim()
+      .split(/\s+/)
+      .filter((s) => s.length > 0)
+      .map(Number)
+    const start = xs[0] ?? 0
+    const end = xs.at(-1) ?? 0
+    const lo = Math.min(start, end)
+    const hi = Math.max(start, end)
+    const intermediate = new Set(xs.filter((x) => x > lo && x < hi)).size
+    const endLit = await navLit(targetPage)
+    if (endLit !== expectedEndLabel) {
+      throw new Error(
+        `Fluid hover hop ${fromHref} -> ${toHref} ended on "${endLit}", expected "${expectedEndLabel}"`
+      )
+    }
+    return { frames: intermediate, endLit }
+  }
+
+  const parseCssTimeMs = (raw: string): number => {
+    const trimmed = raw.trim()
+    if (trimmed.endsWith("ms")) return Number.parseFloat(trimmed)
+    if (trimmed.endsWith("s")) return Number.parseFloat(trimmed) * 1000
+    return Number.NaN
+  }
+
+  // Verify #20 DOM & gapless layout contract
+  const navContract = await page.evaluate(() => {
+    const nav = document.getElementById("section-nav")
+    if (nav === null) return null
+    const cs = getComputedStyle(nav)
+    const last = nav.lastElementChild
+    return {
+      hasFluidHover: nav.hasAttribute("data-fluid-hover"),
+      lastIsHighlight:
+        last?.hasAttribute("data-fluid-hover-highlight") ?? false,
+      lastAriaHidden: last?.getAttribute("aria-hidden") ?? "",
+      gap: cs.columnGap,
+      pad: `${cs.paddingTop}/${cs.paddingRight}/${cs.paddingBottom}/${cs.paddingLeft}`,
+      insetX: parseFloat(cs.getPropertyValue("--eui-fluid-hover-inset-inline")),
+      insetY: parseFloat(cs.getPropertyValue("--eui-fluid-hover-inset-block")),
+      glide: cs.getPropertyValue("--eui-fluid-hover-glide").trim()
+    }
+  })
+  if (
+    navContract === null ||
+    !navContract.hasFluidHover ||
+    !navContract.lastIsHighlight ||
+    navContract.lastAriaHidden !== "true" ||
+    (navContract.gap !== "0px" && navContract.gap !== "normal") ||
+    navContract.pad !== "0px/0px/0px/0px" ||
+    !(navContract.insetX > 0) ||
+    !(navContract.insetY > 0) ||
+    Math.abs(parseCssTimeMs(navContract.glide) - 376) > 1
+  ) {
+    throw new Error(
+      `Fluid hover #20 contract failed: ${JSON.stringify(navContract)}`
+    )
+  }
+
+  // At rest (pointer outside nav), highlight sits on aria-current="location" (Basics)
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.mouse.move(5, 5)
+  const restLit = await navLit(page)
+  if (restLit !== "Basics") {
+    throw new Error(
+      `Expected #section-nav rest highlight on Basics, got "${restLit}"`
+    )
+  }
+
+  // Forward AND reverse hover glide hops independently capture intermediate frames
+  const forwardHop = await measureNavHop(
+    page,
+    "#section-basics",
+    "#section-overlays",
+    "Overlays"
+  )
+  if (forwardHop.frames < 2) {
+    throw new Error(
+      `Expected forward fluid hover glide (Basics -> Overlays) >= 2 intermediate frames, got ${forwardHop.frames}`
+    )
+  }
+  const reverseHop = await measureNavHop(
+    page,
+    "#section-overlays",
+    "#section-basics",
+    "Basics"
+  )
+  if (reverseHop.frames < 2) {
+    throw new Error(
+      `Expected reverse fluid hover glide (Overlays -> Basics) >= 2 intermediate frames, got ${reverseHop.frames}`
+    )
+  }
+
+  // Mid-gap hover between Forms and Selection keeps highlight active (never hidden/elsewhere)
+  const midGap = await page.evaluate(() => {
+    const forms = document.querySelector(
+      '#section-nav a[href="#section-forms"]'
+    )
+    const sel = document.querySelector(
+      '#section-nav a[href="#section-selection"]'
+    )
+    if (forms === null || sel === null) return null
+    const fr = forms.getBoundingClientRect()
+    const sr = sel.getBoundingClientRect()
+    return { x: (fr.right + sr.left) / 2, y: (fr.top + fr.bottom) / 2 }
+  })
+  if (midGap === null) throw new Error("Missing Forms/Selection nav links")
+  await page.mouse.move(midGap.x, midGap.y)
+  const gapLit = await navLit(page)
+  if (gapLit !== "Forms" && gapLit !== "Selection") {
+    throw new Error(
+      `Expected gapless hover between Forms and Selection to light Forms or Selection, got "${gapLit}"`
+    )
+  }
+
+  // Keyboard Tab forward and Shift+Tab reverse move the single highlight between items
+  await page.mouse.move(5, 5)
+  await page.locator('[data-testid="copy-agent-prompt"]').focus()
+  for (const label of ["Basics", "Forms", "Selection", "Overlays"]) {
+    await page.keyboard.press("Tab")
+    const got = await navLit(page)
+    if (got !== label) {
+      throw new Error(
+        `Expected Tab into #section-nav to light "${label}", got "${got}"`
+      )
+    }
+  }
+  for (const label of ["Selection", "Forms", "Basics"]) {
+    await page.keyboard.press("Shift+Tab")
+    const got = await navLit(page)
+    if (got !== label) {
+      throw new Error(
+        `Expected Shift+Tab in #section-nav to light "${label}", got "${got}"`
+      )
+    }
+  }
+
+  // Reduced motion: #20 sets --eui-fluid-hover-glide: 0s!important and both forward & reverse hops jump with 0 frames
+  const reducedCtx = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    reducedMotion: "reduce"
+  })
+  const reducedPage = await reducedCtx.newPage()
+  await reducedPage.goto(baseUrl, { waitUntil: "networkidle" })
+  const reducedGlide = await reducedPage.evaluate(() => {
+    const nav = document.getElementById("section-nav")
+    return nav === null
+      ? ""
+      : getComputedStyle(nav).getPropertyValue("--eui-fluid-hover-glide").trim()
+  })
+  if (parseCssTimeMs(reducedGlide) !== 0) {
+    throw new Error(
+      `Expected --eui-fluid-hover-glide to be 0ms under prefers-reduced-motion: reduce, got "${reducedGlide}"`
+    )
+  }
+  const reducedForward = await measureNavHop(
+    reducedPage,
+    "#section-basics",
+    "#section-overlays",
+    "Overlays"
+  )
+  const reducedReverse = await measureNavHop(
+    reducedPage,
+    "#section-overlays",
+    "#section-basics",
+    "Basics"
+  )
+  if (reducedForward.frames !== 0 || reducedReverse.frames !== 0) {
+    throw new Error(
+      `Expected 0 intermediate frames under reduced motion, got forward=${reducedForward.frames} reverse=${reducedReverse.frames}`
+    )
+  }
+  await reducedCtx.close()
+
+  // PR #48 B3: direct load with #section-forms, Forms -> Overlays -> Back -> Forward,
+  // reload with #section-forms, and changing the preset preserves #section-forms and aria-current="location".
+  const historyCtx = await browser.newContext({
+    viewport: { width: 1280, height: 800 }
+  })
+  await enableClipboard(historyCtx)
+  const historyPage = await historyCtx.newPage()
+  historyPage.on("pageerror", (e) =>
+    errors.push(`history pageerror: ${String(e)}`)
+  )
+  historyPage.on("console", (m) => {
+    if (m.type() === "error") errors.push(`history console.error: ${m.text()}`)
+  })
+  const readCurrentSectionHref = () =>
+    historyPage.evaluate(
+      () =>
+        document
+          .querySelector('#section-nav a[aria-current="location"]')
+          ?.getAttribute("href") ?? ""
+    )
+
+  await historyPage.goto(`${baseUrl}/#section-forms`, {
+    waitUntil: "networkidle"
+  })
+  if ((await readCurrentSectionHref()) !== "#section-forms") {
+    throw new Error(
+      `Expected direct load /#section-forms to mark Forms current, got "${await readCurrentSectionHref()}"`
+    )
+  }
+  await historyPage.mouse.move(5, 5)
+  if ((await navLit(historyPage)) !== "Forms") {
+    throw new Error(
+      `Expected rest highlight on Forms after direct load, got "${await navLit(historyPage)}"`
+    )
+  }
+
+  // Forms -> Overlays -> Back -> Forward -> Back
+  await historyPage.locator('#section-nav a[href="#section-overlays"]').click()
+  await historyPage.waitForFunction(
+    () =>
+      location.hash === "#section-overlays" &&
+      document
+        .querySelector('#section-nav a[aria-current="location"]')
+        ?.getAttribute("href") === "#section-overlays",
+    undefined,
+    { timeout: 5000 }
+  )
+  await historyPage.goBack()
+  await historyPage.waitForFunction(
+    () =>
+      location.hash === "#section-forms" &&
+      document
+        .querySelector('#section-nav a[aria-current="location"]')
+        ?.getAttribute("href") === "#section-forms",
+    undefined,
+    { timeout: 5000 }
+  )
+  await historyPage.mouse.move(5, 5)
+  if ((await navLit(historyPage)) !== "Forms") {
+    throw new Error(
+      `Expected Back to return rest highlight to Forms, got "${await navLit(historyPage)}"`
+    )
+  }
+
+  await historyPage.goForward()
+  await historyPage.waitForFunction(
+    () =>
+      location.hash === "#section-overlays" &&
+      document
+        .querySelector('#section-nav a[aria-current="location"]')
+        ?.getAttribute("href") === "#section-overlays",
+    undefined,
+    { timeout: 5000 }
+  )
+
+  await historyPage.goBack()
+  await historyPage.waitForFunction(
+    () => location.hash === "#section-forms",
+    undefined,
+    { timeout: 5000 }
+  )
+
+  // Reload at #section-forms keeps Forms current
+  await historyPage.reload({ waitUntil: "networkidle" })
+  if (
+    (await historyPage.evaluate(() => location.hash)) !== "#section-forms" ||
+    (await readCurrentSectionHref()) !== "#section-forms"
+  ) {
+    throw new Error(
+      `Expected reload at #section-forms to keep hash and Forms current, got hash="${await historyPage.evaluate(() => location.hash)}" current="${await readCurrentSectionHref()}"`
+    )
+  }
+
+  // Changing the preset preserves #section-forms in the URL and keeps Forms current
+  await historyPage.getByRole("button", { name: "sera", exact: true }).click()
+  await historyPage
+    .getByRole("button", { name: "emerald", exact: true })
+    .click()
+  const afterPresetChange = await historyPage.evaluate(() => ({
+    search: location.search,
+    hash: location.hash,
+    currentHref:
+      document
+        .querySelector('#section-nav a[aria-current="location"]')
+        ?.getAttribute("href") ?? ""
+  }))
+  if (
+    !afterPresetChange.search.includes("preset=v1-sera-neutral-emerald-md") ||
+    afterPresetChange.hash !== "#section-forms" ||
+    afterPresetChange.currentHref !== "#section-forms"
+  ) {
+    throw new Error(
+      `Expected preset change to preserve #section-forms and Forms current, got ${JSON.stringify(afterPresetChange)}`
+    )
+  }
+
+  // PR #48 R2-1: Back/Forward reconciles preset + mode + section together, updates rendered theme,
+  // clears stale copy feedback, and copies the formatter output for the restored URL's preset.
+  const vegaCode = "v1-vega-neutral-default-md"
+  const seraCode = "v1-sera-neutral-emerald-md"
+  const readHistoryPrimaryBg = () =>
+    historyPage.evaluate(() => {
+      for (const anim of document.getAnimations()) anim.finish()
+      const btn = document.querySelector<HTMLElement>(
+        '#gallery [data-slot="button"]'
+      )
+      if (btn === null) throw new Error('Missing #gallery [data-slot="button"]')
+      return getComputedStyle(btn).backgroundColor
+    })
+  const readHistoryState = () =>
+    historyPage.evaluate(() => ({
+      search: location.search,
+      hash: location.hash,
+      presetAttr:
+        document
+          .querySelector("style[data-preset]")
+          ?.getAttribute("data-preset") ?? "",
+      hasDarkClass: document.documentElement.classList.contains("dark"),
+      colorScheme:
+        document.documentElement.getAttribute("data-color-scheme") ?? "",
+      currentHref:
+        document
+          .querySelector('#section-nav a[aria-current="location"]')
+          ?.getAttribute("href") ?? ""
+    }))
+
+  await historyPage.goto(`${baseUrl}/?preset=${vegaCode}&mode=light`, {
+    waitUntil: "networkidle"
+  })
+  const vegaLightBg = await readHistoryPrimaryBg()
+  await historyPage.locator('#section-nav a[href="#section-forms"]').click()
+  await historyPage.waitForFunction(
+    () =>
+      location.hash === "#section-forms" &&
+      document
+        .querySelector('#section-nav a[aria-current="location"]')
+        ?.getAttribute("href") === "#section-forms",
+    undefined,
+    { timeout: 5000 }
+  )
+  await historyPage.locator('#section-nav a[href="#section-overlays"]').click()
+  await historyPage.waitForFunction(
+    () =>
+      location.hash === "#section-overlays" &&
+      document
+        .querySelector('#section-nav a[aria-current="location"]')
+        ?.getAttribute("href") === "#section-overlays",
+    undefined,
+    { timeout: 5000 }
+  )
+  await historyPage.getByRole("button", { name: "sera", exact: true }).click()
+  await historyPage
+    .getByRole("button", { name: "emerald", exact: true })
+    .click()
+  await historyPage.getByRole("button", { name: "dark", exact: true }).click()
+  const onSeraDark = await readHistoryState()
+  const seraDarkBg = await readHistoryPrimaryBg()
+  if (
+    onSeraDark.search !== `?preset=${seraCode}&mode=dark` ||
+    onSeraDark.hash !== "#section-overlays" ||
+    onSeraDark.presetAttr !== seraCode ||
+    !onSeraDark.hasDarkClass ||
+    onSeraDark.colorScheme !== "dark" ||
+    onSeraDark.currentHref !== "#section-overlays" ||
+    seraDarkBg === vegaLightBg
+  ) {
+    throw new Error(
+      `Expected Sera/Emerald dark on Overlays before Back, got ${JSON.stringify(onSeraDark)} bg=${seraDarkBg} (vegaLightBg=${vegaLightBg})`
+    )
+  }
+
+  // Back -> must restore Vega light, Forms current, rendered primary color, and Copy agent prompt output
+  await historyPage.goBack()
+  await historyPage.waitForFunction(
+    (code) =>
+      location.search === `?preset=${code}&mode=light` &&
+      location.hash === "#section-forms" &&
+      document
+        .querySelector("style[data-preset]")
+        ?.getAttribute("data-preset") === code &&
+      !document.documentElement.classList.contains("dark") &&
+      document
+        .querySelector('#section-nav a[aria-current="location"]')
+        ?.getAttribute("href") === "#section-forms",
+    vegaCode,
+    { timeout: 5000 }
+  )
+  const afterBack = await readHistoryState()
+  const bgAfterBack = await readHistoryPrimaryBg()
+  if (afterBack.colorScheme !== "light" || bgAfterBack !== vegaLightBg) {
+    throw new Error(
+      `Expected Back to restore Vega light scheme and primary color (${vegaLightBg}), got ${JSON.stringify(afterBack)} bg=${bgAfterBack}`
+    )
+  }
+  await historyPage.mouse.move(5, 5)
+  if ((await navLit(historyPage)) !== "Forms") {
+    throw new Error(
+      `Expected Back to rest highlight on Forms, got "${await navLit(historyPage)}"`
+    )
+  }
+  await historyPage.locator('[data-testid="copy-agent-prompt"]').click()
+  await historyPage
+    .locator('[data-testid="agent-prompt-confirmation"]')
+    .waitFor({ state: "visible", timeout: 5000 })
+  const backClipboard = await readClipboard(historyPage)
+  const expectedVegaPrompt = formatAgentPrompt({ preset: vegaCode })
+  if (backClipboard !== expectedVegaPrompt) {
+    throw new Error(
+      `R2-1 Back clipboard mismatch: got ${backClipboard.length} chars, expected Vega prompt (${expectedVegaPrompt.length} chars)`
+    )
+  }
+  const backConfirm =
+    (await historyPage
+      .locator('[data-testid="agent-prompt-confirmation"]')
+      .textContent()) ?? ""
+  const backStatus =
+    (await historyPage.locator('[data-testid="copy-status"]').textContent()) ??
+    ""
+  if (!backConfirm.includes(vegaCode) || !backStatus.includes(vegaCode)) {
+    throw new Error(
+      `Expected Back confirmation and live status to name ${vegaCode}, got confirm="${backConfirm}" status="${backStatus}"`
+    )
+  }
+
+  // Forward -> must restore Sera/Emerald dark, Overlays current, clear Vega copy confirmation, and copy Sera prompt
+  await historyPage.goForward()
+  await historyPage.waitForFunction(
+    (code) =>
+      location.search === `?preset=${code}&mode=dark` &&
+      location.hash === "#section-overlays" &&
+      document
+        .querySelector("style[data-preset]")
+        ?.getAttribute("data-preset") === code &&
+      document.documentElement.classList.contains("dark") &&
+      document
+        .querySelector('#section-nav a[aria-current="location"]')
+        ?.getAttribute("href") === "#section-overlays",
+    seraCode,
+    { timeout: 5000 }
+  )
+  const afterForward = await readHistoryState()
+  const bgAfterForward = await readHistoryPrimaryBg()
+  if (afterForward.colorScheme !== "dark" || bgAfterForward !== seraDarkBg) {
+    throw new Error(
+      `Expected Forward to restore Sera/Emerald dark scheme and primary color (${seraDarkBg}), got ${JSON.stringify(afterForward)} bg=${bgAfterForward}`
+    )
+  }
+  const staleConfirmVisible = await historyPage
+    .locator('[data-testid="agent-prompt-confirmation"]')
+    .isVisible()
+  const staleStatus =
+    (await historyPage.locator('[data-testid="copy-status"]').textContent()) ??
+    ""
+  if (staleConfirmVisible || staleStatus !== "") {
+    throw new Error(
+      `Expected Forward preset change to clear Vega copy confirmation and status, got visible=${String(staleConfirmVisible)} status="${staleStatus}"`
+    )
+  }
+  await historyPage.mouse.move(5, 5)
+  if ((await navLit(historyPage)) !== "Overlays") {
+    throw new Error(
+      `Expected Forward to rest highlight on Overlays, got "${await navLit(historyPage)}"`
+    )
+  }
+  await historyPage.locator('[data-testid="copy-agent-prompt"]').click()
+  await historyPage
+    .locator('[data-testid="agent-prompt-confirmation"]')
+    .waitFor({ state: "visible", timeout: 5000 })
+  const forwardClipboard = await readClipboard(historyPage)
+  const expectedSeraPrompt = formatAgentPrompt({ preset: seraCode })
+  if (forwardClipboard !== expectedSeraPrompt) {
+    throw new Error(
+      `R2-1 Forward clipboard mismatch: got ${forwardClipboard.length} chars, expected Sera prompt (${expectedSeraPrompt.length} chars)`
+    )
+  }
+  const forwardConfirm =
+    (await historyPage
+      .locator('[data-testid="agent-prompt-confirmation"]')
+      .textContent()) ?? ""
+  const forwardStatus =
+    (await historyPage.locator('[data-testid="copy-status"]').textContent()) ??
+    ""
+  if (!forwardConfirm.includes(seraCode) || !forwardStatus.includes(seraCode)) {
+    throw new Error(
+      `Expected Forward confirmation and live status to name ${seraCode}, got confirm="${forwardConfirm}" status="${forwardStatus}"`
+    )
+  }
+  await historyCtx.close()
 
   // Live accessibility checks (#33 + B1-B3): lazy-loaded on panel open, 0 violations across all 14 badges
   // (derived from AUDITED_SPECIMEN_IDS + verified against every interactive gallery figure),
@@ -1410,6 +2074,99 @@ try {
           path: join(shotsDir, `forced-${scheme}-switch-on.png`)
         })
       }
+
+      // #34 + PR #48 B2 forced-colors check on #section-nav: active link differs visually from inactive links,
+      // AND focusing the current link draws a >= 3:1 contrast 2px solid HighlightText inset outline against its Highlight fill.
+      await forcedStatePage.locator('[data-testid="copy-agent-prompt"]').focus()
+      await forcedStatePage.keyboard.press("Tab")
+      const forcedCurrentFocus = await forcedStatePage.evaluate(() => {
+        const current = document.querySelector<HTMLElement>(
+          '#section-nav a[aria-current="location"]'
+        )
+        const other = document.querySelector<HTMLElement>(
+          '#section-nav a[href="#section-overlays"]'
+        )
+        if (current === null || other === null) return null
+        const canvas = document.createElement("canvas")
+        canvas.width = 1
+        canvas.height = 1
+        const ctx = canvas.getContext("2d")
+        if (ctx === null) return null
+        const lum = (color: string) => {
+          ctx.clearRect(0, 0, 1, 1)
+          ctx.fillStyle = color
+          ctx.fillRect(0, 0, 1, 1)
+          const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data
+          const lin = (c: number) => {
+            const s = c / 255
+            return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+          }
+          return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+        }
+        const ratio = (c1: string, c2: string) => {
+          const l1 = lum(c1)
+          const l2 = lum(c2)
+          return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+        }
+        const cs = getComputedStyle(current)
+        const os = getComputedStyle(other)
+        return {
+          focusedIsCurrent: document.activeElement === current,
+          currentBg: cs.backgroundColor,
+          currentColor: cs.color,
+          currentOutlineStyle: cs.outlineStyle,
+          currentOutlineWidth: cs.outlineWidth,
+          currentOutlineColor: cs.outlineColor,
+          currentFocusRatio: ratio(cs.outlineColor, cs.backgroundColor),
+          otherBg: os.backgroundColor,
+          otherColor: os.color
+        }
+      })
+      if (
+        forcedCurrentFocus === null ||
+        !forcedCurrentFocus.focusedIsCurrent ||
+        forcedCurrentFocus.currentBg === forcedCurrentFocus.otherBg ||
+        forcedCurrentFocus.currentColor === forcedCurrentFocus.otherColor ||
+        forcedCurrentFocus.currentOutlineStyle !== "solid" ||
+        forcedCurrentFocus.currentOutlineWidth !== "2px" ||
+        forcedCurrentFocus.currentFocusRatio < 3
+      ) {
+        throw new Error(
+          `Expected forced-colors (${scheme}) focused current #section-nav link to have >= 3:1 2px solid outline contrast, got ${JSON.stringify(forcedCurrentFocus)}`
+        )
+      }
+      if (shotsDir.length > 0) {
+        await forcedStatePage.screenshot({
+          path: join(shotsDir, `forced-${scheme}-nav-current-focus.png`)
+        })
+      }
+
+      // Inactive link keeps distinct 2px solid Highlight outline on Tab
+      await forcedStatePage.keyboard.press("Tab")
+      const forcedInactiveFocus = await forcedStatePage.evaluate(() => {
+        const active = document.activeElement
+        if (!(active instanceof HTMLElement)) return null
+        const s = getComputedStyle(active)
+        return {
+          href: active.getAttribute("href") ?? "",
+          outlineStyle: s.outlineStyle,
+          outlineWidth: s.outlineWidth,
+          outlineColor: s.outlineColor
+        }
+      })
+      if (
+        forcedInactiveFocus === null ||
+        forcedInactiveFocus.href !== "#section-forms" ||
+        forcedInactiveFocus.outlineStyle !== "solid" ||
+        forcedInactiveFocus.outlineWidth !== "2px" ||
+        forcedInactiveFocus.outlineColor ===
+          forcedCurrentFocus.currentOutlineColor
+      ) {
+        throw new Error(
+          `Expected forced-colors (${scheme}) inactive #section-nav link to keep distinct 2px solid Highlight outline, got ${JSON.stringify(forcedInactiveFocus)}`
+        )
+      }
+
       await forcedStateCtx.close()
     }
 

@@ -13,6 +13,7 @@ import {
   ComboboxSpecimen,
   DialogSpecimen,
   DropdownMenuSpecimen,
+  GALLERY_SECTIONS,
   GALLERY_SPECIMENS,
   InputSpecimen,
   MenubarSpecimen,
@@ -163,24 +164,43 @@ export const Gallery = Html.component({
         Match.exhaustive
       )
 
-    return h.div.class(h.props.columns).children(
-      GALLERY_SPECIMENS.map((meta) =>
-        h.figure
-          .key(meta.id)
-          .attr("data-specimen-id", meta.id)
-          .class("flex min-w-0 flex-col gap-2")
+    return h.div.class("grid min-w-0 gap-8").children(
+      GALLERY_SECTIONS.map((section) =>
+        h.section
+          .key(section.id)
+          .attrs({
+            id: `section-${section.id}`,
+            "aria-labelledby": `heading-${section.id}`
+          })
+          .class("grid min-w-0 gap-3 scroll-mt-20")
           .children(
-            h.figcaption
-              .class(
-                "flex flex-wrap items-center justify-between gap-2 text-xs"
+            h.h2
+              .attr("id", `heading-${section.id}`)
+              .class("text-foreground text-sm font-semibold tracking-[-0.01em]")
+              .children(section.label),
+            h.div.class(h.props.columns).children(
+              GALLERY_SPECIMENS.filter(
+                (meta) => meta.section === section.id
+              ).map((meta) =>
+                h.figure
+                  .key(meta.id)
+                  .attr("data-specimen-id", meta.id)
+                  .class("flex min-w-0 flex-col gap-2")
+                  .children(
+                    h.figcaption
+                      .class(
+                        "flex flex-wrap items-center justify-between gap-2 text-xs"
+                      )
+                      .children(
+                        h.span
+                          .class("text-muted-foreground font-medium")
+                          .children(meta.label),
+                        specimenBadge(meta)
+                      ),
+                    renderSpecimen(meta.id)
+                  )
               )
-              .children(
-                h.span
-                  .class("text-muted-foreground font-medium")
-                  .children(meta.label),
-                specimenBadge(meta)
-              ),
-            renderSpecimen(meta.id)
+            )
           )
       )
     )

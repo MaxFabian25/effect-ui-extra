@@ -1,3 +1,6 @@
+@layer effect-ui, theme, base, components, utilities;
+
+@import "effect-ui-extra/theme/effect-ui.css";
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
@@ -5,6 +8,7 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  color-scheme: light;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -39,7 +43,28 @@
   --sidebar-ring: oklch(0.708 0 0);
 }
 
+:root,
+:root[data-color-scheme="light"],
+:root[data-color-scheme="dark"] {
+  --eui-bg: var(--background);
+  --eui-surface: var(--card);
+  --eui-muted: var(--muted);
+  --eui-fg: var(--foreground);
+  --eui-fg-secondary: var(--foreground);
+  --eui-fg-muted: var(--muted-foreground);
+  --eui-border: var(--border);
+  --eui-input-border: var(--input);
+  --eui-primary: var(--primary);
+  --eui-primary-fg: var(--primary-foreground);
+  --eui-accent: var(--accent);
+  --eui-accent-fg: var(--accent-foreground);
+  --eui-destructive: var(--destructive);
+  --eui-destructive-fg: var(--background);
+  --eui-ring: var(--ring);
+}
+
 .dark {
+  color-scheme: dark;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -153,6 +178,104 @@
     user-select: none;
     -webkit-user-select: none;
   }
+
+  /* Keep shadcn-effect [data-slot] components on their Tailwind geometry over @layer effect-ui defaults. */
+  [data-slot="button"] {
+    min-height: 0;
+  }
+
+  [data-slot="button"]:active {
+    transform: none;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :is(button:not([role]), [role="button"]):hover {
+      background-color: transparent;
+      color: inherit;
+    }
+  }
+
+  [data-slot="switch"] {
+    min-height: 0;
+    padding: 0;
+  }
+
+  [data-slot="switch-thumb"] {
+    border: 0;
+    box-shadow: none;
+    transform: none;
+  }
+
+  [data-slot="checkbox"],
+  [data-slot="radio-group-item"],
+  [data-slot="slider-thumb"] {
+    min-width: 0;
+    min-height: 0;
+  }
+
+  [data-slot="tabs-trigger"] {
+    min-height: 0;
+  }
+
+  [data-slot="tabs-content"] {
+    padding-block-start: 0;
+  }
+}
+
+/* Section navigation using the CSS-only fluid hover recipe from effect-ui-extra/theme/effect-ui.css (#20).
+   Gapless layout: visual gaps live inside each link's padding and match the two inset variables. */
+#section-nav[data-fluid-hover] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
+  --eui-fluid-hover-inset-inline: 3px;
+  --eui-fluid-hover-inset-block: 4px;
+  --eui-muted: var(--muted);
+  --eui-radius-sm: var(--radius-md);
+}
+
+#section-nav[data-fluid-hover] a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.625rem 0.625rem;
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  text-decoration: none;
+  outline: none;
+  transition: color 150ms ease-out;
+}
+
+@media (min-width: 40rem) {
+  #section-nav[data-fluid-hover] {
+    --eui-fluid-hover-inset-inline: 6px;
+    --eui-fluid-hover-inset-block: 4px;
+  }
+
+  #section-nav[data-fluid-hover] a {
+    padding: 0.625rem 0.875rem;
+    font-size: 0.875rem;
+  }
+}
+
+#section-nav[data-fluid-hover] a:hover,
+#section-nav[data-fluid-hover] a:focus-visible,
+#section-nav[data-fluid-hover] a[aria-current="location"] {
+  color: var(--foreground);
+}
+
+#section-nav[data-fluid-hover] a[aria-current="location"] {
+  font-weight: 600;
+}
+
+#section-nav[data-fluid-hover] a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -4px;
 }
 
 @media (pointer: coarse) {
@@ -164,7 +287,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
+  *:not([data-fluid-hover-highlight]),
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
@@ -220,5 +343,33 @@
   [data-slot="audit-tab"]:focus-visible {
     outline: 2px solid Highlight;
     outline-offset: 2px;
+  }
+
+  #section-nav[data-fluid-hover] > [data-fluid-hover-highlight] {
+    forced-color-adjust: none;
+    background-color: transparent;
+    border: 1px solid Highlight;
+  }
+
+  #section-nav[data-fluid-hover] a {
+    forced-color-adjust: none;
+    color: LinkText;
+  }
+
+  #section-nav[data-fluid-hover] a[aria-current="location"] {
+    background-color: Highlight;
+    color: HighlightText;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  #section-nav[data-fluid-hover] a:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -4px;
+  }
+
+  #section-nav[data-fluid-hover] a[aria-current="location"]:focus-visible {
+    outline: 2px solid HighlightText;
+    outline-offset: -4px;
   }
 }
