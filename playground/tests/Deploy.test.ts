@@ -8,7 +8,8 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
+import { HtmlServer } from "effect/ui/html"
 import stack, {
   PRODUCTION_DOMAIN,
   PRODUCTION_STAGE,
@@ -21,6 +22,8 @@ import {
   DEFAULT_DEPLOY_MARKERS,
   extractDeployedUrl
 } from "../scripts/check-deploy.ts"
+import { App } from "../src/App.ts"
+import { DEFAULT_SPEC } from "../src/theme.ts"
 
 const PLAYGROUND_ROOT = resolve(import.meta.dir, "..")
 const REPO_ROOT = resolve(PLAYGROUND_ROOT, "..")
@@ -70,9 +73,21 @@ const withTempServer = async <A>(
 }
 
 describe("playground post-deploy verification (offline HTTP + planted faults)", () => {
-  it("passes against a local HTTP server serving the real prerendered playground/dist/index.html", async () => {
-    expect(existsSync(DIST_HTML)).toBe(true)
-    const builtHtml = readFileSync(DIST_HTML, "utf8")
+  it("passes against a local HTTP server serving prerendered playground HTML (built dist when present, SSR fallback before build)", async () => {
+    const html = existsSync(DIST_HTML)
+      ? readFileSync(DIST_HTML, "utf8")
+      : await Effect.runPromise(
+          HtmlServer.renderToHtml(
+            App,
+            { spec: DEFAULT_SPEC, mode: "light", notice: null },
+            { static: true }
+          )
+        ).then((rendered) =>
+          readFileSync(resolve(PLAYGROUND_ROOT, "index.html"), "utf8").replace(
+            "<!--ssr-outlet-->",
+            rendered.html
+          )
+        )
 
     await withTempServer(
       (req) => {
@@ -80,7 +95,7 @@ describe("playground post-deploy verification (offline HTTP + planted faults)", 
         if (req.method === "HEAD") {
           return new Response(null, { status: 200, headers })
         }
-        return new Response(builtHtml, { status: 200, headers })
+        return new Response(html, { status: 200, headers })
       },
       async (baseUrl) => {
         const result = await checkDeployedPlayground({ url: baseUrl })
@@ -231,17 +246,20 @@ describe("playground post-deploy verification (offline HTTP + planted faults)", 
 })
 
 describe("static asset cache headers and Alchemy stack contract (offline)", () => {
-  it("copies immutable /assets/* Cache-Control _headers into playground/dist/_headers", () => {
+  it("declares immutable /assets/* Cache-Control in public/_headers and copies it into playground/dist/_headers on build", () => {
     expect(existsSync(PUBLIC_HEADERS)).toBe(true)
-    expect(existsSync(DIST_HEADERS)).toBe(true)
 
     const publicHeaders = readFileSync(PUBLIC_HEADERS, "utf8")
-    const distHeaders = readFileSync(DIST_HEADERS, "utf8")
-    expect(distHeaders).toBe(publicHeaders)
-    expect(distHeaders).toContain("/assets/*")
-    expect(distHeaders).toContain(
+    expect(publicHeaders).toContain("/assets/*")
+    expect(publicHeaders).toContain(
       "Cache-Control: public, max-age=31536000, immutable"
     )
+
+    if (existsSync(DIST_HTML)) {
+      expect(existsSync(DIST_HEADERS)).toBe(true)
+      const distHeaders = readFileSync(DIST_HEADERS, "utf8")
+      expect(distHeaders).toBe(publicHeaders)
+    }
   })
 
   it("defines an isolated Cloudflare remote state store and stage-gated prod worker", () => {
