@@ -1347,10 +1347,10 @@ try {
     switchTransition.swProp === "all" ||
     !switchTransition.swProp.includes("background-color") ||
     switchTransition.thumbProp === "all" ||
-    !switchTransition.thumbProp.includes("transform")
+    !switchTransition.thumbProp.includes("translate")
   ) {
     throw new Error(
-      `Expected Plant a defect switch transitions to be scoped (no transition-property: all, #33 I4), got ${JSON.stringify(switchTransition)}`
+      `Expected Plant a defect switch transitions to be scoped with translate on thumb (no transition-property: all, #33 I4 / B2), got ${JSON.stringify(switchTransition)}`
     )
   }
 
@@ -1467,10 +1467,31 @@ try {
   }
 
   // Plant a defect (single click): live check reports keyboard-arrow-down
+  // Also verify B2: normal-motion toggle actually fires a real `translate` transition on the switch thumb.
+  await page.evaluate(() => {
+    const thumb = document.querySelector<HTMLElement>(
+      '[data-testid="plant-defect-switch"] [data-slot="switch-thumb"]'
+    )
+    document.body.dataset.switchThumbTransitions = ""
+    const record = (ev: TransitionEvent) => {
+      if (ev.target !== thumb) return
+      document.body.dataset.switchThumbTransitions = `${document.body.dataset.switchThumbTransitions ?? ""} ${ev.type}:${ev.propertyName}`
+    }
+    thumb?.addEventListener("transitionrun", record)
+    thumb?.addEventListener("transitionend", record)
+  })
   await page.locator('[data-testid="plant-defect-switch"]').click()
   await page
     .locator('[data-testid="a11y-panel"][data-a11y-state="failed"]')
     .waitFor({ state: "visible", timeout: 15000 })
+  await page.waitForFunction(
+    () =>
+      (document.body.dataset.switchThumbTransitions ?? "").includes(
+        "translate"
+      ),
+    undefined,
+    { timeout: 3000 }
+  )
 
   const failedPanelText =
     (await page.locator('[data-testid="a11y-panel"]').textContent()) ?? ""
@@ -1817,38 +1838,86 @@ try {
       `390px phone overflowed by ${overflowPhoneA11y}px with Accessibility open`
     )
   }
-  // #33 I4: Plant a defect switch row >= 44px touch height, ::after hit height >= 44px, and 0 inner horizontal overflow
-  const phoneSwitchTarget = await phone.evaluate(() => {
-    const row = document.querySelector<HTMLElement>(
-      '#mobile-audit-drawer [data-slot="plant-defect-row"]'
-    )
-    const sw = document.querySelector<HTMLElement>(
+  // #33 I4 / PR #49 B1: verify real phone switch hit target via elementFromPoint at ±21.95px
+  // and real pointer clicks at ±21.75px from vertical center, with 0px list/document overflow.
+  const verifyPhoneSwitchHitTarget = async (
+    targetPage: Page,
+    label: string
+  ) => {
+    const hitCheck = await targetPage.evaluate(() => {
+      const row = document.querySelector<HTMLElement>(
+        '#mobile-audit-drawer [data-slot="plant-defect-row"]'
+      )
+      const sw = document.querySelector<HTMLElement>(
+        '[data-testid="mobile-plant-defect-switch"]'
+      )
+      const list = document.getElementById("mobile-audit-list")
+      if (row === null || sw === null || list === null) return null
+      const r = sw.getBoundingClientRect()
+      const cx = r.left + r.width / 2
+      const cy = r.top + r.height / 2
+      const hitTop = document.elementFromPoint(cx, cy - 21.95)
+      const hitBottom = document.elementFromPoint(cx, cy + 21.95)
+      return {
+        rowHeight: row.getBoundingClientRect().height,
+        cx,
+        cy,
+        topHitsSwitch:
+          hitTop !== null && (hitTop === sw || sw.contains(hitTop)),
+        bottomHitsSwitch:
+          hitBottom !== null && (hitBottom === sw || sw.contains(hitBottom)),
+        listOverflow: list.scrollWidth - list.clientWidth,
+        docOverflow:
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+        transitionProp: getComputedStyle(sw).transitionProperty
+      }
+    })
+    if (
+      hitCheck === null ||
+      hitCheck.rowHeight < 44 ||
+      !hitCheck.topHitsSwitch ||
+      !hitCheck.bottomHitsSwitch ||
+      hitCheck.listOverflow > 0 ||
+      hitCheck.docOverflow > 0 ||
+      hitCheck.transitionProp === "all"
+    ) {
+      throw new Error(
+        `Phone Plant a defect hit-target check failed (${label}, #33 I4 / B1): ${JSON.stringify(hitCheck)}`
+      )
+    }
+    const swLoc = targetPage.locator(
       '[data-testid="mobile-plant-defect-switch"]'
     )
-    const list = document.getElementById("mobile-audit-list")
-    if (row === null || sw === null || list === null) return null
-    const afterStyle = getComputedStyle(sw, "::after")
-    const swRect = sw.getBoundingClientRect()
-    const insetTop = Math.abs(parseFloat(afterStyle.top) || 0)
-    const insetBottom = Math.abs(parseFloat(afterStyle.bottom) || 0)
-    return {
-      rowHeight: row.getBoundingClientRect().height,
-      hitHeight: swRect.height + insetTop + insetBottom,
-      listOverflow: list.scrollWidth - list.clientWidth,
-      transitionProp: getComputedStyle(sw).transitionProperty
-    }
-  })
-  if (
-    phoneSwitchTarget === null ||
-    phoneSwitchTarget.rowHeight < 44 ||
-    phoneSwitchTarget.hitHeight < 44 ||
-    phoneSwitchTarget.listOverflow > 0 ||
-    phoneSwitchTarget.transitionProp === "all"
-  ) {
-    throw new Error(
-      `Phone Plant a defect target/transition check failed (#33 I4): ${JSON.stringify(phoneSwitchTarget)}`
+    await targetPage.mouse.click(hitCheck.cx, hitCheck.cy + 21.75)
+    await targetPage.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="mobile-plant-defect-switch"]')
+          ?.getAttribute("aria-checked") === "true",
+      undefined,
+      { timeout: 5000 }
     )
+    await targetPage
+      .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="failed"]')
+      .waitFor({ state: "visible", timeout: 15000 })
+    await targetPage.mouse.click(hitCheck.cx, hitCheck.cy - 21.75)
+    await targetPage.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="mobile-plant-defect-switch"]')
+          ?.getAttribute("aria-checked") === "false",
+      undefined,
+      { timeout: 5000 }
+    )
+    await targetPage
+      .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="passed"]')
+      .waitFor({ state: "visible", timeout: 15000 })
+    if ((await swLoc.getAttribute("aria-checked")) !== "false") {
+      throw new Error(`Expected switch restored to false (${label})`)
+    }
   }
+  await verifyPhoneSwitchHitTarget(phone, "standard-390")
   if (shotsDir.length > 0) {
     await phone.screenshot({
       path: join(shotsDir, "playground-390-light-a11y.png")
@@ -2038,7 +2107,8 @@ try {
     }
   }
 
-  // #34 I2 & I4 at 320x800: Copy agent prompt button >= 44px tall and confirmation visible near it above the fold
+  // Resize to ACTUAL 320x800 BEFORE running the 320x800 copy confirmation & touch target checks (PR #49 B3).
+  await phone.setViewportSize({ width: 320, height: 800 })
   await phone.goto(`${baseUrl}/`, { waitUntil: "networkidle" })
   const promptBtn320 = phone.locator('[data-testid="copy-agent-prompt"]')
   const promptBtn320Box = await promptBtn320.boundingBox()
@@ -2054,19 +2124,37 @@ try {
   const confirm320Box = await phone
     .locator('[data-testid="agent-prompt-confirmation"]')
     .boundingBox()
+  const promptBtn320After = await promptBtn320.boundingBox()
   if (
     confirm320Box === null ||
-    confirm320Box.y < promptBtn320Box.y ||
-    confirm320Box.y + confirm320Box.height > 800
+    promptBtn320After === null ||
+    confirm320Box.y < 0 ||
+    confirm320Box.y + confirm320Box.height > 800 ||
+    promptBtn320After.y + promptBtn320After.height > 800
   ) {
     throw new Error(
-      `Expected agent-prompt-confirmation completely visible near button on 320x800 (#34 I2), got btn=${JSON.stringify(promptBtn320Box)} confirm=${JSON.stringify(confirm320Box)}`
+      `Expected agent-prompt-confirmation and button completely visible on 320x800 (#34 I2 / B3), got btn=${JSON.stringify(promptBtn320After)} confirm=${JSON.stringify(confirm320Box)}`
+    )
+  }
+  await phone.locator('[data-testid="copy-code"]').click()
+  await phone
+    .locator('[data-testid="copy-code-confirmation"]')
+    .waitFor({ state: "visible", timeout: 5000 })
+  const codeConfirm320Box = await phone
+    .locator('[data-testid="copy-code-confirmation"]')
+    .boundingBox()
+  if (
+    codeConfirm320Box === null ||
+    codeConfirm320Box.y < 0 ||
+    codeConfirm320Box.y + codeConfirm320Box.height > 800
+  ) {
+    throw new Error(
+      `Expected copy-code-confirmation completely visible on 320x800 (#34 I2 / B3), got ${JSON.stringify(codeConfirm320Box)}`
     )
   }
 
   // B3 residual & R2-1 at 320x800: notice + complete Dismiss button visible without scrolling,
   // zero horizontal overflow, unclipped drawer labels, and keyboard scroll reaches final pair.
-  await phone.setViewportSize({ width: 320, height: 800 })
   await phone.goto(`${baseUrl}/?preset=${"x".repeat(150)}`, {
     waitUntil: "networkidle"
   })
@@ -2235,6 +2323,7 @@ try {
     const largeFontCtx = await browser.newContext({
       viewport: { width: 1100, height: 800 }
     })
+    await enableClipboard(largeFontCtx)
     const largeFontPage = await largeFontCtx.newPage()
     largeFontPage.on("pageerror", (e) =>
       errors.push(`large-font pageerror: ${String(e)}`)
@@ -2340,6 +2429,95 @@ try {
         )
       }
     }
+
+    // PR #49 B3: At 320x800 with 20px browser default font (light and dark), scrolling just far enough
+    // to reveal Copy code or Copy agent prompt with ~12px below it and clicking via raw pointer (no
+    // test-runner centering) keeps BOTH the full confirmation AND the tapped button inside [0, 800]
+    // with 0px horizontal overflow.
+    await largeFontPage.setViewportSize({ width: 320, height: 800 })
+    for (const scheme of ["light", "dark"] as const) {
+      for (const target of [
+        {
+          btnTestId: "copy-code",
+          confirmTestId: "copy-code-confirmation"
+        },
+        {
+          btnTestId: "copy-agent-prompt",
+          confirmTestId: "agent-prompt-confirmation"
+        }
+      ] as const) {
+        await largeFontPage.goto(`${baseUrl}/?mode=${scheme}`, {
+          waitUntil: "networkidle"
+        })
+        const clickCoords = await largeFontPage.evaluate((testId) => {
+          const btn = document.querySelector<HTMLElement>(
+            `[data-testid="${testId}"]`
+          )
+          if (btn === null) return null
+          const initial = btn.getBoundingClientRect()
+          const targetScrollY = Math.max(
+            0,
+            Math.round(
+              window.scrollY + initial.bottom - (window.innerHeight - 12)
+            )
+          )
+          window.scrollTo(0, targetScrollY)
+          const r = btn.getBoundingClientRect()
+          return {
+            cx: r.left + r.width / 2,
+            cy: r.top + r.height / 2,
+            btnTop: r.top,
+            btnBottom: r.bottom
+          }
+        }, target.btnTestId)
+        if (clickCoords === null) {
+          throw new Error(`Missing button ${target.btnTestId} in 20px B3 check`)
+        }
+        await largeFontPage.mouse.click(clickCoords.cx, clickCoords.cy)
+        await largeFontPage
+          .locator(`[data-testid="${target.confirmTestId}"]`)
+          .waitFor({ state: "visible", timeout: 5000 })
+        const afterEdgeClick = await largeFontPage.evaluate(
+          ({ btnTestId, confirmTestId }) => {
+            const btn = document.querySelector<HTMLElement>(
+              `[data-testid="${btnTestId}"]`
+            )
+            const confirm = document.querySelector<HTMLElement>(
+              `[data-testid="${confirmTestId}"]`
+            )
+            if (btn === null || confirm === null) return null
+            const br = btn.getBoundingClientRect()
+            const cr = confirm.getBoundingClientRect()
+            return {
+              rootFontPx: parseFloat(
+                getComputedStyle(document.documentElement).fontSize
+              ),
+              docOverflow:
+                document.documentElement.scrollWidth -
+                document.documentElement.clientWidth,
+              confirmTop: cr.top,
+              confirmBottom: cr.bottom,
+              btnTop: br.top,
+              btnBottom: br.bottom
+            }
+          },
+          target
+        )
+        if (
+          afterEdgeClick === null ||
+          Math.abs(afterEdgeClick.rootFontPx - 20) > 0.5 ||
+          afterEdgeClick.docOverflow > 0 ||
+          afterEdgeClick.confirmTop < 0 ||
+          afterEdgeClick.confirmBottom > 800 ||
+          afterEdgeClick.btnTop < 0 ||
+          afterEdgeClick.btnBottom > 800
+        ) {
+          throw new Error(
+            `320x800 20px near-edge copy check failed (${scheme}, ${target.btnTestId}, PR #49 B3): ${JSON.stringify(afterEdgeClick)}`
+          )
+        }
+      }
+    }
     await largeFontCtx.close()
 
     // R3-3: forced-colors active preserves a visible 2px solid outline with -2px offset
@@ -2381,6 +2559,12 @@ try {
         `Expected forced-colors 2px solid -2px outline on #mobile-audit-list, got ${JSON.stringify(forcedMobileOutline)}`
       )
     }
+    // PR #49 B1: also verify real >= 44px phone switch hit target under forced-colors (2px borders)
+    await forcedPhone.locator('[data-testid="mobile-audit-tab-a11y"]').click()
+    await forcedPhone
+      .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="passed"]')
+      .waitFor({ state: "visible", timeout: 15000 })
+    await verifyPhoneSwitchHitTarget(forcedPhone, "forced-colors-390")
     await forcedPhoneCtx.close()
 
     const forcedDesktopCtx = await browser.newContext({

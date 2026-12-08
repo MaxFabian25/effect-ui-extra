@@ -651,6 +651,45 @@ export const App = Html.component({
           )
           .attr("title", code)
           .children(code),
+        h.div.class("flex min-h-9 items-center").children(
+          copyResult === null
+            ? h.p
+                .class("text-muted-foreground min-w-0 text-xs leading-snug")
+                .children(
+                  "Copy the active preset code or full coding-agent setup prompt."
+                )
+            : h.p
+                .attr(
+                  "data-testid",
+                  copyResult.action === "prompt"
+                    ? "agent-prompt-confirmation"
+                    : "copy-code-confirmation"
+                )
+                .class(
+                  cn(
+                    "inline-flex min-w-0 items-start gap-1 text-xs leading-snug font-medium",
+                    copyResult.ok
+                      ? "text-emerald-700 dark:text-emerald-400"
+                      : "text-destructive"
+                  )
+                )
+                .children(
+                  h.span
+                    .class("mt-0.5 shrink-0")
+                    .children(statusIcon(copyResult.ok)),
+                  h.span
+                    .class("min-w-0 break-words")
+                    .children(
+                      copyResult.action === "prompt"
+                        ? copyResult.ok
+                          ? `Copied setup prompt for ${copyResult.code}.`
+                          : "Could not copy agent prompt to clipboard."
+                        : copyResult.ok
+                          ? `Copied preset code ${copyResult.code}.`
+                          : "Could not copy preset code to clipboard."
+                    )
+                )
+        ),
         Button(h, {
           variant: "outline",
           size: "sm",
@@ -666,40 +705,7 @@ export const App = Html.component({
           onPress: AppMessage.ClickedCopyPrompt()
         })
           .attr("data-testid", "copy-agent-prompt")
-          .children(copyPromptLabel(copyResult)),
-        copyResult === null
-          ? undefined
-          : h.p
-              .attr(
-                "data-testid",
-                copyResult.action === "prompt"
-                  ? "agent-prompt-confirmation"
-                  : "copy-code-confirmation"
-              )
-              .class(
-                cn(
-                  "inline-flex items-start gap-1 text-xs leading-snug font-medium",
-                  copyResult.ok
-                    ? "text-emerald-700 dark:text-emerald-400"
-                    : "text-destructive"
-                )
-              )
-              .children(
-                h.span
-                  .class("mt-0.5 shrink-0")
-                  .children(statusIcon(copyResult.ok)),
-                h.span
-                  .class("min-w-0 break-words")
-                  .children(
-                    copyResult.action === "prompt"
-                      ? copyResult.ok
-                        ? `Copied setup prompt for ${copyResult.code}.`
-                        : "Could not copy agent prompt to clipboard."
-                      : copyResult.ok
-                        ? `Copied preset code ${copyResult.code}.`
-                        : "Could not copy preset code to clipboard."
-                  )
-              )
+          .children(copyPromptLabel(copyResult))
       )
 
     const auditSummaryClass = (failures: number) =>

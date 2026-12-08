@@ -223,7 +223,8 @@
 }
 
 /* #33 I4: scope Switch transitions to changed properties only (overriding vendored transition-all)
-   and expand phone touch hit area to >= 44px without modifying vendored components/ui/switch.ts. */
+   and expand phone touch hit area to >= 44px even under 2px forced-colors borders without modifying
+   vendored components/ui/switch.ts. */
 [data-slot="switch"] {
   transition-property: background-color, border-color, box-shadow;
   transition-duration: 150ms;
@@ -231,7 +232,7 @@
 }
 
 [data-slot="switch-thumb"] {
-  transition-property: transform, background-color;
+  transition-property: translate, background-color;
   transition-duration: 150ms;
   transition-timing-function: ease-out;
 }
@@ -242,8 +243,8 @@
   }
 
   [data-slot="plant-defect-row"] [data-slot="switch"]::after {
-    inset-block: -13px;
-    inset-inline: -6px;
+    inset-block: -16px;
+    inset-inline: -8px;
   }
 }
 
