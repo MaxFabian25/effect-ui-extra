@@ -1,5 +1,13 @@
-import { Context, Effect, Match, Predicate, Schema } from "effect"
-import { Command, UiSchema } from "effect/ui"
+import {
+  Context,
+  Effect,
+  Match,
+  Predicate,
+  Queue,
+  Schema,
+  Stream
+} from "effect"
+import { Command, Subscription, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html, HtmlHead, HtmlSubscription } from "effect/ui/html"
 import {
@@ -28,7 +36,11 @@ import {
 } from "./a11yTypes.ts"
 import type { A11yPanelState, A11yReport } from "./a11yTypes.ts"
 import { Gallery } from "./Gallery.ts"
-import { GALLERY_SECTIONS, SectionIdSchema } from "./specimens.ts"
+import {
+  GALLERY_SECTIONS,
+  readSectionHash,
+  SectionIdSchema
+} from "./specimens.ts"
 import {
   ACCENTS,
   auditFor,
@@ -68,6 +80,12 @@ const SpecSchema = Schema.Struct({
 const ModeSchema = Schema.Literals(["light", "dark"])
 const AuditTabSchema = Schema.Literals(["contrast", "a11y"])
 const CopyActionSchema = Schema.Literals(["code", "prompt"])
+const CopyResultSchema = Schema.Struct({
+  action: CopyActionSchema,
+  code: Schema.String,
+  ok: Schema.Boolean
+})
+type CopyResult = typeof CopyResultSchema.Type
 
 const AppMessage = UiSchema.TaggedEnum({
   PickedStyle: { value: PresetNameSchema },
@@ -77,9 +95,13 @@ const AppMessage = UiSchema.TaggedEnum({
   PickedMode: { mode: ModeSchema },
   SelectedSection: { section: SectionIdSchema },
   ClickedCopy: {},
-  CopiedCode: { ok: Schema.Boolean },
   ClickedCopyPrompt: {},
-  CopiedPrompt: { ok: Schema.Boolean },
+  FinishedCopy: {
+    requestId: Schema.Finite,
+    action: CopyActionSchema,
+    code: Schema.String,
+    ok: Schema.Boolean
+  },
   SetAuditOpen: { open: Schema.Boolean },
   SelectedAuditTab: { tab: AuditTabSchema },
   ClickedRunA11y: {},
@@ -110,53 +132,75 @@ const WriteUrl = Command.make(
   { args: { search: Schema.String } },
   ({ search }) =>
     Effect.sync(() => {
-      if (typeof history !== "undefined") {
-        history.replaceState(null, "", search)
+      if (typeof history !== "undefined" && typeof location !== "undefined") {
+        history.replaceState(null, "", `${search}${location.hash}`)
       }
     })
 )
 
 const CopyCode = Command.make(
   "CopyCode",
-  { args: { code: Schema.String } },
-  ({ code }) =>
+  { args: { requestId: Schema.Finite, code: Schema.String } },
+  ({ requestId, code }) =>
     Effect.gen(function* () {
       const write = yield* ClipboardWriter
       yield* write(code)
     }).pipe(
       Effect.match({
-        onSuccess: () => AppMessage.CopiedCode({ ok: true }),
-        onFailure: () => AppMessage.CopiedCode({ ok: false })
+        onSuccess: () =>
+          AppMessage.FinishedCopy({
+            requestId,
+            action: "code",
+            code,
+            ok: true
+          }),
+        onFailure: () =>
+          AppMessage.FinishedCopy({
+            requestId,
+            action: "code",
+            code,
+            ok: false
+          })
       })
     )
 )
 
 const CopyAgentPrompt = Command.make(
   "CopyAgentPrompt",
-  { args: { code: Schema.String } },
-  ({ code }) =>
+  { args: { requestId: Schema.Finite, code: Schema.String } },
+  ({ requestId, code }) =>
     Effect.gen(function* () {
       const prompt = formatAgentPrompt({ preset: code })
       const write = yield* ClipboardWriter
       yield* write(prompt)
     }).pipe(
       Effect.match({
-        onSuccess: () => AppMessage.CopiedPrompt({ ok: true }),
-        onFailure: () => AppMessage.CopiedPrompt({ ok: false })
+        onSuccess: () =>
+          AppMessage.FinishedCopy({
+            requestId,
+            action: "prompt",
+            code,
+            ok: true
+          }),
+        onFailure: () =>
+          AppMessage.FinishedCopy({
+            requestId,
+            action: "prompt",
+            code,
+            ok: false
+          })
       })
     )
 )
 
-const copyLabel = (copied: boolean | null): string => {
-  if (copied === true) return "Copied"
-  if (copied === false) return "Copy failed"
-  return "Copy code"
+const copyLabel = (result: CopyResult | null): string => {
+  if (result?.action !== "code") return "Copy code"
+  return result.ok ? "Copied" : "Copy failed"
 }
 
-const copyPromptLabel = (copiedPrompt: boolean | null): string => {
-  if (copiedPrompt === true) return "Prompt copied"
-  if (copiedPrompt === false) return "Copy failed"
-  return "Copy agent prompt"
+const copyPromptLabel = (result: CopyResult | null): string => {
+  if (result?.action !== "prompt") return "Copy agent prompt"
+  return result.ok ? "Prompt copied" : "Copy failed"
 }
 
 const reportOf = (state: A11yPanelState): A11yReport | null =>
@@ -199,25 +243,40 @@ const a11yAnnouncement = (state: A11yPanelState): string =>
     })
   )
 
-const copyAnnouncement = (
-  lastCopyAction: "code" | "prompt" | null,
-  copied: boolean | null,
-  copiedPrompt: boolean | null,
-  code: string
-): string => {
-  if (lastCopyAction === "prompt") {
-    if (copiedPrompt === true) {
-      return `Copied agent setup prompt for ${code} to clipboard.`
-    }
-    if (copiedPrompt === false) {
-      return "Could not copy agent setup prompt to clipboard."
-    }
-    return ""
+const copyAnnouncement = (result: CopyResult | null): string => {
+  if (result === null) return ""
+  if (result.action === "prompt") {
+    return result.ok
+      ? `Copied agent setup prompt for ${result.code} to clipboard.`
+      : "Could not copy agent setup prompt to clipboard."
   }
-  if (copied === true) return `Copied preset code ${code} to clipboard.`
-  if (copied === false) return "Could not copy preset code to clipboard."
-  return ""
+  return result.ok
+    ? `Copied preset code ${result.code} to clipboard.`
+    : "Could not copy preset code to clipboard."
 }
+
+const sectionHashSubscription = Subscription.make(
+  "playground/section-hash",
+  Stream.callback<typeof AppMessage.Type>((queue) =>
+    Effect.sync(() => {
+      if (typeof window === "undefined") return undefined
+      const sync = () => {
+        Queue.offerUnsafe(
+          queue,
+          AppMessage.SelectedSection({
+            section: readSectionHash(window.location.hash)
+          })
+        )
+      }
+      window.addEventListener("hashchange", sync)
+      window.addEventListener("popstate", sync)
+      return Effect.sync(() => {
+        window.removeEventListener("hashchange", sync)
+        window.removeEventListener("popstate", sync)
+      })
+    })
+  )
+)
 
 const searchOf = (spec: PresetSpec, mode: Mode): string =>
   `?preset=${codeOf(spec)}&mode=${mode}`
@@ -225,7 +284,8 @@ const searchOf = (spec: PresetSpec, mode: Mode): string =>
 export const AppPropsSchema = Schema.Struct({
   spec: SpecSchema,
   mode: ModeSchema,
-  notice: Schema.NullOr(Schema.String)
+  notice: Schema.NullOr(Schema.String),
+  section: Schema.optional(SectionIdSchema)
 })
 export type AppProps = typeof AppPropsSchema.Type
 
@@ -242,9 +302,8 @@ export const App = Html.component({
     plantedDefect: Schema.Boolean,
     a11yState: A11yPanelStateSchema,
     a11yRunId: Schema.Finite,
-    copied: Schema.NullOr(Schema.Boolean),
-    copiedPrompt: Schema.NullOr(Schema.Boolean),
-    lastCopyAction: Schema.NullOr(CopyActionSchema)
+    copyRequestId: Schema.Finite,
+    copyResult: Schema.NullOr(CopyResultSchema)
   }),
   message: AppMessage
 }).make({
@@ -252,15 +311,14 @@ export const App = Html.component({
     spec: $.props.spec,
     mode: $.props.mode,
     notice: $.props.notice,
-    activeSection: "basics",
+    activeSection: $.props.section ?? "basics",
     auditOpen: false,
     auditTab: "contrast",
     plantedDefect: false,
     a11yState: A11yIdleSchema.make({}),
     a11yRunId: 0,
-    copied: null,
-    copiedPrompt: null,
-    lastCopyAction: null
+    copyRequestId: 0,
+    copyResult: null
   }),
   update: {
     PickedStyle: ($, { value }) => {
@@ -268,9 +326,8 @@ export const App = Html.component({
       return $.evolve({
         spec,
         notice: null,
-        copied: null,
-        copiedPrompt: null,
-        lastCopyAction: null
+        copyRequestId: $.model.copyRequestId + 1,
+        copyResult: null
       }).run(
         Command.asNoop(WriteUrl.make({ search: searchOf(spec, $.model.mode) }))
       )
@@ -280,9 +337,8 @@ export const App = Html.component({
       return $.evolve({
         spec,
         notice: null,
-        copied: null,
-        copiedPrompt: null,
-        lastCopyAction: null
+        copyRequestId: $.model.copyRequestId + 1,
+        copyResult: null
       }).run(
         Command.asNoop(WriteUrl.make({ search: searchOf(spec, $.model.mode) }))
       )
@@ -292,9 +348,8 @@ export const App = Html.component({
       return $.evolve({
         spec,
         notice: null,
-        copied: null,
-        copiedPrompt: null,
-        lastCopyAction: null
+        copyRequestId: $.model.copyRequestId + 1,
+        copyResult: null
       }).run(
         Command.asNoop(WriteUrl.make({ search: searchOf(spec, $.model.mode) }))
       )
@@ -304,9 +359,8 @@ export const App = Html.component({
       return $.evolve({
         spec,
         notice: null,
-        copied: null,
-        copiedPrompt: null,
-        lastCopyAction: null
+        copyRequestId: $.model.copyRequestId + 1,
+        copyResult: null
       }).run(
         Command.asNoop(WriteUrl.make({ search: searchOf(spec, $.model.mode) }))
       )
@@ -315,24 +369,28 @@ export const App = Html.component({
       $.evolve({
         mode,
         notice: null,
-        copied: null,
-        copiedPrompt: null,
-        lastCopyAction: null
+        copyRequestId: $.model.copyRequestId + 1,
+        copyResult: null
       }).run(
         Command.asNoop(WriteUrl.make({ search: searchOf($.model.spec, mode) }))
       ),
     SelectedSection: ($, { section }) => $.evolve({ activeSection: section }),
-    ClickedCopy: ($) =>
-      $.evolve({ copied: null, lastCopyAction: "code" }).run(
-        CopyCode.make({ code: codeOf($.model.spec) })
-      ),
-    CopiedCode: ($, { ok }) => $.evolve({ copied: ok, lastCopyAction: "code" }),
-    ClickedCopyPrompt: ($) =>
-      $.evolve({ copiedPrompt: null, lastCopyAction: "prompt" }).run(
-        CopyAgentPrompt.make({ code: codeOf($.model.spec) })
-      ),
-    CopiedPrompt: ($, { ok }) =>
-      $.evolve({ copiedPrompt: ok, lastCopyAction: "prompt" }),
+    ClickedCopy: ($) => {
+      const requestId = $.model.copyRequestId + 1
+      return $.evolve({ copyRequestId: requestId, copyResult: null }).run(
+        CopyCode.make({ requestId, code: codeOf($.model.spec) })
+      )
+    },
+    ClickedCopyPrompt: ($) => {
+      const requestId = $.model.copyRequestId + 1
+      return $.evolve({ copyRequestId: requestId, copyResult: null }).run(
+        CopyAgentPrompt.make({ requestId, code: codeOf($.model.spec) })
+      )
+    },
+    FinishedCopy: ($, { requestId, action, code, ok }) => {
+      if (requestId !== $.model.copyRequestId) return $.model
+      return $.evolve({ copyResult: { action, code, ok } })
+    },
     SetAuditOpen: ($, { open }) => $.evolve({ auditOpen: open }),
     SelectedAuditTab: ($, { tab }) => {
       if (tab === "a11y" && Predicate.isTagged($.model.a11yState, "Idle")) {
@@ -402,7 +460,8 @@ export const App = Html.component({
   subscriptions: () => [
     HtmlSubscription.onMediaQuery("(min-width: 64rem)", (desktop) =>
       AppMessage.ViewportChanged({ desktop })
-    )
+    ),
+    sectionHashSubscription
   ],
   head: ({ model }) => [
     HtmlHead.htmlClass(model.mode === "dark" ? ["dark"] : []),
@@ -511,6 +570,9 @@ export const App = Html.component({
         )
       )
 
+    const promptCopyResult =
+      model.copyResult?.action === "prompt" ? model.copyResult : null
+
     const codeCopyRow = h.div.class("grid w-full min-w-0 gap-2").children(
       h.code
         .class(
@@ -523,7 +585,7 @@ export const App = Html.component({
         size: "sm",
         class: "w-full",
         onPress: AppMessage.ClickedCopy()
-      }).children(copyLabel(model.copied)),
+      }).children(copyLabel(model.copyResult)),
       Button(h, {
         variant: "default",
         size: "sm",
@@ -531,15 +593,15 @@ export const App = Html.component({
         onPress: AppMessage.ClickedCopyPrompt()
       })
         .attr("data-testid", "copy-agent-prompt")
-        .children(copyPromptLabel(model.copiedPrompt)),
-      model.copiedPrompt === null
+        .children(copyPromptLabel(model.copyResult)),
+      promptCopyResult === null
         ? undefined
         : h.p
             .attr("data-testid", "agent-prompt-confirmation")
             .class(
               cn(
                 "inline-flex items-start gap-1 text-xs leading-snug font-medium",
-                model.copiedPrompt
+                promptCopyResult.ok
                   ? "text-emerald-700 dark:text-emerald-400"
                   : "text-destructive"
               )
@@ -547,12 +609,12 @@ export const App = Html.component({
             .children(
               h.span
                 .class("mt-0.5 shrink-0")
-                .children(statusIcon(model.copiedPrompt)),
+                .children(statusIcon(promptCopyResult.ok)),
               h.span
                 .class("min-w-0 break-words")
                 .children(
-                  model.copiedPrompt
-                    ? `Copied setup prompt for ${code}.`
+                  promptCopyResult.ok
+                    ? `Copied setup prompt for ${promptCopyResult.code}.`
                     : "Could not copy agent prompt to clipboard."
                 )
             )
@@ -1133,14 +1195,7 @@ export const App = Html.component({
         "data-testid": "copy-status"
       })
       .class("sr-only")
-      .children(
-        copyAnnouncement(
-          model.lastCopyAction,
-          model.copied,
-          model.copiedPrompt,
-          code
-        )
-      )
+      .children(copyAnnouncement(model.copyResult))
 
     const currentA11yReport = reportOf(model.a11yState)
 

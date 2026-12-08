@@ -744,6 +744,18 @@ export const GALLERY_SECTIONS: ReadonlyArray<SectionMeta> = [
   { id: "overlays", label: "Overlays" }
 ]
 
+/**
+ * Maps a URL fragment such as `#section-forms` to a validated `SectionId`,
+ * defaulting to `"basics"` when absent or unrecognized.
+ */
+export const readSectionHash = (hash: string | null | undefined): SectionId => {
+  const raw = (hash ?? "").replace(/^#/, "").trim().toLowerCase()
+  if (raw === "section-forms") return "forms"
+  if (raw === "section-selection") return "selection"
+  if (raw === "section-overlays") return "overlays"
+  return "basics"
+}
+
 export type SpecimenId =
   | "button"
   | "badge"

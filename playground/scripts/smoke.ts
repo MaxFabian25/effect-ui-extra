@@ -774,6 +774,122 @@ try {
   }
   await reducedCtx.close()
 
+  // PR #48 B3: direct load with #section-forms, Forms -> Overlays -> Back -> Forward,
+  // reload with #section-forms, and changing the preset preserves #section-forms and aria-current="location".
+  const historyCtx = await browser.newContext({
+    viewport: { width: 1280, height: 800 }
+  })
+  const historyPage = await historyCtx.newPage()
+  historyPage.on("pageerror", (e) =>
+    errors.push(`history pageerror: ${String(e)}`)
+  )
+  historyPage.on("console", (m) => {
+    if (m.type() === "error") errors.push(`history console.error: ${m.text()}`)
+  })
+  const readCurrentSectionHref = () =>
+    historyPage.evaluate(
+      () =>
+        document
+          .querySelector('#section-nav a[aria-current="location"]')
+          ?.getAttribute("href") ?? ""
+    )
+
+  await historyPage.goto(`${baseUrl}/#section-forms`, {
+    waitUntil: "networkidle"
+  })
+  if ((await readCurrentSectionHref()) !== "#section-forms") {
+    throw new Error(
+      `Expected direct load /#section-forms to mark Forms current, got "${await readCurrentSectionHref()}"`
+    )
+  }
+  await historyPage.mouse.move(5, 5)
+  if ((await navLit(historyPage)) !== "Forms") {
+    throw new Error(
+      `Expected rest highlight on Forms after direct load, got "${await navLit(historyPage)}"`
+    )
+  }
+
+  // Forms -> Overlays -> Back -> Forward -> Back
+  await historyPage.locator('#section-nav a[href="#section-overlays"]').click()
+  await historyPage.waitForFunction(
+    () =>
+      location.hash === "#section-overlays" &&
+      document
+        .querySelector('#section-nav a[aria-current="location"]')
+        ?.getAttribute("href") === "#section-overlays",
+    undefined,
+    { timeout: 5000 }
+  )
+  await historyPage.goBack()
+  await historyPage.waitForFunction(
+    () =>
+      location.hash === "#section-forms" &&
+      document
+        .querySelector('#section-nav a[aria-current="location"]')
+        ?.getAttribute("href") === "#section-forms",
+    undefined,
+    { timeout: 5000 }
+  )
+  await historyPage.mouse.move(5, 5)
+  if ((await navLit(historyPage)) !== "Forms") {
+    throw new Error(
+      `Expected Back to return rest highlight to Forms, got "${await navLit(historyPage)}"`
+    )
+  }
+
+  await historyPage.goForward()
+  await historyPage.waitForFunction(
+    () =>
+      location.hash === "#section-overlays" &&
+      document
+        .querySelector('#section-nav a[aria-current="location"]')
+        ?.getAttribute("href") === "#section-overlays",
+    undefined,
+    { timeout: 5000 }
+  )
+
+  await historyPage.goBack()
+  await historyPage.waitForFunction(
+    () => location.hash === "#section-forms",
+    undefined,
+    { timeout: 5000 }
+  )
+
+  // Reload at #section-forms keeps Forms current
+  await historyPage.reload({ waitUntil: "networkidle" })
+  if (
+    (await historyPage.evaluate(() => location.hash)) !== "#section-forms" ||
+    (await readCurrentSectionHref()) !== "#section-forms"
+  ) {
+    throw new Error(
+      `Expected reload at #section-forms to keep hash and Forms current, got hash="${await historyPage.evaluate(() => location.hash)}" current="${await readCurrentSectionHref()}"`
+    )
+  }
+
+  // Changing the preset preserves #section-forms in the URL and keeps Forms current
+  await historyPage.getByRole("button", { name: "sera", exact: true }).click()
+  await historyPage
+    .getByRole("button", { name: "emerald", exact: true })
+    .click()
+  const afterPresetChange = await historyPage.evaluate(() => ({
+    search: location.search,
+    hash: location.hash,
+    currentHref:
+      document
+        .querySelector('#section-nav a[aria-current="location"]')
+        ?.getAttribute("href") ?? ""
+  }))
+  if (
+    !afterPresetChange.search.includes("preset=v1-sera-neutral-emerald-md") ||
+    afterPresetChange.hash !== "#section-forms" ||
+    afterPresetChange.currentHref !== "#section-forms"
+  ) {
+    throw new Error(
+      `Expected preset change to preserve #section-forms and Forms current, got ${JSON.stringify(afterPresetChange)}`
+    )
+  }
+  await historyCtx.close()
+
   // Live accessibility checks (#33 + B1-B3): lazy-loaded on panel open, 0 violations across all 14 badges
   // (derived from AUDITED_SPECIMEN_IDS + verified against every interactive gallery figure),
   // Copy code does not mask audit status (B3), Re-run keeps keyboard focus (B2),
@@ -1762,8 +1878,11 @@ try {
         })
       }
 
-      // #34 forced-colors check on #section-nav: active link differs visually from inactive links
-      const forcedNavStyles = await forcedStatePage.evaluate(() => {
+      // #34 + PR #48 B2 forced-colors check on #section-nav: active link differs visually from inactive links,
+      // AND focusing the current link draws a >= 3:1 contrast 2px solid HighlightText inset outline against its Highlight fill.
+      await forcedStatePage.locator('[data-testid="copy-agent-prompt"]').focus()
+      await forcedStatePage.keyboard.press("Tab")
+      const forcedCurrentFocus = await forcedStatePage.evaluate(() => {
         const current = document.querySelector<HTMLElement>(
           '#section-nav a[aria-current="location"]'
         )
@@ -1771,22 +1890,83 @@ try {
           '#section-nav a[href="#section-overlays"]'
         )
         if (current === null || other === null) return null
+        const canvas = document.createElement("canvas")
+        canvas.width = 1
+        canvas.height = 1
+        const ctx = canvas.getContext("2d")
+        if (ctx === null) return null
+        const lum = (color: string) => {
+          ctx.clearRect(0, 0, 1, 1)
+          ctx.fillStyle = color
+          ctx.fillRect(0, 0, 1, 1)
+          const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data
+          const lin = (c: number) => {
+            const s = c / 255
+            return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+          }
+          return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+        }
+        const ratio = (c1: string, c2: string) => {
+          const l1 = lum(c1)
+          const l2 = lum(c2)
+          return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+        }
         const cs = getComputedStyle(current)
         const os = getComputedStyle(other)
         return {
+          focusedIsCurrent: document.activeElement === current,
           currentBg: cs.backgroundColor,
           currentColor: cs.color,
+          currentOutlineStyle: cs.outlineStyle,
+          currentOutlineWidth: cs.outlineWidth,
+          currentOutlineColor: cs.outlineColor,
+          currentFocusRatio: ratio(cs.outlineColor, cs.backgroundColor),
           otherBg: os.backgroundColor,
           otherColor: os.color
         }
       })
       if (
-        forcedNavStyles === null ||
-        forcedNavStyles.currentBg === forcedNavStyles.otherBg ||
-        forcedNavStyles.currentColor === forcedNavStyles.otherColor
+        forcedCurrentFocus === null ||
+        !forcedCurrentFocus.focusedIsCurrent ||
+        forcedCurrentFocus.currentBg === forcedCurrentFocus.otherBg ||
+        forcedCurrentFocus.currentColor === forcedCurrentFocus.otherColor ||
+        forcedCurrentFocus.currentOutlineStyle !== "solid" ||
+        forcedCurrentFocus.currentOutlineWidth !== "2px" ||
+        forcedCurrentFocus.currentFocusRatio < 3
       ) {
         throw new Error(
-          `Expected forced-colors (${scheme}) active #section-nav link to differ visually from inactive link, got ${JSON.stringify(forcedNavStyles)}`
+          `Expected forced-colors (${scheme}) focused current #section-nav link to have >= 3:1 2px solid outline contrast, got ${JSON.stringify(forcedCurrentFocus)}`
+        )
+      }
+      if (shotsDir.length > 0) {
+        await forcedStatePage.screenshot({
+          path: join(shotsDir, `forced-${scheme}-nav-current-focus.png`)
+        })
+      }
+
+      // Inactive link keeps distinct 2px solid Highlight outline on Tab
+      await forcedStatePage.keyboard.press("Tab")
+      const forcedInactiveFocus = await forcedStatePage.evaluate(() => {
+        const active = document.activeElement
+        if (!(active instanceof HTMLElement)) return null
+        const s = getComputedStyle(active)
+        return {
+          href: active.getAttribute("href") ?? "",
+          outlineStyle: s.outlineStyle,
+          outlineWidth: s.outlineWidth,
+          outlineColor: s.outlineColor
+        }
+      })
+      if (
+        forcedInactiveFocus === null ||
+        forcedInactiveFocus.href !== "#section-forms" ||
+        forcedInactiveFocus.outlineStyle !== "solid" ||
+        forcedInactiveFocus.outlineWidth !== "2px" ||
+        forcedInactiveFocus.outlineColor ===
+          forcedCurrentFocus.currentOutlineColor
+      ) {
+        throw new Error(
+          `Expected forced-colors (${scheme}) inactive #section-nav link to keep distinct 2px solid Highlight outline, got ${JSON.stringify(forcedInactiveFocus)}`
         )
       }
 
