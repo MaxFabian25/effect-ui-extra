@@ -1,8 +1,9 @@
 import { describe, expect, it } from "bun:test"
 import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { Deferred, Effect, Layer, Predicate } from "effect"
-import { HtmlServer } from "effect/ui/html"
+import { Deferred, Effect, Layer, Predicate, Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import { Html, HtmlServer } from "effect/ui/html"
 import type { HtmlHead } from "effect/ui/html"
 import { HtmlPlay, TestMediaQueries } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -19,10 +20,12 @@ import {
   shadcnTheme
 } from "effect-ui-extra/presets"
 import { GlobalWindow } from "happy-dom"
-import { runLiveA11yAudit } from "../src/a11yRunner.ts"
+import { auditSpecimen, runLiveA11yAudit } from "../src/a11yRunner.ts"
 import { A11yAuditRunner } from "../src/a11yTypes.ts"
 import type { A11yReport } from "../src/a11yTypes.ts"
 import { App } from "../src/App.ts"
+import { Input } from "../src/components/ui/input.ts"
+import { AUDITED_SPECIMEN_IDS, GALLERY_SPECIMENS } from "../src/specimens.ts"
 import {
   auditFor,
   codeOf,
@@ -289,7 +292,7 @@ describe("preset playground", () => {
     await Effect.runPromise(program)
   })
 
-  it("drives the live accessibility panel through idle, running, passed, and failed states with HtmlPlay", async () => {
+  it("drives the live accessibility panel through idle, running, passed, and failed states with HtmlPlay (covering B1, B2, B3, B5)", async () => {
     const cleanReport = await Effect.runPromise(
       runLiveA11yAudit({ plantedDefect: false })
     )
@@ -297,7 +300,13 @@ describe("preset playground", () => {
       runLiveA11yAudit({ plantedDefect: true })
     )
 
-    expect(cleanReport.results.length).toBe(13)
+    // B1: one registry drives all 14 audited specimens (including card and shown toast)
+    expect(cleanReport.results.map((row) => row.id)).toEqual([
+      ...AUDITED_SPECIMEN_IDS
+    ])
+    expect(cleanReport.results.length).toBe(14)
+    expect(cleanReport.results.some((row) => row.id === "card")).toBe(true)
+    expect(cleanReport.results.some((row) => row.id === "toast")).toBe(true)
     expect(cleanReport.totalViolations).toBe(0)
     expect(brokenReport.totalViolations).toBeGreaterThan(0)
     const brokenRadio = brokenReport.results.find(
@@ -309,15 +318,42 @@ describe("preset playground", () => {
 
     const program = Effect.gen(function* () {
       let currentGate = yield* Deferred.make<A11yReport, string>()
-      const runnerLayer = Layer.succeed(A11yAuditRunner, () =>
-        Deferred.await(currentGate)
-      )
+      const requestedOptions: Array<boolean> = []
+      const runnerLayer = Layer.succeed(A11yAuditRunner, (options) => {
+        requestedOptions.push(options.plantedDefect)
+        return Deferred.await(currentGate)
+      })
 
       const play = yield* HtmlPlay.make(App, {
         spec: DEFAULT_SPEC,
         mode: "light",
         notice: null
       }).pipe(Effect.provide(runnerLayer))
+
+      // Every figure in GALLERY_SPECIMENS mounts in the gallery
+      for (const meta of GALLERY_SPECIMENS) {
+        expect(
+          findByAttr(play.root.container, "data-specimen-id", meta.id)
+        ).toBeDefined()
+      }
+
+      // B3: trigger Copy code first; its status must not mask subsequent audit announcements
+      yield* play.click(
+        Locator.and(
+          Locator.tag("button"),
+          Locator.text("Copy code", { exact: true })
+        )
+      )
+      const copyStatus = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-status"
+      )
+      expect(copyStatus).toBeDefined()
+      if (copyStatus === undefined) {
+        throw new Error("Expected copy-status live region")
+      }
+      expect(textContent(copyStatus).length).toBeGreaterThan(0)
 
       // 1. idle: Contrast tab active by default; a11y panel has not run yet
       const desktopAudit = findByAttr(
@@ -330,8 +366,9 @@ describe("preset playground", () => {
         findByAttr(play.root.container, "data-testid", "a11y-badge-radio-group")
       ).toBeUndefined()
 
-      // 2. running: opening Live a11y kicks off the lazy audit
+      // 2. running: opening Accessibility kicks off the lazy audit
       yield* play.click(Locator.testId("audit-tab-a11y"))
+      expect(requestedOptions).toEqual([false])
       const runningPanel = findByAttr(
         play.root.container,
         "data-testid",
@@ -342,6 +379,19 @@ describe("preset playground", () => {
         throw new Error("Expected a11y-panel element in running state")
       }
       expect(textContent(runningPanel)).toContain("Running live checks…")
+
+      // B2: Re-run button stays focusable (no native disabled attr) and ignores duplicate clicks while running
+      const runningRerun = findByAttr(
+        play.root.container,
+        "data-testid",
+        "a11y-rerun"
+      )
+      expect(runningRerun?.attrs["disabled"]).toBeUndefined()
+      expect(runningRerun?.attrs["aria-disabled"]).toBe("true")
+      expect(runningRerun?.attrs["aria-busy"]).toBe("true")
+      yield* play.click(Locator.testId("a11y-rerun"))
+      expect(requestedOptions).toEqual([false])
+
       const checkingBadge = findByAttr(
         play.root.container,
         "data-testid",
@@ -353,7 +403,7 @@ describe("preset playground", () => {
       }
       expect(textContent(checkingBadge)).toContain("Checking…")
 
-      // 3. passed: resolving the clean audit shows 0 violations on all 13 badges
+      // 3. passed: resolving the clean audit shows 0 violations on all 14 badges and updates desktop-a11y-status
       yield* Deferred.succeed(currentGate, cleanReport)
       yield* TestHost.settle
       const passedPanel = findByAttr(
@@ -365,7 +415,18 @@ describe("preset playground", () => {
       if (passedPanel === undefined) {
         throw new Error("Expected a11y-panel element in passed state")
       }
-      expect(textContent(passedPanel)).toContain("0 violations (13 components)")
+      expect(textContent(passedPanel)).toContain("0 violations (14 components)")
+      const passedStatus = findByAttr(
+        play.root.container,
+        "data-testid",
+        "desktop-a11y-status"
+      )
+      if (passedStatus === undefined) {
+        throw new Error("Expected desktop-a11y-status live region")
+      }
+      expect(textContent(passedStatus)).toContain(
+        "0 violations across 14 components"
+      )
       for (const row of cleanReport.results) {
         const badge = findByAttr(
           play.root.container,
@@ -394,6 +455,7 @@ describe("preset playground", () => {
       // 4. failed: flipping "Plant a defect" on swaps Radio group and flags keyboard-arrow-down
       currentGate = yield* Deferred.make<A11yReport, string>()
       yield* play.click(Locator.testId("plant-defect-switch"))
+      expect(requestedOptions).toEqual([false, true])
       expect(
         findByAttr(play.root.container, "data-testid", "a11y-panel")?.attrs[
           "data-a11y-state"
@@ -415,6 +477,25 @@ describe("preset playground", () => {
         throw new Error("Expected a11y-panel element in failed state")
       }
       expect(textContent(failedPanel)).toContain("keyboard-arrow-down")
+
+      // B3: audit status region announces failure even after Copy code
+      const failedStatus = findByAttr(
+        play.root.container,
+        "data-testid",
+        "desktop-a11y-status"
+      )
+      if (failedStatus === undefined) {
+        throw new Error("Expected desktop-a11y-status live region")
+      }
+      expect(textContent(failedStatus)).toContain("keyboard-arrow-down")
+
+      // B5: failing component row is sorted first in the results list
+      const orderedList = findByTag(failedPanel, "ol")
+      const firstRow = orderedList?.children.find((child) =>
+        Predicate.isTagged(child, "Element")
+      )
+      expect(firstRow?.attrs["data-testid"]).toBe("a11y-row-radio-group")
+
       const failedRadioBadge = findByAttr(
         play.root.container,
         "data-testid",
@@ -431,6 +512,7 @@ describe("preset playground", () => {
       // 5. restore clean: toggling "Plant a defect" back off restores 0 violations
       currentGate = yield* Deferred.make<A11yReport, string>()
       yield* play.click(Locator.testId("plant-defect-switch"))
+      expect(requestedOptions).toEqual([false, true, false])
       yield* Deferred.succeed(currentGate, cleanReport)
       yield* TestHost.settle
       expect(
@@ -445,6 +527,75 @@ describe("preset playground", () => {
         findByAttr(play.root.container, "data-testid", "a11y-badge-radio-group")
           ?.attrs["data-violations"]
       ).toBe("0")
+    }).pipe(Effect.scoped, Effect.provide(TestLayer))
+
+    await Effect.runPromise(program)
+  })
+
+  it("propagates a label defect in the shared specimen pipeline to the live Input badge (B1)", async () => {
+    const BrokenInputMessage = UiSchema.TaggedEnum({
+      Typed: { value: Schema.String }
+    })
+    const BrokenInputSpecimen = Html.component({
+      name: "BrokenInputSpecimen",
+      model: Schema.String,
+      message: BrokenInputMessage
+    }).make({
+      init: () => "",
+      update: { Typed: (_, { value }) => value },
+      view: (h, email) =>
+        h.div.children(
+          h.label.attr("for", "missing-target").children("Email"),
+          Input(h, {
+            props: { value: email },
+            onUpdate: ({ value }) => BrokenInputMessage.Typed({ value })
+          }).attrs({ id: "gallery-email", type: "email" })
+        )
+    })
+
+    const brokenInputResult = await Effect.runPromise(
+      auditSpecimen({
+        id: "input",
+        label: "Input",
+        pattern: null,
+        apgNote: null,
+        mount: HtmlPlay.make(BrokenInputSpecimen, {})
+      })
+    )
+    const rules = brokenInputResult.violations.map((v) => v.rule)
+    expect(rules).toContain("missing-accessible-name")
+    expect(rules).toContain("broken-label-for")
+
+    const reportWithBrokenInput: A11yReport = {
+      results: [brokenInputResult],
+      totalViolations: brokenInputResult.violations.length,
+      durationMs: 1
+    }
+
+    const program = Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(App, {
+        spec: DEFAULT_SPEC,
+        mode: "light",
+        notice: null
+      }).pipe(
+        Effect.provideService(A11yAuditRunner, () =>
+          Effect.succeed(reportWithBrokenInput)
+        )
+      )
+      yield* play.click(Locator.testId("audit-tab-a11y"))
+      const inputBadge = findByAttr(
+        play.root.container,
+        "data-testid",
+        "a11y-badge-input"
+      )
+      expect(inputBadge?.attrs["data-violations"]).toBe(
+        String(brokenInputResult.violations.length)
+      )
+      if (inputBadge === undefined) {
+        throw new Error("Expected a11y-badge-input")
+      }
+      expect(textContent(inputBadge)).toContain("missing-accessible-name")
+      expect(textContent(inputBadge)).toContain("broken-label-for")
     }).pipe(Effect.scoped, Effect.provide(TestLayer))
 
     await Effect.runPromise(program)

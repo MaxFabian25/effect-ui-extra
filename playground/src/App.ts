@@ -155,14 +155,10 @@ const a11yAnnouncement = (state: A11yPanelState): string =>
     })
   )
 
-const copyAnnouncement = (
-  copied: boolean | null,
-  code: string,
-  a11yState: A11yPanelState
-): string => {
+const copyAnnouncement = (copied: boolean | null, code: string): string => {
   if (copied === true) return `Copied preset code ${code} to clipboard.`
   if (copied === false) return "Could not copy preset code to clipboard."
-  return a11yAnnouncement(a11yState)
+  return ""
 }
 
 const searchOf = (spec: PresetSpec, mode: Mode): string =>
@@ -254,6 +250,7 @@ export const App = Html.component({
       return $.evolve({ auditTab: tab })
     },
     ClickedRunA11y: ($) => {
+      if (Predicate.isTagged($.model.a11yState, "Running")) return $.model
       const runId = $.model.a11yRunId + 1
       return $.evolve({
         a11yRunId: runId,
@@ -536,6 +533,7 @@ export const App = Html.component({
               .key(`${surface}-${tab}`)
               .attrs({
                 type: "button",
+                "data-slot": "audit-tab",
                 "aria-pressed": model.auditTab === tab ? "true" : "false",
                 "data-testid":
                   surface === "desktop"
@@ -619,11 +617,12 @@ export const App = Html.component({
                   type: "button",
                   "data-testid":
                     surface === "desktop" ? "a11y-rerun" : "mobile-a11y-rerun",
-                  disabled: isRunning ? "" : undefined
+                  "aria-disabled": isRunning ? "true" : undefined,
+                  "aria-busy": isRunning ? "true" : undefined
                 })
                 .class(
                   cn(
-                    "border-border bg-background text-foreground hover:bg-muted inline-flex items-center justify-center rounded-md border px-2.5 text-xs font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] disabled:opacity-50",
+                    "border-border bg-background text-foreground hover:bg-muted inline-flex items-center justify-center rounded-md border px-2.5 text-xs font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
                     surface === "mobile" ? "min-h-11" : "min-h-8"
                   )
                 )
@@ -684,7 +683,14 @@ export const App = Html.component({
                     `Checked live in browser (${report.durationMs} ms).`
                   ),
                 h.ol.class("divide-border divide-y").children(
-                  report.results.map((row) => {
+                  [
+                    ...report.results.filter(
+                      (row) => row.violations.length > 0
+                    ),
+                    ...report.results.filter(
+                      (row) => row.violations.length === 0
+                    )
+                  ].map((row) => {
                     const count = row.violations.length
                     const pass = count === 0
                     const coverage =
@@ -754,6 +760,7 @@ export const App = Html.component({
                                     )
                                     .children(
                                       h.code
+                                        .attr("data-violation-rule", v.rule)
                                         .class(
                                           "text-destructive break-all font-mono text-xs font-semibold"
                                         )
@@ -772,6 +779,18 @@ export const App = Html.component({
               )
         )
     }
+
+    const a11yStatusRegion = (surface: "desktop" | "mobile") =>
+      h.div
+        .attrs({
+          role: "status",
+          "aria-live": "polite",
+          "aria-atomic": "true",
+          "data-testid":
+            surface === "desktop" ? "desktop-a11y-status" : "mobile-a11y-status"
+        })
+        .class("sr-only")
+        .children(a11yAnnouncement(model.a11yState))
 
     const auditHeader = (a: Audit, mode: Mode, withTestId: boolean) =>
       h.div
@@ -894,6 +913,7 @@ export const App = Html.component({
                           )
                       )
                       .children(
+                        a11yStatusRegion("mobile"),
                         model.auditTab === "contrast"
                           ? auditRows(audit)
                           : a11yPanelBody("mobile")
@@ -946,9 +966,14 @@ export const App = Html.component({
             )
 
     const liveAnnouncement = h.div
-      .attrs({ role: "status", "aria-live": "polite" })
+      .attrs({
+        role: "status",
+        "aria-live": "polite",
+        "aria-atomic": "true",
+        "data-testid": "copy-status"
+      })
       .class("sr-only")
-      .children(copyAnnouncement(model.copied, code, model.a11yState))
+      .children(copyAnnouncement(model.copied, code))
 
     const currentA11yReport = reportOf(model.a11yState)
 
@@ -1078,6 +1103,7 @@ export const App = Html.component({
                   "bg-card border-border hidden rounded-xl border p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:-outline-offset-2 lg:sticky lg:top-6 lg:block lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto lg:overscroll-contain"
                 )
                 .children(
+                  a11yStatusRegion("desktop"),
                   h.div.class("mb-3").children(auditTabToggle("desktop")),
                   model.auditTab === "contrast"
                     ? h.div.children(

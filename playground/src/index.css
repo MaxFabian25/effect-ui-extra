@@ -173,3 +173,52 @@
     scroll-behavior: auto !important;
   }
 }
+
+@media (forced-colors: active) {
+  [data-slot="switch"] {
+    forced-color-adjust: none;
+    background-color: Canvas;
+    border: 2px solid ButtonText;
+  }
+
+  [data-slot="switch"][aria-checked="true"] {
+    background-color: Highlight;
+    border-color: Highlight;
+  }
+
+  [data-slot="switch"]:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  [data-slot="switch"] [data-slot="switch-thumb"] {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+    border: 1px solid Canvas;
+  }
+
+  [data-slot="switch"][aria-checked="true"] [data-slot="switch-thumb"] {
+    background-color: HighlightText;
+    border-color: Highlight;
+  }
+
+  [data-slot="audit-tab"] {
+    forced-color-adjust: none;
+    background-color: ButtonFace;
+    color: ButtonText;
+    border: 1px solid ButtonText;
+  }
+
+  [data-slot="audit-tab"][aria-pressed="true"] {
+    background-color: Highlight;
+    color: HighlightText;
+    border: 2px solid Highlight;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  [data-slot="audit-tab"]:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
