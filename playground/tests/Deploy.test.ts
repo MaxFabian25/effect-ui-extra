@@ -1739,6 +1739,114 @@ describe("reconciliation, root-first state listing, reopen-race safety, and work
         ]
       }).shouldProceed
     ).toBe(false)
+
+    // Closed PR on real GitHub REST API clears workflow_run.pull_requests to []:
+    // unique closed same-repo PR matching run.head_sha resolves to intent: "destroy" with zero artifacts.
+    const closedFromCommit = resolveWorkflowRunPreview({
+      repository: repo,
+      run: {
+        id: 784,
+        path: PREVIEW_BUILD_WORKFLOW_PATH,
+        event: "pull_request",
+        conclusion: "success",
+        head_sha: "closed-sha-52",
+        head_branch: "fix/35-workflow-run-teardown-and-retry",
+        head_repository: { full_name: repo },
+        pull_requests: []
+      },
+      pulls: [
+        {
+          number: 52,
+          state: "closed",
+          head: {
+            sha: "closed-sha-52",
+            ref: "fix/35-workflow-run-teardown-and-retry",
+            repo: { full_name: repo }
+          }
+        }
+      ],
+      artifacts: []
+    })
+    expect(closedFromCommit.shouldProceed).toBe(true)
+    if (closedFromCommit.shouldProceed) {
+      expect(closedFromCommit.intent).toBe("destroy")
+      expect(closedFromCommit.prNumber).toBe(52)
+      expect(closedFromCommit.artifactId).toBe("")
+    }
+
+    // pull_requests: [] MUST NEVER deploy an open PR (even if unique by head_sha).
+    expect(
+      resolveWorkflowRunPreview({
+        repository: repo,
+        run: {
+          id: 785,
+          path: PREVIEW_BUILD_WORKFLOW_PATH,
+          event: "pull_request",
+          conclusion: "success",
+          head_sha: "open-only-sha",
+          head_branch: "feat/open",
+          head_repository: { full_name: repo },
+          pull_requests: []
+        },
+        pulls: [
+          {
+            number: 53,
+            state: "open",
+            head: {
+              sha: "open-only-sha",
+              ref: "feat/open",
+              repo: { full_name: repo }
+            }
+          }
+        ],
+        artifacts: [
+          {
+            id: 895,
+            name: PREVIEW_ARTIFACT_NAME,
+            expired: false,
+            size_in_bytes: 1000
+          }
+        ]
+      }).shouldProceed
+    ).toBe(false)
+
+    // pull_requests: [] with two matching closed PRs MUST skip instead of guessing.
+    expect(
+      resolveWorkflowRunPreview({
+        repository: repo,
+        run: {
+          id: 786,
+          path: PREVIEW_BUILD_WORKFLOW_PATH,
+          event: "pull_request",
+          conclusion: "success",
+          head_sha: "dup-closed-sha",
+          head_branch: "feat/dup",
+          head_repository: { full_name: repo },
+          pull_requests: []
+        },
+        pulls: [
+          {
+            number: 54,
+            state: "closed",
+            head: {
+              sha: "dup-closed-sha",
+              ref: "feat/dup",
+              repo: { full_name: repo }
+            }
+          },
+          {
+            number: 55,
+            state: "closed",
+            head: {
+              sha: "dup-closed-sha",
+              ref: "feat/dup",
+              repo: { full_name: repo }
+            }
+          }
+        ],
+        artifacts: []
+      }).shouldProceed
+    ).toBe(false)
   })
 
   it("bounds sweep discovery to 250 sorted candidates and enforces the 15-minute closed_at grace window on scheduled runs (R3-3)", () => {

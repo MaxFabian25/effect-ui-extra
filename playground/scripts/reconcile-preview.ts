@@ -588,7 +588,35 @@ export const resolveWorkflowRunPreview = (input: {
     }
   }
 
-  // R3-1: derive strictly from GitHub's pull_requests association; skip missing or ambiguous runs.
+  // R3-1: for open PR deploys, derive strictly from GitHub's pull_requests association.
+  // When a PR is closed/merged, GitHub's REST API clears workflow_run.pull_requests to [].
+  // In that 0-association case, allow ONLY a uniquely identified closed same-repo PR
+  // matching run.head_sha to proceed with intent: "destroy" (never "deploy").
+  if (input.run.pull_requests.length === 0) {
+    const sameRepoByHead = input.pulls.filter(
+      (pr) =>
+        pr.head.repo?.full_name === input.repository &&
+        pr.head.sha === input.run.head_sha
+    )
+    if (
+      sameRepoByHead.length === 1 &&
+      sameRepoByHead[0] !== undefined &&
+      sameRepoByHead[0].state === "closed"
+    ) {
+      return {
+        shouldProceed: true,
+        intent: "destroy",
+        prNumber: sameRepoByHead[0].number,
+        headSha: input.run.head_sha,
+        artifactId: "",
+        reason: `Resolved closed same-repo PR #${sameRepoByHead[0].number} via commit lookup after GitHub cleared workflow_run.pull_requests on close.`
+      }
+    }
+    return {
+      shouldProceed: false,
+      reason: `Skipping workflow_run ${input.run.id}: expected exactly 1 associated PR, received 0 (unique closed commit match not found).`
+    }
+  }
   if (input.run.pull_requests.length !== 1) {
     return {
       shouldProceed: false,
@@ -954,6 +982,19 @@ if (import.meta.main) {
             `GitHub API GET /repos/${repo}/pulls/${prNum} returned HTTP ${prRes.status}: ${prBody.slice(0, 300)}`
           )
         }
+      } else if (associatedPrs.length === 0 && runRaw.head_sha.length > 0) {
+        // GitHub clears workflow_run.pull_requests to [] once a PR closes/merges;
+        // query the commit's associated PRs so closed-PR teardown can resolve uniquely.
+        // oxlint-disable-next-line anti-slop/require-excess-property-error -- GitHub API response contains extra fields
+        const commitPulls = Schema.decodeUnknownSync(
+          Schema.Array(PullSummarySchema)
+        )(
+          await githubGetJson(
+            `https://api.github.com/repos/${repo}/commits/${runRaw.head_sha}/pulls?per_page=100`,
+            token
+          )
+        )
+        pulls.push(...commitPulls)
       }
       // oxlint-disable-next-line anti-slop/require-excess-property-error -- GitHub API response contains extra fields
       const artifactsPayload = Schema.decodeUnknownSync(ArtifactsListSchema)(
