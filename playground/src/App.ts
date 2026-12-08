@@ -204,12 +204,12 @@ const CopyAgentPrompt = Command.make(
 
 const copyLabel = (result: CopyResult | null): string => {
   if (result?.action !== "code") return "Copy code"
-  return result.ok ? "Copied" : "Copy failed"
+  return result.ok ? "Code copied" : "Retry copy code"
 }
 
 const copyPromptLabel = (result: CopyResult | null): string => {
   if (result?.action !== "prompt") return "Copy agent prompt"
-  return result.ok ? "Prompt copied" : "Copy failed"
+  return result.ok ? "Prompt copied" : "Retry agent prompt"
 }
 
 const reportOf = (state: A11yPanelState): A11yReport | null =>
@@ -321,6 +321,7 @@ export const App = Html.component({
     spec: SpecSchema,
     mode: ModeSchema,
     notice: Schema.NullOr(Schema.String),
+    dismissedNotice: Schema.NullOr(Schema.String),
     activeSection: SectionIdSchema,
     auditOpen: Schema.Boolean,
     auditTab: AuditTabSchema,
@@ -336,6 +337,7 @@ export const App = Html.component({
     spec: $.props.spec,
     mode: $.props.mode,
     notice: $.props.notice,
+    dismissedNotice: null,
     activeSection: $.props.section ?? "basics",
     auditOpen: false,
     auditTab: "contrast",
@@ -351,6 +353,7 @@ export const App = Html.component({
       return $.evolve({
         spec,
         notice: null,
+        dismissedNotice: null,
         copyRequestId: $.model.copyRequestId + 1,
         copyResult: null
       }).run(
@@ -362,6 +365,7 @@ export const App = Html.component({
       return $.evolve({
         spec,
         notice: null,
+        dismissedNotice: null,
         copyRequestId: $.model.copyRequestId + 1,
         copyResult: null
       }).run(
@@ -373,6 +377,7 @@ export const App = Html.component({
       return $.evolve({
         spec,
         notice: null,
+        dismissedNotice: null,
         copyRequestId: $.model.copyRequestId + 1,
         copyResult: null
       }).run(
@@ -384,6 +389,7 @@ export const App = Html.component({
       return $.evolve({
         spec,
         notice: null,
+        dismissedNotice: null,
         copyRequestId: $.model.copyRequestId + 1,
         copyResult: null
       }).run(
@@ -394,6 +400,7 @@ export const App = Html.component({
       $.evolve({
         mode,
         notice: null,
+        dismissedNotice: null,
         copyRequestId: $.model.copyRequestId + 1,
         copyResult: null
       }).run(
@@ -403,9 +410,16 @@ export const App = Html.component({
     SyncedFromUrl: ($, { spec, mode, notice, section }) => {
       const copyInvalidated =
         codeOf(spec) !== codeOf($.model.spec) || mode !== $.model.mode
+      const keepDismissed =
+        !copyInvalidated &&
+        notice !== null &&
+        notice === $.model.dismissedNotice
+      const nextNotice = keepDismissed ? null : notice
+      const nextDismissedNotice = keepDismissed ? $.model.dismissedNotice : null
       if (
         !copyInvalidated &&
-        notice === $.model.notice &&
+        nextNotice === $.model.notice &&
+        nextDismissedNotice === $.model.dismissedNotice &&
         section === $.model.activeSection
       ) {
         return $.model
@@ -413,7 +427,8 @@ export const App = Html.component({
       return $.evolve({
         spec,
         mode,
-        notice,
+        notice: nextNotice,
+        dismissedNotice: nextDismissedNotice,
         activeSection: section,
         ...(copyInvalidated
           ? {
@@ -439,7 +454,10 @@ export const App = Html.component({
       if (requestId !== $.model.copyRequestId) return $.model
       return $.evolve({ copyResult: { action, code, ok } })
     },
-    SetAuditOpen: ($, { open }) => $.evolve({ auditOpen: open }),
+    SetAuditOpen: ($, { open }) =>
+      open
+        ? $.evolve({ auditOpen: true, auditTab: "contrast" })
+        : $.evolve({ auditOpen: false }),
     SelectedAuditTab: ($, { tab }) => {
       if (tab === "a11y" && Predicate.isTagged($.model.a11yState, "Idle")) {
         const runId = $.model.a11yRunId + 1
@@ -503,7 +521,11 @@ export const App = Html.component({
     },
     ViewportChanged: ($, { desktop }) =>
       desktop && $.model.auditOpen ? $.evolve({ auditOpen: false }) : $.model,
-    DismissedNotice: ($) => $.evolve({ notice: null })
+    DismissedNotice: ($) =>
+      $.evolve({
+        notice: null,
+        dismissedNotice: $.model.notice ?? $.model.dismissedNotice
+      })
   },
   subscriptions: () => [
     HtmlSubscription.onMediaQuery("(min-width: 64rem)", (desktop) =>
@@ -586,7 +608,7 @@ export const App = Html.component({
     ) =>
       h.fieldset
         .key(label)
-        .class("grid min-w-0 gap-2")
+        .class("grid min-w-0 gap-1.5 lg:gap-2")
         .children(
           h.legend
             .class("text-muted-foreground text-xs font-medium")
@@ -618,55 +640,73 @@ export const App = Html.component({
         )
       )
 
-    const promptCopyResult =
-      model.copyResult?.action === "prompt" ? model.copyResult : null
+    const copyResult = model.copyResult
 
-    const codeCopyRow = h.div.class("grid w-full min-w-0 gap-2").children(
-      h.code
-        .class(
-          "bg-muted text-foreground block min-w-0 truncate rounded-md px-2.5 py-1.5 font-mono text-xs select-all"
-        )
-        .attr("title", code)
-        .children(code),
-      Button(h, {
-        variant: "outline",
-        size: "sm",
-        class: "w-full",
-        onPress: AppMessage.ClickedCopy()
-      }).children(copyLabel(model.copyResult)),
-      Button(h, {
-        variant: "default",
-        size: "sm",
-        class: "w-full",
-        onPress: AppMessage.ClickedCopyPrompt()
-      })
-        .attr("data-testid", "copy-agent-prompt")
-        .children(copyPromptLabel(model.copyResult)),
-      promptCopyResult === null
-        ? undefined
-        : h.p
-            .attr("data-testid", "agent-prompt-confirmation")
-            .class(
-              cn(
-                "inline-flex items-start gap-1 text-xs leading-snug font-medium",
-                promptCopyResult.ok
-                  ? "text-emerald-700 dark:text-emerald-400"
-                  : "text-destructive"
-              )
-            )
-            .children(
-              h.span
-                .class("mt-0.5 shrink-0")
-                .children(statusIcon(promptCopyResult.ok)),
-              h.span
-                .class("min-w-0 break-words")
+    const codeCopyRow = h.div
+      .class("grid w-full min-w-0 gap-1.5 lg:gap-2")
+      .children(
+        h.code
+          .class(
+            "bg-muted text-foreground block min-w-0 truncate rounded-md px-2.5 py-1.5 font-mono text-xs select-all"
+          )
+          .attr("title", code)
+          .children(code),
+        h.div.class("flex min-h-9 items-center").children(
+          copyResult === null
+            ? h.p
+                .class("text-muted-foreground min-w-0 text-xs leading-snug")
                 .children(
-                  promptCopyResult.ok
-                    ? `Copied setup prompt for ${promptCopyResult.code}.`
-                    : "Could not copy agent prompt to clipboard."
+                  "Copy the active preset code or full coding-agent setup prompt."
                 )
-            )
-    )
+            : h.p
+                .attr(
+                  "data-testid",
+                  copyResult.action === "prompt"
+                    ? "agent-prompt-confirmation"
+                    : "copy-code-confirmation"
+                )
+                .class(
+                  cn(
+                    "inline-flex min-w-0 items-start gap-1 text-xs leading-snug font-medium",
+                    copyResult.ok
+                      ? "text-emerald-700 dark:text-emerald-400"
+                      : "text-destructive"
+                  )
+                )
+                .children(
+                  h.span
+                    .class("mt-0.5 shrink-0")
+                    .children(statusIcon(copyResult.ok)),
+                  h.span
+                    .class("min-w-0 break-words")
+                    .children(
+                      copyResult.action === "prompt"
+                        ? copyResult.ok
+                          ? `Copied setup prompt for ${copyResult.code}.`
+                          : "Could not copy agent prompt to clipboard."
+                        : copyResult.ok
+                          ? `Copied preset code ${copyResult.code}.`
+                          : "Could not copy preset code to clipboard."
+                    )
+                )
+        ),
+        Button(h, {
+          variant: "outline",
+          size: "sm",
+          class: "w-full h-auto min-h-11 py-2 lg:h-8 lg:min-h-8 lg:py-0",
+          onPress: AppMessage.ClickedCopy()
+        })
+          .attr("data-testid", "copy-code")
+          .children(copyLabel(copyResult)),
+        Button(h, {
+          variant: "default",
+          size: "sm",
+          class: "w-full h-auto min-h-11 py-2 lg:h-8 lg:min-h-8 lg:py-0",
+          onPress: AppMessage.ClickedCopyPrompt()
+        })
+          .attr("data-testid", "copy-agent-prompt")
+          .children(copyPromptLabel(copyResult))
+      )
 
     const auditSummaryClass = (failures: number) =>
       failures === 0
@@ -850,7 +890,7 @@ export const App = Html.component({
             surface === "desktop" ? "a11y-panel" : "mobile-a11y-panel",
           "data-a11y-state": a11yStateName(model.a11yState)
         })
-        .class("grid min-w-0 gap-3")
+        .class("grid min-w-0 gap-2.5")
         .children(
           h.div
             .class("flex flex-wrap items-center justify-between gap-2")
@@ -880,8 +920,9 @@ export const App = Html.component({
                 )
             ),
           h.div
+            .attr("data-slot", "plant-defect-row")
             .class(
-              "border-border flex items-start justify-between gap-3 border-y py-3"
+              "border-border flex min-h-11 items-center justify-between gap-3 border-y py-2"
             )
             .children(
               h.div
@@ -889,14 +930,14 @@ export const App = Html.component({
                 .children(
                   h.label
                     .attr("for", switchId)
-                    .class("text-xs font-semibold")
+                    .class("cursor-pointer text-xs font-semibold")
                     .children("Plant a defect"),
                   h.p
                     .class(
                       "text-muted-foreground break-words text-xs leading-snug"
                     )
                     .children(
-                      "Swap Radio group to the #21 variant where arrow keys change selection without moving focus."
+                      "Swap Radio group to the #21 arrow-key focus bug."
                     )
                 ),
               Switch(h, {
@@ -996,26 +1037,34 @@ export const App = Html.component({
                           : h.ul
                               .class("grid min-w-0 gap-1 pl-0.5")
                               .children(
-                                row.violations.map((v, idx) =>
-                                  h.li
-                                    .key(`${row.id}-${v.rule}-${idx}`)
-                                    .class(
-                                      "border-destructive/30 bg-destructive/5 grid min-w-0 gap-0.5 rounded-md border px-2.5 py-1.5"
-                                    )
-                                    .children(
-                                      h.code
-                                        .attr("data-violation-rule", v.rule)
-                                        .class(
-                                          "text-destructive break-all font-mono text-xs font-semibold"
-                                        )
-                                        .children(v.rule),
-                                      h.span
-                                        .class(
-                                          "text-muted-foreground break-words text-xs leading-snug"
-                                        )
-                                        .children(v.message)
-                                    )
-                                )
+                                [...row.violations]
+                                  .sort((a, b) =>
+                                    a.rule === "keyboard-arrow-down"
+                                      ? -1
+                                      : b.rule === "keyboard-arrow-down"
+                                        ? 1
+                                        : 0
+                                  )
+                                  .map((v, idx) =>
+                                    h.li
+                                      .key(`${row.id}-${v.rule}-${idx}`)
+                                      .class(
+                                        "border-destructive/30 bg-destructive/5 grid min-w-0 gap-0.5 rounded-md border px-2.5 py-1.5"
+                                      )
+                                      .children(
+                                        h.code
+                                          .attr("data-violation-rule", v.rule)
+                                          .class(
+                                            "text-destructive break-all font-mono text-xs font-semibold"
+                                          )
+                                          .children(v.rule),
+                                        h.span
+                                          .class(
+                                            "text-muted-foreground break-words text-xs leading-snug"
+                                          )
+                                          .children(v.message)
+                                      )
+                                  )
                               )
                       )
                   })
@@ -1093,13 +1142,13 @@ export const App = Html.component({
                 dialog
                   .popup(
                     h.div.class(
-                      "bg-card text-card-foreground border-border fixed inset-x-0 bottom-0 z-50 flex max-h-[75dvh] max-w-none flex-col overflow-hidden rounded-t-2xl border-t p-0 shadow-2xl outline-none lg:hidden"
+                      "bg-card text-card-foreground border-border fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] max-w-none flex-col overflow-hidden rounded-t-2xl border-t p-0 shadow-2xl outline-none lg:hidden"
                     )
                   )
                   .children(
                     h.div
                       .class(
-                        "bg-card border-border grid shrink-0 gap-2.5 border-b px-4 pt-3 pb-2.5"
+                        "bg-card border-border grid shrink-0 gap-2 border-b px-4 pt-2.5 pb-2"
                       )
                       .children(
                         h.div
@@ -1128,7 +1177,7 @@ export const App = Html.component({
                               ),
                             dialog
                               .close(h.button)
-                              .attr("aria-label", "Close contrast audit")
+                              .attr("aria-label", "Close audit")
                               .class(
                                 "text-muted-foreground hover:text-foreground inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               )
@@ -1267,18 +1316,18 @@ export const App = Html.component({
           mobileBar,
           h.div
             .class(
-              "mx-auto grid max-w-[1600px] gap-6 p-4 lg:grid-cols-[296px_minmax(0,1fr)_360px] lg:items-start lg:p-6"
+              "mx-auto grid max-w-[1600px] gap-4 p-3 lg:grid-cols-[296px_minmax(0,1fr)_360px] lg:items-start lg:gap-6 lg:p-6"
             )
             .children(
               noticeBanner,
               h.aside
                 .attr("aria-label", "Theme controls")
                 .class(
-                  "bg-card border-border min-w-0 rounded-xl border p-4 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto lg:overscroll-contain"
+                  "bg-card border-border min-w-0 rounded-xl border p-3.5 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto lg:overscroll-contain lg:p-4"
                 )
                 .children(
                   h.div
-                    .class("mb-5 grid gap-1.5")
+                    .class("mb-3 grid gap-1 lg:mb-5 lg:gap-1.5")
                     .children(
                       h.h1
                         .class(
@@ -1293,7 +1342,7 @@ export const App = Html.component({
                           "Pick a style, base colour, accent, radius, or mode. Every component and contrast check updates at once."
                         )
                     ),
-                  h.div.class("grid min-w-0 gap-5").children(
+                  h.div.class("grid min-w-0 gap-3 lg:gap-5").children(
                     controlGroup(
                       "Style",
                       STYLES.map((s) =>
@@ -1366,7 +1415,10 @@ export const App = Html.component({
                 .attrs({
                   id: "desktop-audit",
                   tabindex: "0",
-                  "aria-label": "Contrast audit",
+                  "aria-label":
+                    model.auditTab === "contrast"
+                      ? "Contrast audit"
+                      : "Live accessibility checks",
                   "data-final-focus": "mobile-audit-drawer",
                   "data-a11y-state": a11yStateName(model.a11yState)
                 })

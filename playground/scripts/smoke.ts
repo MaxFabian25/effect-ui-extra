@@ -525,6 +525,24 @@ try {
   }
 
   await verifyCopyAgentPrompt("v1-vega-neutral-default-md")
+  // #34 I2: Copy code clears stale prompt confirmation and updates its own confirmation + button label
+  await page.locator('[data-testid="copy-code"]').click()
+  await page
+    .locator('[data-testid="copy-code-confirmation"]')
+    .waitFor({ state: "visible", timeout: 5000 })
+  if (
+    await page.locator('[data-testid="agent-prompt-confirmation"]').isVisible()
+  ) {
+    throw new Error(
+      "Expected Copy code to clear stale agent-prompt-confirmation (#34 I2)"
+    )
+  }
+  const copiedCodeClipboard = await readClipboard()
+  if (copiedCodeClipboard !== "v1-vega-neutral-default-md") {
+    throw new Error(
+      `Expected Copy code clipboard text to be v1-vega-neutral-default-md, got "${copiedCodeClipboard}"`
+    )
+  }
   await page.getByRole("button", { name: "sera", exact: true }).click()
   await page.getByRole("button", { name: "emerald", exact: true }).click()
   await verifyCopyAgentPrompt("v1-sera-neutral-emerald-md")
@@ -533,11 +551,14 @@ try {
   await page.getByRole("button", { name: "default", exact: true }).click()
 
   // #34 Fluid hover section navigation: #20 CSS-only contract (gapless, highlight last child),
-  // rest state, forward & reverse hover glides, mid-gap hover, forward & reverse Tab focus,
-  // and reduced-motion 0-frame jump in both directions.
-  const navLit = (targetPage: Page): Promise<string> =>
-    targetPage.evaluate(() => {
-      for (const a of document.getAnimations()) a.finish()
+  // rest state, forward & reverse hover glides (natural completion & duration bounds, #34 I1),
+  // link geometry stability across aria-current changes (#34 I3), mid-gap hover, forward & reverse
+  // Tab focus, and reduced-motion 0-frame jump in both directions.
+  const navLit = (targetPage: Page, finish = true): Promise<string> =>
+    targetPage.evaluate((shouldFinish) => {
+      if (shouldFinish) {
+        for (const a of document.getAnimations()) a.finish()
+      }
       const nav = document.getElementById("section-nav")
       const hl = nav?.querySelector<HTMLElement>("[data-fluid-hover-highlight]")
       if (nav === null || hl === null || hl === undefined) return "missing"
@@ -562,7 +583,7 @@ try {
         }
       }
       return "elsewhere"
-    })
+    }, finish)
 
   const navLinkCenter = (targetPage: Page, href: string) =>
     targetPage.evaluate((h) => {
@@ -578,32 +599,62 @@ try {
     targetPage: Page,
     fromHref: string,
     toHref: string,
-    expectedEndLabel: string
-  ): Promise<{ readonly frames: number; readonly endLit: string }> => {
+    expectedEndLabel: string,
+    options: { readonly reduced: boolean }
+  ): Promise<{
+    readonly frames: number
+    readonly endLit: string
+    readonly cssElapsedMs: number | null
+    readonly transitionEnds: number
+  }> => {
     const from = await navLinkCenter(targetPage, fromHref)
     const to = await navLinkCenter(targetPage, toHref)
     await targetPage.mouse.move(from.x, from.y)
-    await navLit(targetPage)
-    await targetPage.evaluate(() => {
-      const hl = document.querySelector(
+    // Finish setup move to `fromHref` only before attaching the measurement probe.
+    await navLit(targetPage, true)
+    const sampleWindowMs = options.reduced ? 120 : 620
+    await targetPage.evaluate((winMs) => {
+      const hl = document.querySelector<HTMLElement>(
         "#section-nav [data-fluid-hover-highlight]"
       )
       const t0 = performance.now()
       document.body.dataset.fluidXs = ""
+      document.body.dataset.fluidEndMs = ""
+      document.body.dataset.fluidEnds = "0"
+      const onEnd = (ev: TransitionEvent) => {
+        if (ev.target !== hl) return
+        const prev = Number(document.body.dataset.fluidEnds ?? "0")
+        document.body.dataset.fluidEnds = String(prev + 1)
+        const elapsedMs = ev.elapsedTime * 1000
+        const prevMax = Number(document.body.dataset.fluidEndMs || "0")
+        if (elapsedMs > prevMax) {
+          document.body.dataset.fluidEndMs = String(elapsedMs)
+        }
+      }
+      hl?.addEventListener("transitionend", onEnd)
       const step = () => {
         if (hl !== null) {
           document.body.dataset.fluidXs += ` ${Math.round(hl.getBoundingClientRect().left)}`
         }
-        if (performance.now() - t0 < 500) requestAnimationFrame(step)
+        if (performance.now() - t0 < winMs) {
+          requestAnimationFrame(step)
+        } else {
+          hl?.removeEventListener("transitionend", onEnd)
+        }
       }
       requestAnimationFrame(step)
-    })
+    }, sampleWindowMs)
     await targetPage.waitForTimeout(30)
     await targetPage.mouse.move(to.x, to.y)
-    await targetPage.waitForTimeout(550)
-    const xs = (
-      await targetPage.evaluate(() => document.body.dataset.fluidXs ?? "")
-    )
+    await targetPage.waitForTimeout(sampleWindowMs + 40)
+    // #34 I1: check arrival WITHOUT calling .finish() so a slow glide fails naturally
+    const endLit = await navLit(targetPage, false)
+    const measured = await targetPage.evaluate(() => ({
+      xsRaw: document.body.dataset.fluidXs ?? "",
+      endMsRaw: document.body.dataset.fluidEndMs ?? "",
+      ends: Number(document.body.dataset.fluidEnds ?? "0")
+    }))
+    const xs = measured.xsRaw
       .trim()
       .split(/\s+/)
       .filter((s) => s.length > 0)
@@ -613,13 +664,19 @@ try {
     const lo = Math.min(start, end)
     const hi = Math.max(start, end)
     const intermediate = new Set(xs.filter((x) => x > lo && x < hi)).size
-    const endLit = await navLit(targetPage)
+    const cssElapsedMs =
+      measured.endMsRaw.length > 0 ? Number(measured.endMsRaw) : null
     if (endLit !== expectedEndLabel) {
       throw new Error(
-        `Fluid hover hop ${fromHref} -> ${toHref} ended on "${endLit}", expected "${expectedEndLabel}"`
+        `Fluid hover hop ${fromHref} -> ${toHref} had not naturally arrived on "${expectedEndLabel}" within ${sampleWindowMs}ms (got "${endLit}", cssElapsedMs=${String(cssElapsedMs)}, ends=${measured.ends})`
       )
     }
-    return { frames: intermediate, endLit }
+    return {
+      frames: intermediate,
+      endLit,
+      cssElapsedMs,
+      transitionEnds: measured.ends
+    }
   }
 
   const parseCssTimeMs = (raw: string): number => {
@@ -673,29 +730,92 @@ try {
     )
   }
 
-  // Forward AND reverse hover glide hops independently capture intermediate frames
+  // Forward AND reverse hover glide hops independently verify intermediate frames,
+  // natural arrival without .finish(), and real CSS elapsed duration bounds (#34 I1).
   const forwardHop = await measureNavHop(
     page,
     "#section-basics",
     "#section-overlays",
-    "Overlays"
+    "Overlays",
+    { reduced: false }
   )
-  if (forwardHop.frames < 2) {
+  if (
+    forwardHop.frames < 2 ||
+    forwardHop.transitionEnds < 1 ||
+    forwardHop.cssElapsedMs === null ||
+    forwardHop.cssElapsedMs < 250 ||
+    forwardHop.cssElapsedMs > 500
+  ) {
     throw new Error(
-      `Expected forward fluid hover glide (Basics -> Overlays) >= 2 intermediate frames, got ${forwardHop.frames}`
+      `Expected forward fluid hover glide (Basics -> Overlays) >= 2 frames and 250..500ms duration, got ${JSON.stringify(forwardHop)}`
     )
   }
   const reverseHop = await measureNavHop(
     page,
     "#section-overlays",
     "#section-basics",
-    "Basics"
+    "Basics",
+    { reduced: false }
   )
-  if (reverseHop.frames < 2) {
+  if (
+    reverseHop.frames < 2 ||
+    reverseHop.transitionEnds < 1 ||
+    reverseHop.cssElapsedMs === null ||
+    reverseHop.cssElapsedMs < 250 ||
+    reverseHop.cssElapsedMs > 500
+  ) {
     throw new Error(
-      `Expected reverse fluid hover glide (Overlays -> Basics) >= 2 intermediate frames, got ${reverseHop.frames}`
+      `Expected reverse fluid hover glide (Overlays -> Basics) >= 2 frames and 250..500ms duration, got ${JSON.stringify(reverseHop)}`
     )
   }
+
+  // #34 I3: changing aria-current="location" across section links must NOT shift hit boxes horizontally
+  const readNavLinkRects = () =>
+    page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>("#section-nav a")).map(
+        (a) => {
+          const r = a.getBoundingClientRect()
+          return {
+            href: a.getAttribute("href") ?? "",
+            left: r.left,
+            width: r.width
+          }
+        }
+      )
+    )
+  const navRectsInitial = await readNavLinkRects()
+  for (const href of [
+    "#section-forms",
+    "#section-overlays",
+    "#section-basics"
+  ]) {
+    await page.locator(`#section-nav a[href="${href}"]`).click()
+    await page.waitForFunction(
+      (targetHref) =>
+        document
+          .querySelector('#section-nav a[aria-current="location"]')
+          ?.getAttribute("href") === targetHref,
+      href,
+      { timeout: 5000 }
+    )
+    const currentRects = await readNavLinkRects()
+    for (let i = 0; i < navRectsInitial.length; i++) {
+      const a = navRectsInitial[i]
+      const b = currentRects[i]
+      if (a === undefined || b === undefined) {
+        throw new Error(`Missing #section-nav link rect at index ${i}`)
+      }
+      if (
+        Math.abs(a.left - b.left) > 0.1 ||
+        Math.abs(a.width - b.width) > 0.1
+      ) {
+        throw new Error(
+          `#section-nav link ${a.href} shifted horizontally when selecting ${href}: before=${JSON.stringify(a)} after=${JSON.stringify(b)}`
+        )
+      }
+    }
+  }
+  await page.evaluate(() => window.scrollTo(0, 0))
 
   // Mid-gap hover between Forms and Selection keeps highlight active (never hidden/elsewhere)
   const midGap = await page.evaluate(() => {
@@ -763,17 +883,50 @@ try {
     reducedPage,
     "#section-basics",
     "#section-overlays",
-    "Overlays"
+    "Overlays",
+    { reduced: true }
   )
   const reducedReverse = await measureNavHop(
     reducedPage,
     "#section-overlays",
     "#section-basics",
-    "Basics"
+    "Basics",
+    { reduced: true }
   )
   if (reducedForward.frames !== 0 || reducedReverse.frames !== 0) {
     throw new Error(
       `Expected 0 intermediate frames under reduced motion, got forward=${reducedForward.frames} reverse=${reducedReverse.frames}`
+    )
+  }
+  // #33 I4 reduced-motion path: Switch disables transitions under prefers-reduced-motion: reduce
+  await reducedPage.locator('[data-testid="audit-tab-a11y"]').click()
+  await reducedPage
+    .locator('[data-testid="plant-defect-switch"]')
+    .waitFor({ state: "visible", timeout: 10000 })
+  const reducedSwitchTransition = await reducedPage.evaluate(() => {
+    const sw = document.querySelector<HTMLElement>(
+      '[data-testid="plant-defect-switch"]'
+    )
+    const thumb = sw?.querySelector<HTMLElement>('[data-slot="switch-thumb"]')
+    if (sw === null || thumb === null || thumb === undefined) return null
+    const ss = getComputedStyle(sw)
+    const ts = getComputedStyle(thumb)
+    return {
+      swProp: ss.transitionProperty,
+      swDur: ss.transitionDuration,
+      thumbProp: ts.transitionProperty,
+      thumbDur: ts.transitionDuration
+    }
+  })
+  if (
+    reducedSwitchTransition === null ||
+    reducedSwitchTransition.swProp !== "none" ||
+    reducedSwitchTransition.swDur !== "0s" ||
+    reducedSwitchTransition.thumbProp !== "none" ||
+    reducedSwitchTransition.thumbDur !== "0s"
+  ) {
+    throw new Error(
+      `Expected Switch to disable transitions under reduced motion (#33 I4), got ${JSON.stringify(reducedSwitchTransition)}`
     )
   }
   await reducedCtx.close()
@@ -1085,6 +1238,53 @@ try {
       `Expected Forward confirmation and live status to name ${seraCode}, got confirm="${forwardConfirm}" status="${forwardStatus}"`
     )
   }
+
+  // #34 N1: dismissing an invalid-preset fallback notice stays dismissed across section navigation
+  // with the same query string, and restores when Back returns from a different preset.
+  await historyPage.goto(`${baseUrl}/?preset=v9-bogus#section-forms`, {
+    waitUntil: "networkidle"
+  })
+  await historyPage
+    .locator('[data-testid="url-notice"]')
+    .waitFor({ state: "visible", timeout: 5000 })
+  await historyPage.getByRole("button", { name: "Dismiss notice" }).click()
+  await historyPage
+    .locator('[data-testid="url-notice"]')
+    .waitFor({ state: "hidden", timeout: 5000 })
+  await historyPage.locator('#section-nav a[href="#section-selection"]').click()
+  await historyPage.waitForFunction(
+    () =>
+      location.hash === "#section-selection" &&
+      document
+        .querySelector('#section-nav a[aria-current="location"]')
+        ?.getAttribute("href") === "#section-selection",
+    undefined,
+    { timeout: 5000 }
+  )
+  if (await historyPage.locator('[data-testid="url-notice"]').isVisible()) {
+    throw new Error(
+      "Expected dismissed invalid-preset notice to stay dismissed after section navigation (#34 N1)"
+    )
+  }
+  // Switch preset on #section-overlays, then go Back to ?preset=v9-bogus#section-selection -> notice restores
+  await historyPage.locator('#section-nav a[href="#section-overlays"]').click()
+  await historyPage.waitForFunction(
+    () => location.hash === "#section-overlays",
+    undefined,
+    { timeout: 5000 }
+  )
+  await historyPage.getByRole("button", { name: "sera", exact: true }).click()
+  await historyPage.goBack()
+  await historyPage.waitForFunction(
+    () =>
+      location.search === "?preset=v9-bogus" &&
+      location.hash === "#section-selection" &&
+      (
+        document.querySelector('[data-testid="url-notice"]')?.textContent ?? ""
+      ).includes("v9-bogus"),
+    undefined,
+    { timeout: 5000 }
+  )
   await historyCtx.close()
 
   // Live accessibility checks (#33 + B1-B3): lazy-loaded on panel open, 0 violations across all 14 badges
@@ -1108,10 +1308,51 @@ try {
     { timeout: 5000 }
   )
 
+  // #33 I1: desktop rail aria-label starts as "Contrast audit" and switches to "Live accessibility checks"
+  const desktopLabelBeforeA11y = await page
+    .locator("#desktop-audit")
+    .getAttribute("aria-label")
+  if (desktopLabelBeforeA11y !== "Contrast audit") {
+    throw new Error(
+      `Expected #desktop-audit aria-label="Contrast audit" on Contrast tab, got "${String(desktopLabelBeforeA11y)}"`
+    )
+  }
   await page.locator('[data-testid="audit-tab-a11y"]').click()
   await page
     .locator('[data-testid="a11y-panel"][data-a11y-state="passed"]')
     .waitFor({ state: "visible", timeout: 15000 })
+  const desktopLabelOnA11y = await page
+    .locator("#desktop-audit")
+    .getAttribute("aria-label")
+  if (desktopLabelOnA11y !== "Live accessibility checks") {
+    throw new Error(
+      `Expected #desktop-audit aria-label="Live accessibility checks" on Accessibility tab (#33 I1), got "${String(desktopLabelOnA11y)}"`
+    )
+  }
+
+  // #33 I4: Plant a defect switch scopes transitions (never transition-property: all)
+  const switchTransition = await page.evaluate(() => {
+    const sw = document.querySelector<HTMLElement>(
+      '[data-testid="plant-defect-switch"]'
+    )
+    const thumb = sw?.querySelector<HTMLElement>('[data-slot="switch-thumb"]')
+    if (sw === null || thumb === null || thumb === undefined) return null
+    return {
+      swProp: getComputedStyle(sw).transitionProperty,
+      thumbProp: getComputedStyle(thumb).transitionProperty
+    }
+  })
+  if (
+    switchTransition === null ||
+    switchTransition.swProp === "all" ||
+    !switchTransition.swProp.includes("background-color") ||
+    switchTransition.thumbProp === "all" ||
+    !switchTransition.thumbProp.includes("translate")
+  ) {
+    throw new Error(
+      `Expected Plant a defect switch transitions to be scoped with translate on thumb (no transition-property: all, #33 I4 / B2), got ${JSON.stringify(switchTransition)}`
+    )
+  }
 
   const lazyA11yRequests = allJsRequests.filter((p) => p.includes("a11yRunner"))
   if (lazyA11yRequests.length === 0) {
@@ -1134,21 +1375,23 @@ try {
     )
   }
 
-  // B1: every gallery figure with an interactive control has a 0-violation badge (14 total, including card & toast)
-  const interactiveFigureIds = await page.evaluate(() =>
+  // B1 / #33 I2: derive audited interactive coverage directly from rendered gallery figures
+  const renderedFigures = await page.evaluate(() =>
     Array.from(
       document.querySelectorAll<HTMLElement>(
         "#gallery figure[data-specimen-id]"
       )
-    )
-      .filter(
-        (fig) =>
-          fig.querySelector(
-            'button, input, [role="checkbox"], [role="switch"], [role="radio"], [role="tab"], [role="combobox"], [role="slider"], [role="menuitem"]'
-          ) !== null
-      )
-      .map((fig) => fig.getAttribute("data-specimen-id") ?? "")
+    ).map((fig) => ({
+      id: fig.getAttribute("data-specimen-id") ?? "",
+      interactive:
+        fig.querySelector(
+          'button, input, [role="checkbox"], [role="switch"], [role="radio"], [role="tab"], [role="combobox"], [role="slider"], [role="menuitem"]'
+        ) !== null
+    }))
   )
+  const interactiveFigureIds = renderedFigures
+    .filter((f) => f.interactive)
+    .map((f) => f.id)
   if (
     interactiveFigureIds.length !== AUDITED_SPECIMEN_IDS.length ||
     interactiveFigureIds.some((id, i) => id !== AUDITED_SPECIMEN_IDS[i])
@@ -1157,14 +1400,21 @@ try {
       `Interactive figure coverage mismatch: rendered=${JSON.stringify(interactiveFigureIds)} expected=${JSON.stringify(AUDITED_SPECIMEN_IDS)}`
     )
   }
-
-  for (const id of AUDITED_SPECIMEN_IDS) {
-    const badge = page.locator(`[data-testid="a11y-badge-${id}"]`)
+  for (const fig of renderedFigures) {
+    const badge = page.locator(`[data-testid="a11y-badge-${fig.id}"]`)
+    if (!fig.interactive) {
+      if ((await badge.count()) !== 0) {
+        throw new Error(
+          `Expected non-interactive figure ${fig.id} to have no a11y badge`
+        )
+      }
+      continue
+    }
     const violations = await badge.getAttribute("data-violations")
     const text = (await badge.textContent()) ?? ""
     if (violations !== "0" || !text.includes("0 violations")) {
       throw new Error(
-        `Expected 0 violations on badge ${id}, got data-violations=${String(violations)} text="${text}"`
+        `Expected 0 violations on badge ${fig.id}, got data-violations=${String(violations)} text="${text}"`
       )
     }
   }
@@ -1217,10 +1467,31 @@ try {
   }
 
   // Plant a defect (single click): live check reports keyboard-arrow-down
+  // Also verify B2: normal-motion toggle actually fires a real `translate` transition on the switch thumb.
+  await page.evaluate(() => {
+    const thumb = document.querySelector<HTMLElement>(
+      '[data-testid="plant-defect-switch"] [data-slot="switch-thumb"]'
+    )
+    document.body.dataset.switchThumbTransitions = ""
+    const record = (ev: TransitionEvent) => {
+      if (ev.target !== thumb) return
+      document.body.dataset.switchThumbTransitions = `${document.body.dataset.switchThumbTransitions ?? ""} ${ev.type}:${ev.propertyName}`
+    }
+    thumb?.addEventListener("transitionrun", record)
+    thumb?.addEventListener("transitionend", record)
+  })
   await page.locator('[data-testid="plant-defect-switch"]').click()
   await page
     .locator('[data-testid="a11y-panel"][data-a11y-state="failed"]')
     .waitFor({ state: "visible", timeout: 15000 })
+  await page.waitForFunction(
+    () =>
+      (document.body.dataset.switchThumbTransitions ?? "").includes(
+        "translate"
+      ),
+    undefined,
+    { timeout: 3000 }
+  )
 
   const failedPanelText =
     (await page.locator('[data-testid="a11y-panel"]').textContent()) ?? ""
@@ -1259,6 +1530,69 @@ try {
   if (plantedMounted !== 1) {
     throw new Error(
       `Expected BrokenRadioGroup to mount in gallery when defect is planted, found ${plantedMounted}`
+    )
+  }
+
+  // #33 I2: real ArrowDown on gallery's planted Radio group moves selection to Compact
+  // while leaving focus stranded on Comfortable with tabindex="-1".
+  const radioArrowState = async () => {
+    const comfortable = page
+      .locator('#gallery figure[data-specimen-id="radio-group"]')
+      .getByRole("radio", { name: "Comfortable" })
+    await comfortable.focus()
+    await page.keyboard.press("ArrowDown")
+    return page.evaluate(() => {
+      const fig = document.querySelector(
+        '#gallery figure[data-specimen-id="radio-group"]'
+      )
+      const radios = Array.from(
+        fig?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []
+      )
+      const labelOf = (el: HTMLElement | null) => {
+        if (el === null) return ""
+        const labelledBy = el.getAttribute("aria-labelledby")
+        if (labelledBy !== null && labelledBy.length > 0) {
+          const text = labelledBy
+            .split(/\s+/)
+            .map((id) => document.getElementById(id)?.textContent ?? "")
+            .join(" ")
+            .trim()
+          if (text.length > 0) return text
+        }
+        const byFor =
+          el.id.length > 0
+            ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`)
+            : null
+        const lbl = byFor ?? el.closest("label")
+        return (
+          lbl?.textContent ??
+          el.getAttribute("aria-label") ??
+          el.textContent ??
+          ""
+        ).trim()
+      }
+      const checked = radios.find(
+        (r) => r.getAttribute("aria-checked") === "true"
+      )
+      const active =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null
+      return {
+        checkedLabel: labelOf(checked ?? null),
+        activeLabel: labelOf(active),
+        activeTabIndex: active?.getAttribute("tabindex") ?? ""
+      }
+    })
+  }
+  const plantedArrow = await radioArrowState()
+  if (
+    plantedArrow.checkedLabel !== "Compact" ||
+    plantedArrow.activeLabel !== "Comfortable" ||
+    plantedArrow.activeTabIndex !== "-1"
+  ) {
+    throw new Error(
+      `Expected planted Radio group ArrowDown to select Compact while stranding focus on Comfortable (tabindex=-1), got ${JSON.stringify(plantedArrow)}`
     )
   }
 
@@ -1304,7 +1638,18 @@ try {
   ) {
     throw new Error("Expected BrokenRadioGroup to unmount after toggling off")
   }
-  for (const id of AUDITED_SPECIMEN_IDS) {
+  // #33 I2: real ArrowDown on restored clean gallery Radio group moves BOTH selection and focus to Compact
+  const restoredArrow = await radioArrowState()
+  if (
+    restoredArrow.checkedLabel !== "Compact" ||
+    restoredArrow.activeLabel !== "Compact" ||
+    restoredArrow.activeTabIndex !== "0"
+  ) {
+    throw new Error(
+      `Expected restored clean Radio group ArrowDown to move both selection and focus to Compact, got ${JSON.stringify(restoredArrow)}`
+    )
+  }
+  for (const id of interactiveFigureIds) {
     const violations = await page
       .locator(`[data-testid="a11y-badge-${id}"]`)
       .getAttribute("data-violations")
@@ -1321,6 +1666,7 @@ try {
   const phoneCtx = await browser.newContext({
     viewport: { width: 390, height: 844 }
   })
+  await enableClipboard(phoneCtx)
   const phone = await phoneCtx.newPage()
   phone.on("pageerror", (e) => errors.push(`phone pageerror: ${String(e)}`))
   phone.on("console", (m) => {
@@ -1344,6 +1690,15 @@ try {
   if (pillBox === null || pillBox.y > 100) {
     throw new Error(
       `Expected sticky Contrast pill near top of 390px viewport, got ${JSON.stringify(pillBox)}`
+    )
+  }
+  // #34 I4: Copy agent prompt button meets >= 44px touch target height on phones (< 64rem)
+  const phoneCopyPromptBox = await phone
+    .locator('[data-testid="copy-agent-prompt"]')
+    .boundingBox()
+  if (phoneCopyPromptBox === null || phoneCopyPromptBox.height < 44) {
+    throw new Error(
+      `Expected Copy agent prompt button >= 44px tall on 390px phone (#34 I4), got ${JSON.stringify(phoneCopyPromptBox)}`
     )
   }
 
@@ -1440,7 +1795,7 @@ try {
 
   // Tab cycles through Close, Contrast tab, Live a11y tab, and back to #mobile-audit-list while staying trapped in drawer
   const expectedTabCycle = [
-    { kind: "aria-label", value: "Close contrast audit" },
+    { kind: "aria-label", value: "Close audit" },
     { kind: "data-testid", value: "mobile-audit-tab-contrast" },
     { kind: "data-testid", value: "mobile-audit-tab-a11y" },
     { kind: "id", value: "mobile-audit-list" }
@@ -1483,6 +1838,86 @@ try {
       `390px phone overflowed by ${overflowPhoneA11y}px with Accessibility open`
     )
   }
+  // #33 I4 / PR #49 B1: verify real phone switch hit target via elementFromPoint at ±21.95px
+  // and real pointer clicks at ±21.75px from vertical center, with 0px list/document overflow.
+  const verifyPhoneSwitchHitTarget = async (
+    targetPage: Page,
+    label: string
+  ) => {
+    const hitCheck = await targetPage.evaluate(() => {
+      const row = document.querySelector<HTMLElement>(
+        '#mobile-audit-drawer [data-slot="plant-defect-row"]'
+      )
+      const sw = document.querySelector<HTMLElement>(
+        '[data-testid="mobile-plant-defect-switch"]'
+      )
+      const list = document.getElementById("mobile-audit-list")
+      if (row === null || sw === null || list === null) return null
+      const r = sw.getBoundingClientRect()
+      const cx = r.left + r.width / 2
+      const cy = r.top + r.height / 2
+      const hitTop = document.elementFromPoint(cx, cy - 21.95)
+      const hitBottom = document.elementFromPoint(cx, cy + 21.95)
+      return {
+        rowHeight: row.getBoundingClientRect().height,
+        cx,
+        cy,
+        topHitsSwitch:
+          hitTop !== null && (hitTop === sw || sw.contains(hitTop)),
+        bottomHitsSwitch:
+          hitBottom !== null && (hitBottom === sw || sw.contains(hitBottom)),
+        listOverflow: list.scrollWidth - list.clientWidth,
+        docOverflow:
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+        transitionProp: getComputedStyle(sw).transitionProperty
+      }
+    })
+    if (
+      hitCheck === null ||
+      hitCheck.rowHeight < 44 ||
+      !hitCheck.topHitsSwitch ||
+      !hitCheck.bottomHitsSwitch ||
+      hitCheck.listOverflow > 0 ||
+      hitCheck.docOverflow > 0 ||
+      hitCheck.transitionProp === "all"
+    ) {
+      throw new Error(
+        `Phone Plant a defect hit-target check failed (${label}, #33 I4 / B1): ${JSON.stringify(hitCheck)}`
+      )
+    }
+    const swLoc = targetPage.locator(
+      '[data-testid="mobile-plant-defect-switch"]'
+    )
+    await targetPage.mouse.click(hitCheck.cx, hitCheck.cy + 21.75)
+    await targetPage.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="mobile-plant-defect-switch"]')
+          ?.getAttribute("aria-checked") === "true",
+      undefined,
+      { timeout: 5000 }
+    )
+    await targetPage
+      .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="failed"]')
+      .waitFor({ state: "visible", timeout: 15000 })
+    await targetPage.mouse.click(hitCheck.cx, hitCheck.cy - 21.75)
+    await targetPage.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="mobile-plant-defect-switch"]')
+          ?.getAttribute("aria-checked") === "false",
+      undefined,
+      { timeout: 5000 }
+    )
+    await targetPage
+      .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="passed"]')
+      .waitFor({ state: "visible", timeout: 15000 })
+    if ((await swLoc.getAttribute("aria-checked")) !== "false") {
+      throw new Error(`Expected switch restored to false (${label})`)
+    }
+  }
+  await verifyPhoneSwitchHitTarget(phone, "standard-390")
   if (shotsDir.length > 0) {
     await phone.screenshot({
       path: join(shotsDir, "playground-390-light-a11y.png")
@@ -1580,8 +2015,25 @@ try {
   await phone
     .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="passed"]')
     .waitFor({ state: "visible", timeout: 15000 })
-  await phone.locator('[data-testid="mobile-audit-tab-contrast"]').click()
 
+  // #33 I1: closing Accessibility via Escape and tapping "Contrast: 0 failures" always reopens Contrast
+  await phone.keyboard.press("Escape")
+  await drawer.waitFor({ state: "hidden", timeout: 5000 })
+  await phone.waitForFunction(
+    () => document.activeElement?.getAttribute("data-testid") === "audit-pill",
+    undefined,
+    { timeout: 5000 }
+  )
+  await phone.locator('[data-testid="audit-pill"]').click()
+  await drawer.waitFor({ state: "visible", timeout: 5000 })
+  const reopenedTabPressed = await phone
+    .locator('[data-testid="mobile-audit-tab-contrast"]')
+    .getAttribute("aria-pressed")
+  if (reopenedTabPressed !== "true") {
+    throw new Error(
+      `Expected Contrast pill to reopen on Contrast tab (#33 I1), got aria-pressed="${String(reopenedTabPressed)}"`
+    )
+  }
   await phone.keyboard.press("Escape")
   await drawer.waitFor({ state: "hidden", timeout: 5000 })
   await phone.waitForFunction(
@@ -1655,9 +2107,54 @@ try {
     }
   }
 
+  // Resize to ACTUAL 320x800 BEFORE running the 320x800 copy confirmation & touch target checks (PR #49 B3).
+  await phone.setViewportSize({ width: 320, height: 800 })
+  await phone.goto(`${baseUrl}/`, { waitUntil: "networkidle" })
+  const promptBtn320 = phone.locator('[data-testid="copy-agent-prompt"]')
+  const promptBtn320Box = await promptBtn320.boundingBox()
+  if (promptBtn320Box === null || promptBtn320Box.height < 44) {
+    throw new Error(
+      `Expected Copy agent prompt button >= 44px tall on 320x800 phone (#34 I4), got ${JSON.stringify(promptBtn320Box)}`
+    )
+  }
+  await promptBtn320.click()
+  await phone
+    .locator('[data-testid="agent-prompt-confirmation"]')
+    .waitFor({ state: "visible", timeout: 5000 })
+  const confirm320Box = await phone
+    .locator('[data-testid="agent-prompt-confirmation"]')
+    .boundingBox()
+  const promptBtn320After = await promptBtn320.boundingBox()
+  if (
+    confirm320Box === null ||
+    promptBtn320After === null ||
+    confirm320Box.y < 0 ||
+    confirm320Box.y + confirm320Box.height > 800 ||
+    promptBtn320After.y + promptBtn320After.height > 800
+  ) {
+    throw new Error(
+      `Expected agent-prompt-confirmation and button completely visible on 320x800 (#34 I2 / B3), got btn=${JSON.stringify(promptBtn320After)} confirm=${JSON.stringify(confirm320Box)}`
+    )
+  }
+  await phone.locator('[data-testid="copy-code"]').click()
+  await phone
+    .locator('[data-testid="copy-code-confirmation"]')
+    .waitFor({ state: "visible", timeout: 5000 })
+  const codeConfirm320Box = await phone
+    .locator('[data-testid="copy-code-confirmation"]')
+    .boundingBox()
+  if (
+    codeConfirm320Box === null ||
+    codeConfirm320Box.y < 0 ||
+    codeConfirm320Box.y + codeConfirm320Box.height > 800
+  ) {
+    throw new Error(
+      `Expected copy-code-confirmation completely visible on 320x800 (#34 I2 / B3), got ${JSON.stringify(codeConfirm320Box)}`
+    )
+  }
+
   // B3 residual & R2-1 at 320x800: notice + complete Dismiss button visible without scrolling,
   // zero horizontal overflow, unclipped drawer labels, and keyboard scroll reaches final pair.
-  await phone.setViewportSize({ width: 320, height: 800 })
   await phone.goto(`${baseUrl}/?preset=${"x".repeat(150)}`, {
     waitUntil: "networkidle"
   })
@@ -1826,6 +2323,7 @@ try {
     const largeFontCtx = await browser.newContext({
       viewport: { width: 1100, height: 800 }
     })
+    await enableClipboard(largeFontCtx)
     const largeFontPage = await largeFontCtx.newPage()
     largeFontPage.on("pageerror", (e) =>
       errors.push(`large-font pageerror: ${String(e)}`)
@@ -1864,6 +2362,162 @@ try {
     await largeFontPage.waitForFunction(() => window.scrollY > 0, undefined, {
       timeout: 5000
     })
+
+    // #34 I5: At 20px browser default font on both 390x844 and 320x800 phones, toggling Plant a defect on
+    // shows Radio group and keyboard-arrow-down visibly above the fold inside #mobile-audit-list with
+    // zero scrolling while keeping focus on the switch.
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 320, height: 800 }
+    ] as const) {
+      await largeFontPage.setViewportSize(vp)
+      await largeFontPage.goto(baseUrl, { waitUntil: "networkidle" })
+      await largeFontPage.locator('[data-testid="audit-pill"]').click()
+      await largeFontDrawer.waitFor({ state: "visible", timeout: 5000 })
+      await largeFontPage
+        .locator('[data-testid="mobile-audit-tab-a11y"]')
+        .click()
+      await largeFontPage
+        .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="passed"]')
+        .waitFor({ state: "visible", timeout: 15000 })
+      await largeFontPage
+        .locator('[data-testid="mobile-plant-defect-switch"]')
+        .click()
+      await largeFontPage
+        .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="failed"]')
+        .waitFor({ state: "visible", timeout: 15000 })
+      const vis20 = await largeFontPage.evaluate(() => {
+        const list = document.getElementById("mobile-audit-list")
+        const row = document.querySelector<HTMLElement>(
+          '#mobile-audit-drawer [data-testid="a11y-row-radio-group"]'
+        )
+        const rule = document.querySelector<HTMLElement>(
+          '#mobile-audit-drawer [data-violation-rule="keyboard-arrow-down"]'
+        )
+        if (list === null || row === null || rule === null) return null
+        const listRect = list.getBoundingClientRect()
+        const rowRect = row.getBoundingClientRect()
+        const ruleRect = rule.getBoundingClientRect()
+        return {
+          rootFontPx: parseFloat(
+            getComputedStyle(document.documentElement).fontSize
+          ),
+          activeTestId:
+            document.activeElement?.getAttribute("data-testid") ?? "",
+          listScrollTop: list.scrollTop,
+          viewportHeight: window.innerHeight,
+          listTop: listRect.top,
+          listBottom: listRect.bottom,
+          rowTop: rowRect.top,
+          ruleTop: ruleRect.top,
+          ruleBottom: ruleRect.bottom,
+          ruleHeight: ruleRect.height
+        }
+      })
+      if (
+        vis20 === null ||
+        Math.abs(vis20.rootFontPx - 20) > 0.5 ||
+        vis20.activeTestId !== "mobile-plant-defect-switch" ||
+        vis20.listScrollTop !== 0 ||
+        vis20.ruleHeight <= 0 ||
+        vis20.rowTop < vis20.listTop ||
+        vis20.ruleTop < vis20.listTop ||
+        vis20.ruleBottom > Math.min(vis20.listBottom, vis20.viewportHeight)
+      ) {
+        throw new Error(
+          `Expected Radio group and keyboard-arrow-down visibly above fold at ${vp.width}x${vp.height} 20px font (#34 I5), got ${JSON.stringify(vis20)}`
+        )
+      }
+    }
+
+    // PR #49 B3: At 320x800 with 20px browser default font (light and dark), scrolling just far enough
+    // to reveal Copy code or Copy agent prompt with ~12px below it and clicking via raw pointer (no
+    // test-runner centering) keeps BOTH the full confirmation AND the tapped button inside [0, 800]
+    // with 0px horizontal overflow.
+    await largeFontPage.setViewportSize({ width: 320, height: 800 })
+    for (const scheme of ["light", "dark"] as const) {
+      for (const target of [
+        {
+          btnTestId: "copy-code",
+          confirmTestId: "copy-code-confirmation"
+        },
+        {
+          btnTestId: "copy-agent-prompt",
+          confirmTestId: "agent-prompt-confirmation"
+        }
+      ] as const) {
+        await largeFontPage.goto(`${baseUrl}/?mode=${scheme}`, {
+          waitUntil: "networkidle"
+        })
+        const clickCoords = await largeFontPage.evaluate((testId) => {
+          const btn = document.querySelector<HTMLElement>(
+            `[data-testid="${testId}"]`
+          )
+          if (btn === null) return null
+          const initial = btn.getBoundingClientRect()
+          const targetScrollY = Math.max(
+            0,
+            Math.round(
+              window.scrollY + initial.bottom - (window.innerHeight - 12)
+            )
+          )
+          window.scrollTo(0, targetScrollY)
+          const r = btn.getBoundingClientRect()
+          return {
+            cx: r.left + r.width / 2,
+            cy: r.top + r.height / 2,
+            btnTop: r.top,
+            btnBottom: r.bottom
+          }
+        }, target.btnTestId)
+        if (clickCoords === null) {
+          throw new Error(`Missing button ${target.btnTestId} in 20px B3 check`)
+        }
+        await largeFontPage.mouse.click(clickCoords.cx, clickCoords.cy)
+        await largeFontPage
+          .locator(`[data-testid="${target.confirmTestId}"]`)
+          .waitFor({ state: "visible", timeout: 5000 })
+        const afterEdgeClick = await largeFontPage.evaluate(
+          ({ btnTestId, confirmTestId }) => {
+            const btn = document.querySelector<HTMLElement>(
+              `[data-testid="${btnTestId}"]`
+            )
+            const confirm = document.querySelector<HTMLElement>(
+              `[data-testid="${confirmTestId}"]`
+            )
+            if (btn === null || confirm === null) return null
+            const br = btn.getBoundingClientRect()
+            const cr = confirm.getBoundingClientRect()
+            return {
+              rootFontPx: parseFloat(
+                getComputedStyle(document.documentElement).fontSize
+              ),
+              docOverflow:
+                document.documentElement.scrollWidth -
+                document.documentElement.clientWidth,
+              confirmTop: cr.top,
+              confirmBottom: cr.bottom,
+              btnTop: br.top,
+              btnBottom: br.bottom
+            }
+          },
+          target
+        )
+        if (
+          afterEdgeClick === null ||
+          Math.abs(afterEdgeClick.rootFontPx - 20) > 0.5 ||
+          afterEdgeClick.docOverflow > 0 ||
+          afterEdgeClick.confirmTop < 0 ||
+          afterEdgeClick.confirmBottom > 800 ||
+          afterEdgeClick.btnTop < 0 ||
+          afterEdgeClick.btnBottom > 800
+        ) {
+          throw new Error(
+            `320x800 20px near-edge copy check failed (${scheme}, ${target.btnTestId}, PR #49 B3): ${JSON.stringify(afterEdgeClick)}`
+          )
+        }
+      }
+    }
     await largeFontCtx.close()
 
     // R3-3: forced-colors active preserves a visible 2px solid outline with -2px offset
@@ -1905,6 +2559,12 @@ try {
         `Expected forced-colors 2px solid -2px outline on #mobile-audit-list, got ${JSON.stringify(forcedMobileOutline)}`
       )
     }
+    // PR #49 B1: also verify real >= 44px phone switch hit target under forced-colors (2px borders)
+    await forcedPhone.locator('[data-testid="mobile-audit-tab-a11y"]').click()
+    await forcedPhone
+      .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="passed"]')
+      .waitFor({ state: "visible", timeout: 15000 })
+    await verifyPhoneSwitchHitTarget(forcedPhone, "forced-colors-390")
     await forcedPhoneCtx.close()
 
     const forcedDesktopCtx = await browser.newContext({

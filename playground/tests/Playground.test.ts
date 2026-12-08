@@ -1,9 +1,8 @@
 import { describe, expect, it } from "bun:test"
 import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { Deferred, Effect, Layer, Predicate, Schema } from "effect"
-import { UiSchema } from "effect/ui"
-import { Html, HtmlServer } from "effect/ui/html"
+import { Deferred, Effect, Layer, Predicate } from "effect"
+import { HtmlServer } from "effect/ui/html"
 import type { HtmlHead } from "effect/ui/html"
 import { HtmlPlay, TestMediaQueries } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -25,11 +24,11 @@ import { auditSpecimen, runLiveA11yAudit } from "../src/a11yRunner.ts"
 import { A11yAuditRunner } from "../src/a11yTypes.ts"
 import type { A11yReport } from "../src/a11yTypes.ts"
 import { App, ClipboardWriter, readUrlState } from "../src/App.ts"
-import { Input } from "../src/components/ui/input.ts"
 import {
   AUDITED_SPECIMEN_IDS,
   GALLERY_SECTIONS,
   GALLERY_SPECIMENS,
+  InputSpecimen,
   readSectionHash
 } from "../src/specimens.ts"
 import {
@@ -261,10 +260,41 @@ describe("preset playground", () => {
 
       yield* checkAccessibleNames(play)
 
+      // #33 I1: switching to Accessibility, closing via "Close audit", and clicking
+      // the numbered Contrast pill always reopens on Contrast.
+      yield* play.click(Locator.testId("mobile-audit-tab-a11y"))
+      expect(
+        findByAttr(play.root.container, "id", "mobile-audit-list")?.attrs[
+          "aria-label"
+        ]
+      ).toBe("Live accessibility check results")
       yield* play.click(
         Locator.inside(
           Locator.attr("id", "mobile-audit-drawer"),
-          Locator.attr("aria-label", "Close contrast audit")
+          Locator.attr("aria-label", "Close audit")
+        )
+      )
+      expect(
+        findByAttr(play.root.container, "id", "mobile-audit-drawer")
+      ).toBeUndefined()
+
+      yield* play.click(Locator.testId("audit-pill"))
+      expect(
+        findByAttr(
+          play.root.container,
+          "data-testid",
+          "mobile-audit-tab-contrast"
+        )?.attrs["aria-pressed"]
+      ).toBe("true")
+      expect(
+        findByAttr(play.root.container, "id", "mobile-audit-list")?.attrs[
+          "aria-label"
+        ]
+      ).toBe("Contrast audit pairs")
+      yield* play.click(
+        Locator.inside(
+          Locator.attr("id", "mobile-audit-drawer"),
+          Locator.attr("aria-label", "Close audit")
         )
       )
       expect(
@@ -282,6 +312,20 @@ describe("preset playground", () => {
       expect(desktopAudit?.attrs["data-final-focus"]).toBe(
         "mobile-audit-drawer"
       )
+
+      // #33 I1: desktop rail aria-label stays synced with active Contrast vs Accessibility tab
+      yield* play.click(Locator.testId("audit-tab-a11y"))
+      expect(
+        findByAttr(play.root.container, "id", "desktop-audit")?.attrs[
+          "aria-label"
+        ]
+      ).toBe("Live accessibility checks")
+      yield* play.click(Locator.testId("audit-tab-contrast"))
+      expect(
+        findByAttr(play.root.container, "id", "desktop-audit")?.attrs[
+          "aria-label"
+        ]
+      ).toBe("Contrast audit")
 
       // Re-open on phone and verify crossing into desktop (64rem) closes the sheet (R2-2 / R3-2)
       yield* play.click(Locator.testId("audit-pill"))
@@ -458,10 +502,17 @@ describe("preset playground", () => {
 
       yield* checkAccessibleNames(play)
 
+      // Re-run while clean passes plantedDefect: false explicitly (#33 I2)
+      currentGate = yield* Deferred.make<A11yReport, string>()
+      yield* play.click(Locator.testId("a11y-rerun"))
+      expect(requestedOptions).toEqual([false, false])
+      yield* Deferred.succeed(currentGate, cleanReport)
+      yield* TestHost.settle
+
       // 4. failed: flipping "Plant a defect" on swaps Radio group and flags keyboard-arrow-down
       currentGate = yield* Deferred.make<A11yReport, string>()
       yield* play.click(Locator.testId("plant-defect-switch"))
-      expect(requestedOptions).toEqual([false, true])
+      expect(requestedOptions).toEqual([false, false, true])
       expect(
         findByAttr(play.root.container, "data-testid", "a11y-panel")?.attrs[
           "data-a11y-state"
@@ -515,10 +566,17 @@ describe("preset playground", () => {
       }
       expect(textContent(failedRadioBadge)).toContain("keyboard-arrow-down")
 
+      // Re-run while planted passes plantedDefect: true explicitly (#33 I2)
+      currentGate = yield* Deferred.make<A11yReport, string>()
+      yield* play.click(Locator.testId("a11y-rerun"))
+      expect(requestedOptions).toEqual([false, false, true, true])
+      yield* Deferred.succeed(currentGate, brokenReport)
+      yield* TestHost.settle
+
       // 5. restore clean: toggling "Plant a defect" back off restores 0 violations
       currentGate = yield* Deferred.make<A11yReport, string>()
       yield* play.click(Locator.testId("plant-defect-switch"))
-      expect(requestedOptions).toEqual([false, true, false])
+      expect(requestedOptions).toEqual([false, false, true, true, false])
       yield* Deferred.succeed(currentGate, cleanReport)
       yield* TestHost.settle
       expect(
@@ -538,26 +596,17 @@ describe("preset playground", () => {
     await Effect.runPromise(program)
   })
 
-  it("propagates a label defect in the shared specimen pipeline to the live Input badge (B1)", async () => {
-    const BrokenInputMessage = UiSchema.TaggedEnum({
-      Typed: { value: Schema.String }
-    })
-    const BrokenInputSpecimen = Html.component({
-      name: "BrokenInputSpecimen",
-      model: Schema.String,
-      message: BrokenInputMessage
-    }).make({
-      init: () => "",
-      update: { Typed: (_, { value }) => value },
-      view: (h, email) =>
-        h.div.children(
-          h.label.attr("for", "missing-target").children("Email"),
-          Input(h, {
-            props: { value: email },
-            onUpdate: ({ value }) => BrokenInputMessage.Typed({ value })
-          }).attrs({ id: "gallery-email", type: "email" })
-        )
-    })
+  it("propagates a label defect in the real shared InputSpecimen to the live Input badge (B1 / #33 I2)", async () => {
+    const cleanInputResult = await Effect.runPromise(
+      auditSpecimen({
+        id: "input",
+        label: "Input",
+        pattern: null,
+        apgNote: null,
+        mount: HtmlPlay.make(InputSpecimen, {})
+      })
+    )
+    expect(cleanInputResult.violations).toEqual([])
 
     const brokenInputResult = await Effect.runPromise(
       auditSpecimen({
@@ -565,11 +614,10 @@ describe("preset playground", () => {
         label: "Input",
         pattern: null,
         apgNote: null,
-        mount: HtmlPlay.make(BrokenInputSpecimen, {})
+        mount: HtmlPlay.make(InputSpecimen, { labelFor: "missing-target" })
       })
     )
     const rules = brokenInputResult.violations.map((v) => v.rule)
-    expect(rules).toContain("missing-accessible-name")
     expect(rules).toContain("broken-label-for")
 
     const reportWithBrokenInput: A11yReport = {
@@ -600,7 +648,6 @@ describe("preset playground", () => {
       if (inputBadge === undefined) {
         throw new Error("Expected a11y-badge-input")
       }
-      expect(textContent(inputBadge)).toContain("missing-accessible-name")
       expect(textContent(inputBadge)).toContain("broken-label-for")
     }).pipe(Effect.scoped, Effect.provide(TestLayer))
 
@@ -773,12 +820,51 @@ describe("preset playground", () => {
       }
       expect(textContent(switchedStatus)).toContain(switchedCode)
 
+      // #34 I2: Copy code clears stale prompt confirmation and displays its own matching confirmation
+      yield* play.click(Locator.testId("copy-code"))
+      expect(written).toEqual([
+        expectedDefaultPrompt,
+        expectedSwitchedPrompt,
+        switchedCode
+      ])
+      expect(
+        findByAttr(
+          play.root.container,
+          "data-testid",
+          "agent-prompt-confirmation"
+        )
+      ).toBeUndefined()
+      const codeConfirmation = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-code-confirmation"
+      )
+      if (codeConfirmation === undefined) {
+        throw new Error("Expected copy-code-confirmation after Copy code")
+      }
+      expect(textContent(codeConfirmation)).toContain(switchedCode)
+      const copyCodeBtn = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-code"
+      )
+      const copyPromptBtn = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-agent-prompt"
+      )
+      if (copyCodeBtn === undefined || copyPromptBtn === undefined) {
+        throw new Error("Expected copy-code and copy-agent-prompt buttons")
+      }
+      expect(textContent(copyCodeBtn)).toBe("Code copied")
+      expect(textContent(copyPromptBtn)).toBe("Copy agent prompt")
+
       yield* checkAccessibleNames(play)
     }).pipe(Effect.scoped, Effect.provide(TestLayer))
 
     await Effect.runPromise(successProgram)
 
-    // Failure branch: rejected clipboard write displays visible failure and announces politely
+    // Failure branch (#34 I2): rejected clipboard writes keep both buttons individually identifiable
     const failureProgram = Effect.gen(function* () {
       const play = yield* HtmlPlay.make(App, {
         spec: DEFAULT_SPEC,
@@ -801,6 +887,22 @@ describe("preset playground", () => {
       expect(textContent(confirmation)).toContain(
         "Could not copy agent prompt to clipboard."
       )
+      const promptAfterFail = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-agent-prompt"
+      )
+      const codeAfterPromptFail = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-code"
+      )
+      if (promptAfterFail === undefined || codeAfterPromptFail === undefined) {
+        throw new Error("Expected copy buttons after prompt failure")
+      }
+      expect(textContent(promptAfterFail)).toBe("Retry agent prompt")
+      expect(textContent(codeAfterPromptFail)).toBe("Copy code")
+
       const copyStatus = findByAttr(
         play.root.container,
         "data-testid",
@@ -811,6 +913,45 @@ describe("preset playground", () => {
       }
       expect(textContent(copyStatus)).toContain(
         "Could not copy agent setup prompt to clipboard."
+      )
+
+      // Failing Copy code next must NOT collapse both buttons to identical labels
+      yield* play.click(Locator.testId("copy-code"))
+      const codeAfterCodeFail = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-code"
+      )
+      const promptAfterCodeFail = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-agent-prompt"
+      )
+      if (
+        codeAfterCodeFail === undefined ||
+        promptAfterCodeFail === undefined
+      ) {
+        throw new Error("Expected copy buttons after code failure")
+      }
+      expect(textContent(codeAfterCodeFail)).toBe("Retry copy code")
+      expect(textContent(promptAfterCodeFail)).toBe("Copy agent prompt")
+      expect(
+        findByAttr(
+          play.root.container,
+          "data-testid",
+          "agent-prompt-confirmation"
+        )
+      ).toBeUndefined()
+      const codeFailConfirm = findByAttr(
+        play.root.container,
+        "data-testid",
+        "copy-code-confirmation"
+      )
+      if (codeFailConfirm === undefined) {
+        throw new Error("Expected copy-code-confirmation on Copy code failure")
+      }
+      expect(textContent(codeFailConfirm)).toContain(
+        "Could not copy preset code to clipboard."
       )
     }).pipe(Effect.scoped, Effect.provide(TestLayer))
 
@@ -1171,6 +1312,59 @@ describe("preset playground", () => {
             "aria-current"
           ]
         ).toBe("location")
+
+        // #34 N1: dismissing the invalid-preset notice stays dismissed across section
+        // changes with the same query string, yet restores when Back returns from a different preset.
+        yield* play.click(Locator.attr("aria-label", "Dismiss notice"))
+        expect(
+          findByAttr(play.root.container, "data-testid", "url-notice")
+        ).toBeUndefined()
+
+        win.happyDOM.setURL(
+          "http://localhost/?preset=v9-bogus&mode=light#section-overlays"
+        )
+        win.dispatchEvent(new win.Event("hashchange"))
+        yield* TestHost.settle
+        expect(
+          findByAttr(play.root.container, "data-testid", "url-notice")
+        ).toBeUndefined()
+        const navAfterDismiss = findByAttr(
+          play.root.container,
+          "id",
+          "section-nav"
+        )
+        if (navAfterDismiss === undefined) {
+          throw new Error("Expected #section-nav after dismiss")
+        }
+        expect(
+          findByAttr(navAfterDismiss, "href", "#section-overlays")?.attrs[
+            "aria-current"
+          ]
+        ).toBe("location")
+
+        // Switching to a valid preset clears the dismissal memory; going Back to ?preset=v9-bogus restores notice
+        yield* play.click(
+          Locator.and(
+            Locator.tag("button"),
+            Locator.text("sera", { exact: true })
+          )
+        )
+        win.happyDOM.setURL(
+          "http://localhost/?preset=v9-bogus&mode=light#section-overlays"
+        )
+        win.dispatchEvent(new win.Event("popstate"))
+        yield* TestHost.settle
+        const restoredNotice = findByAttr(
+          play.root.container,
+          "data-testid",
+          "url-notice"
+        )
+        if (restoredNotice === undefined) {
+          throw new Error(
+            "Expected url-notice to restore when Back returns from a different preset"
+          )
+        }
+        expect(textContent(restoredNotice)).toContain("v9-bogus")
       }).pipe(Effect.scoped, Effect.provide(TestLayer))
 
       await Effect.runPromise(program)

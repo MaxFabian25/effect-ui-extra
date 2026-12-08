@@ -170,8 +170,13 @@ const InputMessage = UiSchema.TaggedEnum({
   Typed: { value: Schema.String }
 })
 
+const InputSpecimenPropsSchema = Schema.Struct({
+  labelFor: Schema.optional(Schema.String)
+})
+
 export const InputSpecimen = Html.component({
   name: "SpecimenInput",
+  props: InputSpecimenPropsSchema,
   model: Schema.String,
   message: InputMessage
 }).make({
@@ -182,7 +187,7 @@ export const InputSpecimen = Html.component({
       h.div.class("grid w-full max-w-xs gap-1.5").children(
         h.label
           .class("text-sm font-medium")
-          .attr("for", "gallery-email")
+          .attr("for", h.props.labelFor ?? "gallery-email")
           .children("Email"),
         Input(h, {
           props: { value: email },

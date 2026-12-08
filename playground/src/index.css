@@ -222,6 +222,32 @@
   }
 }
 
+/* #33 I4: scope Switch transitions to changed properties only (overriding vendored transition-all)
+   and expand phone touch hit area to >= 44px even under 2px forced-colors borders without modifying
+   vendored components/ui/switch.ts. */
+[data-slot="switch"] {
+  transition-property: background-color, border-color, box-shadow;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+
+[data-slot="switch-thumb"] {
+  transition-property: translate, background-color;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+
+@media (max-width: 63.999rem) {
+  [data-slot="plant-defect-row"] {
+    min-height: 2.75rem;
+  }
+
+  [data-slot="plant-defect-row"] [data-slot="switch"]::after {
+    inset-block: -16px;
+    inset-inline: -8px;
+  }
+}
+
 /* Section navigation using the CSS-only fluid hover recipe from effect-ui-extra/theme/effect-ui.css (#20).
    Gapless layout: visual gaps live inside each link's padding and match the two inset variables. */
 #section-nav[data-fluid-hover] {
@@ -269,8 +295,12 @@
   color: var(--foreground);
 }
 
+/* #34 I3: keep constant weight 500 so changing aria-current never shifts link hit boxes horizontally. */
 #section-nav[data-fluid-hover] a[aria-current="location"] {
-  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+  text-decoration-color: var(--primary);
 }
 
 #section-nav[data-fluid-hover] a:focus-visible {
@@ -294,6 +324,12 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  [data-slot="switch"],
+  [data-slot="switch-thumb"] {
+    transition-property: none !important;
+    transition-duration: 0s !important;
   }
 }
 
@@ -360,6 +396,7 @@
     background-color: Highlight;
     color: HighlightText;
     text-decoration: underline;
+    text-decoration-color: HighlightText;
     text-underline-offset: 3px;
   }
 
