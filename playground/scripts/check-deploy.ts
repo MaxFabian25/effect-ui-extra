@@ -5,6 +5,19 @@ export const DEFAULT_DEPLOY_MARKERS = [
   'data-preset="v1-vega-neutral-default-md"'
 ] as const
 
+export const FINGERPRINTED_ASSET_PATH_RE =
+  /^\/assets\/[A-Za-z0-9._-]+-[A-Za-z0-9_-]{8}\.(?:js|css)$/
+
+export const MIN_IMMUTABLE_MAX_AGE_SECONDS = 31_536_000
+
+const FORBIDDEN_CACHE_DIRECTIVES = new Set([
+  "no-store",
+  "no-cache",
+  "private",
+  "must-revalidate",
+  "proxy-revalidate"
+])
+
 export interface DeployCheckOptions {
   readonly url: string
   readonly markers?: ReadonlyArray<string>
@@ -46,30 +59,150 @@ export const parseMediaType = (contentType: string | null): string | null => {
 }
 
 /**
- * Extracts the first hashed `/assets/...` URL referenced by `src` or `href`
- * in built playground HTML.
+ * Extracts the first same-origin fingerprinted `/assets/*-[hash8].(js|css)`
+ * path referenced by `src` or `href` in built playground HTML. Unversioned
+ * paths such as `/assets/plain.css`, query strings, fragments, and external
+ * URLs are rejected.
  */
 export const extractAssetPath = (html: string): string | null => {
-  const match = /(?:src|href)=["'](\/assets\/[^"'?#\s]+)["']/i.exec(html)
-  return match?.[1] ?? null
+  for (const match of html.matchAll(/(?:src|href)=["']([^"'\s]+)["']/gi)) {
+    const candidate = match[1]
+    if (
+      candidate !== undefined &&
+      FINGERPRINTED_ASSET_PATH_RE.test(candidate)
+    ) {
+      return candidate
+    }
+  }
+  return null
 }
 
+export type CacheControlCheckResult =
+  { readonly ok: true } | { readonly ok: false; readonly reason: string }
+
 /**
- * Checks that a Cache-Control header contains both `immutable` and
- * `max-age=31536000` directives.
+ * Validates that a Cache-Control header enforces effective public immutable
+ * long-term caching (`public`, `immutable`, exactly one integer
+ * `max-age >= 31536000`) and carries no conflicting/non-cacheable directives
+ * (`no-store`, `no-cache`, `private`, `must-revalidate`, `proxy-revalidate`,
+ * `s-maxage < 31536000`, or duplicate `max-age` / `s-maxage`).
  */
+export const validateImmutableAssetCacheControl = (
+  cacheControl: string | null
+): CacheControlCheckResult => {
+  if (cacheControl === null || cacheControl.trim().length === 0) {
+    return { ok: false, reason: "Missing Cache-Control header" }
+  }
+
+  let hasPublic = false
+  let hasImmutable = false
+  let maxAgeCount = 0
+  let maxAgeValue = -1
+  let sMaxAgeCount = 0
+
+  for (const rawPart of cacheControl.split(",")) {
+    const part = rawPart.trim()
+    if (part.length === 0) continue
+
+    const eqIdx = part.indexOf("=")
+    const name = (eqIdx >= 0 ? part.slice(0, eqIdx) : part).trim().toLowerCase()
+    const rawValue =
+      eqIdx >= 0
+        ? part
+            .slice(eqIdx + 1)
+            .trim()
+            .replace(/^"(.*)"$/, "$1")
+        : null
+
+    if (FORBIDDEN_CACHE_DIRECTIVES.has(name)) {
+      return {
+        ok: false,
+        reason: `Cache-Control contains conflicting directive '${name}'`
+      }
+    }
+    if (name === "public") {
+      if (rawValue !== null) {
+        return {
+          ok: false,
+          reason: "Cache-Control 'public' must not take a value"
+        }
+      }
+      hasPublic = true
+      continue
+    }
+    if (name === "immutable") {
+      if (rawValue !== null) {
+        return {
+          ok: false,
+          reason: "Cache-Control 'immutable' must not take a value"
+        }
+      }
+      hasImmutable = true
+      continue
+    }
+    if (name === "max-age") {
+      maxAgeCount++
+      if (maxAgeCount > 1) {
+        return {
+          ok: false,
+          reason: "Cache-Control contains duplicate max-age directives"
+        }
+      }
+      if (rawValue === null || !/^[0-9]+$/.test(rawValue)) {
+        return {
+          ok: false,
+          reason: `Cache-Control max-age must be an integer, received: ${rawValue ?? "<empty>"}`
+        }
+      }
+      maxAgeValue = Number(rawValue)
+      continue
+    }
+    if (name === "s-maxage") {
+      sMaxAgeCount++
+      if (sMaxAgeCount > 1) {
+        return {
+          ok: false,
+          reason: "Cache-Control contains duplicate s-maxage directives"
+        }
+      }
+      if (
+        rawValue === null ||
+        !/^[0-9]+$/.test(rawValue) ||
+        Number(rawValue) < MIN_IMMUTABLE_MAX_AGE_SECONDS
+      ) {
+        return {
+          ok: false,
+          reason: `Cache-Control s-maxage weakens caching: ${rawValue ?? "<empty>"}`
+        }
+      }
+    }
+  }
+
+  if (!hasPublic) {
+    return {
+      ok: false,
+      reason: "Cache-Control is missing required 'public' directive"
+    }
+  }
+  if (!hasImmutable) {
+    return {
+      ok: false,
+      reason: "Cache-Control is missing required 'immutable' directive"
+    }
+  }
+  if (maxAgeCount !== 1 || maxAgeValue < MIN_IMMUTABLE_MAX_AGE_SECONDS) {
+    return {
+      ok: false,
+      reason: `Cache-Control requires max-age>=${MIN_IMMUTABLE_MAX_AGE_SECONDS}, received: ${cacheControl}`
+    }
+  }
+
+  return { ok: true }
+}
+
 export const hasImmutableAssetCacheControl = (
   cacheControl: string | null
-): boolean => {
-  if (cacheControl === null) return false
-  const directives = new Set(
-    cacheControl
-      .split(",")
-      .map((part) => part.trim().toLowerCase())
-      .filter((part) => part.length > 0)
-  )
-  return directives.has("immutable") && directives.has("max-age=31536000")
-}
+): boolean => validateImmutableAssetCacheControl(cacheControl).ok
 
 /**
  * Extracts the deployed HTTPS URL from `alchemy deploy --no-input` default text
@@ -246,7 +379,8 @@ export const checkDeployedPlayground = async (
         assetPath: null,
         assetStatus: null,
         assetCacheControl: null,
-        error: "Expected at least one hashed /assets/* reference in HTML"
+        error:
+          "Expected at least one fingerprinted /assets/*-[hash8].(js|css) reference in HTML"
       }
     }
     return {
@@ -264,6 +398,22 @@ export const checkDeployedPlayground = async (
   }
 
   const assetUrl = new URL(assetPath, targetUrl)
+  if (assetUrl.origin !== targetUrl.origin) {
+    return {
+      ok: false,
+      url: targetUrl.toString(),
+      headStatus: headResponse.status,
+      status: response.status,
+      contentType,
+      mediaType,
+      missingMarkers: [],
+      assetPath,
+      assetStatus: null,
+      assetCacheControl: null,
+      error: `Asset URL must be same-origin: ${assetUrl.toString()}`
+    }
+  }
+
   const assetResponse = await fetchImpl(assetUrl.toString(), {
     method: "HEAD",
     redirect: "manual",
@@ -286,7 +436,8 @@ export const checkDeployedPlayground = async (
     }
   }
 
-  if (!hasImmutableAssetCacheControl(assetCacheControl)) {
+  const cacheCheck = validateImmutableAssetCacheControl(assetCacheControl)
+  if (!cacheCheck.ok) {
     return {
       ok: false,
       url: targetUrl.toString(),
@@ -298,7 +449,7 @@ export const checkDeployedPlayground = async (
       assetPath,
       assetStatus: assetResponse.status,
       assetCacheControl,
-      error: `Expected immutable max-age=31536000 Cache-Control on ${assetPath}, received: ${assetCacheControl ?? "<missing>"}`
+      error: `Invalid Cache-Control on ${assetPath}: ${cacheCheck.reason}`
     }
   }
 

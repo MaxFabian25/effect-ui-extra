@@ -12,12 +12,15 @@ on:
         options:
           - deploy-prod
           - sweep-previews
-  pull_request:
-    types: [opened, synchronize, reopened, closed]
   schedule:
     # Daily orphan preview sweep (03:17 UTC) cleans up previews whose PR closed
     # while merge-conflicted or whose close event raced.
     - cron: "17 3 * * *"
+  workflow_run:
+    workflows: ["Playground Preview Build"]
+    types: [completed]
+  pull_request_target:
+    types: [closed]
 
 permissions:
   contents: read
@@ -63,26 +66,25 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Verify live main head SHA before production apply
+      - name: Build playground
+        working-directory: playground
+        run: bun run build
+
+      - name: Verify live main head SHA immediately before production apply
         id: guard
         working-directory: playground
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           GITHUB_REF_VALUE: ${{ github.ref }}
-          CHECKED_OUT_SHA: ${{ github.sha }}
         run: |
+          CHECKED_OUT_SHA="$(git rev-parse HEAD)"
           LIVE_MAIN_SHA="$(gh api "repos/${GH_REPO}/git/ref/heads/main" --jq '.object.sha')"
           DECISION="$(bun scripts/reconcile-preview.ts prod --ref "$GITHUB_REF_VALUE" --checked-out-sha "$CHECKED_OUT_SHA" --live-main-sha "$LIVE_MAIN_SHA")"
           ACTION="$(printf '%s' "$DECISION" | jq -r '.action')"
           REASON="$(printf '%s' "$DECISION" | jq -r '.reason')"
           echo "$REASON"
           echo "action=${ACTION}" >> "$GITHUB_OUTPUT"
-
-      - name: Build playground
-        if: steps.guard.outputs.action == 'deploy'
-        working-directory: playground
-        run: bun run build
 
       - name: Deploy production playground with Alchemy
         if: steps.guard.outputs.action == 'deploy'
@@ -99,68 +101,74 @@ jobs:
         working-directory: playground
         run: bun scripts/check-deploy.ts --require-asset "https://effect-ui-extra.maximilianfabian.dev"
 
-  build-preview:
-    name: Build PR preview assets
-    if: github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository && vars.PLAYGROUND_DEPLOY_ENABLED == 'true'
+  resolve-preview-pr:
+    name: Resolve trusted preview PR metadata
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && vars.PLAYGROUND_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     permissions:
       contents: read
+      pull-requests: read
+      actions: read
     outputs:
-      pr_number: ${{ steps.meta.outputs.pr_number }}
-      head_sha: ${{ steps.meta.outputs.head_sha }}
-      artifact_name: ${{ steps.meta.outputs.artifact_name }}
+      should_proceed: ${{ steps.resolve.outputs.should_proceed }}
+      pr_number: ${{ steps.resolve.outputs.pr_number }}
+      head_sha: ${{ steps.resolve.outputs.head_sha }}
+      artifact_id: ${{ steps.resolve.outputs.artifact_id }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out trusted main branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/heads/main
           persist-credentials: false
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.5"
 
-      - name: Install dependencies
+      - name: Install trusted main dependencies
         run: bun install --frozen-lockfile
 
-      - name: Build playground static assets
-        working-directory: playground
-        run: bun run build
-
-      - name: Validate static build output and record metadata
-        id: meta
+      - name: Resolve PR identity and artifact from authenticated workflow_run
+        id: resolve
         working-directory: playground
         env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
-          bun scripts/reconcile-preview.ts verify-dist dist
-          {
-            echo "pr_number=${PR_NUMBER}"
-            echo "head_sha=${HEAD_SHA}"
-            echo "artifact_name=playground-dist-pr-${PR_NUMBER}-${HEAD_SHA}"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Upload static playground/dist artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ steps.meta.outputs.artifact_name }}
-          path: playground/dist
-          retention-days: 1
-          if-no-files-found: error
+          RESOLVED="$(bun scripts/reconcile-preview.ts resolve-run --repo "$GH_REPO" --run-id "$RUN_ID")"
+          SHOULD_PROCEED="$(printf '%s' "$RESOLVED" | jq -r '.shouldProceed')"
+          REASON="$(printf '%s' "$RESOLVED" | jq -r '.reason')"
+          echo "$REASON"
+          if [ "$SHOULD_PROCEED" = "true" ]; then
+            PR_NUMBER="$(printf '%s' "$RESOLVED" | jq -r '.prNumber')"
+            HEAD_SHA="$(printf '%s' "$RESOLVED" | jq -r '.headSha')"
+            ARTIFACT_ID="$(printf '%s' "$RESOLVED" | jq -r '.artifactId')"
+            {
+              echo "should_proceed=true"
+              echo "pr_number=${PR_NUMBER}"
+              echo "head_sha=${HEAD_SHA}"
+              echo "artifact_id=${ARTIFACT_ID}"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "should_proceed=false" >> "$GITHUB_OUTPUT"
+          fi
 
   deploy-preview:
     name: Deploy PR preview playground
-    needs: [build-preview]
-    if: github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository && vars.PLAYGROUND_DEPLOY_ENABLED == 'true'
+    needs: [resolve-preview-pr]
+    if: github.ref == 'refs/heads/main' && needs.resolve-preview-pr.outputs.should_proceed == 'true' && vars.PLAYGROUND_DEPLOY_ENABLED == 'true'
     environment: preview
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
-      group: playground-pr-${{ github.event.pull_request.number }}
+      group: playground-pr-${{ needs.resolve-preview-pr.outputs.pr_number }}
       cancel-in-progress: false
     permissions:
       contents: read
       pull-requests: write
+      actions: read
     steps:
       - name: Check out trusted main branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -192,40 +200,49 @@ jobs:
       - name: Install trusted main dependencies
         run: bun install --frozen-lockfile
 
-      - name: Reconcile live PR state before mutating Cloudflare
+      - name: Reconcile live PR state inside per-PR lock
         id: reconcile
         working-directory: playground
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ needs.build-preview.outputs.pr_number }}
-          BUILT_HEAD_SHA: ${{ needs.build-preview.outputs.head_sha }}
+          PR_NUMBER: ${{ needs.resolve-preview-pr.outputs.pr_number }}
+          BUILT_HEAD_SHA: ${{ needs.resolve-preview-pr.outputs.head_sha }}
         run: |
-          PR_JSON="$(gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}")"
-          PR_STATE="$(printf '%s' "$PR_JSON" | jq -r '.state')"
-          LIVE_HEAD_SHA="$(printf '%s' "$PR_JSON" | jq -r '.head.sha')"
-          HEAD_REPO="$(printf '%s' "$PR_JSON" | jq -r '.head.repo.full_name // ""')"
+          LIVE="$(bun scripts/reconcile-preview.ts live-pr --repo "$GH_REPO" --pr "$PR_NUMBER")"
+          PR_STATUS="$(printf '%s' "$LIVE" | jq -r '.status')"
+          if [ "$PR_STATUS" = "not_found" ]; then
+            echo "PR #${PR_NUMBER} not found; reconciling with destroy."
+            echo "action=destroy" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          LIVE_HEAD_SHA="$(printf '%s' "$LIVE" | jq -r '.headSha')"
+          HEAD_REPO="$(printf '%s' "$LIVE" | jq -r '.headRepoFullName')"
           SAME_REPO="false"
           if [ "$HEAD_REPO" = "$GH_REPO" ]; then
             SAME_REPO="true"
           fi
-          DECISION="$(bun scripts/reconcile-preview.ts preview-deploy --same-repo "$SAME_REPO" --pr-state "$PR_STATE" --built-head-sha "$BUILT_HEAD_SHA" --live-head-sha "$LIVE_HEAD_SHA")"
+          DECISION="$(bun scripts/reconcile-preview.ts preview-deploy --same-repo "$SAME_REPO" --pr-state "$PR_STATUS" --built-head-sha "$BUILT_HEAD_SHA" --live-head-sha "$LIVE_HEAD_SHA")"
           ACTION="$(printf '%s' "$DECISION" | jq -r '.action')"
           REASON="$(printf '%s' "$DECISION" | jq -r '.reason')"
           echo "$REASON"
           echo "action=${ACTION}" >> "$GITHUB_OUTPUT"
 
-      - name: Download static playground/dist artifact
-        if: steps.reconcile.outputs.action == 'deploy'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ needs.build-preview.outputs.artifact_name }}
-          path: playground/dist
-
-      - name: Verify downloaded static artifact integrity
+      - name: Download, validate, and stage static preview artifact in scratch directory
         if: steps.reconcile.outputs.action == 'deploy'
         working-directory: playground
-        run: bun scripts/reconcile-preview.ts verify-dist dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ARTIFACT_ID: ${{ needs.resolve-preview-pr.outputs.artifact_id }}
+        run: |
+          RAW_DIR="${RUNNER_TEMP}/playground-preview-artifact"
+          STAGING_DIR="${RUNNER_TEMP}/playground-preview-validated"
+          ZIP_FILE="${RAW_DIR}/artifact.zip"
+          rm -rf "$RAW_DIR" "$STAGING_DIR"
+          mkdir -p "$RAW_DIR"
+          gh api "repos/${GH_REPO}/actions/artifacts/${ARTIFACT_ID}/zip" > "$ZIP_FILE"
+          bun scripts/preview-artifact.ts extract --zip "$ZIP_FILE" --staging "$STAGING_DIR" --target dist --headers public/_headers
 
       - name: Deploy PR preview stage with Alchemy
         if: steps.reconcile.outputs.action == 'deploy'
@@ -235,7 +252,7 @@ jobs:
         env:
           CI: "1"
           ALCHEMY_TELEMETRY_DISABLED: "1"
-          PR_NUMBER: ${{ needs.build-preview.outputs.pr_number }}
+          PR_NUMBER: ${{ needs.resolve-preview-pr.outputs.pr_number }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
@@ -258,9 +275,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ needs.build-preview.outputs.pr_number }}
+          PR_NUMBER: ${{ needs.resolve-preview-pr.outputs.pr_number }}
           PREVIEW_URL: ${{ steps.deploy.outputs.url }}
-          COMMIT_SHA: ${{ needs.build-preview.outputs.head_sha }}
+          COMMIT_SHA: ${{ needs.resolve-preview-pr.outputs.head_sha }}
         run: |
           {
             echo "### Playground PR Preview (Verified)"
@@ -288,35 +305,23 @@ jobs:
         env:
           CI: "1"
           ALCHEMY_TELEMETRY_DISABLED: "1"
-          PR_NUMBER: ${{ needs.build-preview.outputs.pr_number }}
+          PR_NUMBER: ${{ needs.resolve-preview-pr.outputs.pr_number }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           STORE="effect-ui-extra-playground-preview-state"
-          STATE_EC=0
-          STATE_OUT="$(bun alchemy state list EffectUiExtraPlayground --backend cloudflare --name "$STORE" --no-input 2>&1)" || STATE_EC=$?
-          if [ "$STATE_EC" -ne 0 ]; then
-            if [ "$(printf '%s' "$STATE_OUT" | bun scripts/reconcile-preview.ts is-store-missing --worker-name "$STORE")" = "true" ]; then
-              echo "Preview state store '${STORE}' is not bootstrapped yet; skipping destroy."
-              exit 0
-            fi
-            echo "::error::Failed to list preview state store '${STORE}': ${STATE_OUT}"
-            exit 1
-          fi
-          STAGES="$(printf '%s\n' "$STATE_OUT" | bun scripts/reconcile-preview.ts parse-stages)"
-          STAGE_EXISTS="false"
-          if grep -qx "pr-${PR_NUMBER} ${PR_NUMBER}" <<< "$STAGES"; then
-            STAGE_EXISTS="true"
-          fi
+          STATE_JSON="$(bun scripts/reconcile-preview.ts list-stages --worker-name "$STORE")"
+          STAGE_EXISTS="$(printf '%s' "$STATE_JSON" | jq -r --argjson pr "$PR_NUMBER" 'any(.stages[]?; .prNumber == $pr)')"
           if [ "$STAGE_EXISTS" = "true" ]; then
             bun alchemy destroy --stage "pr-${PR_NUMBER}" --yes --no-input
           else
-            echo "Stage pr-${PR_NUMBER} is not recorded in '${STORE}'; nothing to destroy."
+            STATE_STATUS="$(printf '%s' "$STATE_JSON" | jq -r '.status')"
+            echo "Stage pr-${PR_NUMBER} is not recorded in '${STORE}' (${STATE_STATUS}); nothing to destroy."
           fi
 
   destroy-preview:
     name: Destroy PR preview playground
-    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository && vars.PLAYGROUND_DEPLOY_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'pull_request_target' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository && vars.PLAYGROUND_DEPLOY_ENABLED == 'true'
     environment: preview
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -325,6 +330,7 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
+      pull-requests: read
     steps:
       - name: Check out trusted main branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -367,34 +373,22 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          PR_JSON="$(gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}")"
-          PR_STATE="$(printf '%s' "$PR_JSON" | jq -r '.state')"
-          HEAD_REPO="$(printf '%s' "$PR_JSON" | jq -r '.head.repo.full_name // ""')"
+          LIVE="$(bun scripts/reconcile-preview.ts live-pr --repo "$GH_REPO" --pr "$PR_NUMBER")"
+          PR_STATUS="$(printf '%s' "$LIVE" | jq -r '.status')"
+          HEAD_REPO="$(printf '%s' "$LIVE" | jq -r '.headRepoFullName')"
           SAME_REPO="false"
-          if [ "$HEAD_REPO" = "$GH_REPO" ]; then
+          if [ "$PR_STATUS" = "not_found" ] || [ "$HEAD_REPO" = "$GH_REPO" ]; then
             SAME_REPO="true"
           fi
 
           STAGE_EXISTS="false"
-          if [ "$SAME_REPO" = "true" ] && [ "$PR_STATE" = "closed" ]; then
+          if [ "$SAME_REPO" = "true" ] && [ "$PR_STATUS" != "open" ]; then
             STORE="effect-ui-extra-playground-preview-state"
-            STATE_EC=0
-            STATE_OUT="$(bun alchemy state list EffectUiExtraPlayground --backend cloudflare --name "$STORE" --no-input 2>&1)" || STATE_EC=$?
-            if [ "$STATE_EC" -ne 0 ]; then
-              if [ "$(printf '%s' "$STATE_OUT" | bun scripts/reconcile-preview.ts is-store-missing --worker-name "$STORE")" = "true" ]; then
-                echo "Preview state store '${STORE}' is not bootstrapped yet; skipping destroy."
-                exit 0
-              fi
-              echo "::error::Failed to list preview state store '${STORE}': ${STATE_OUT}"
-              exit 1
-            fi
-            STAGES="$(printf '%s\n' "$STATE_OUT" | bun scripts/reconcile-preview.ts parse-stages)"
-            if grep -qx "pr-${PR_NUMBER} ${PR_NUMBER}" <<< "$STAGES"; then
-              STAGE_EXISTS="true"
-            fi
+            STATE_JSON="$(bun scripts/reconcile-preview.ts list-stages --worker-name "$STORE")"
+            STAGE_EXISTS="$(printf '%s' "$STATE_JSON" | jq -r --argjson pr "$PR_NUMBER" 'any(.stages[]?; .prNumber == $pr)')"
           fi
 
-          DECISION="$(bun scripts/reconcile-preview.ts preview-destroy --same-repo "$SAME_REPO" --pr-state "$PR_STATE" --stage-exists "$STAGE_EXISTS")"
+          DECISION="$(bun scripts/reconcile-preview.ts preview-destroy --same-repo "$SAME_REPO" --pr-state "$PR_STATUS" --stage-exists "$STAGE_EXISTS")"
           ACTION="$(printf '%s' "$DECISION" | jq -r '.action')"
           REASON="$(printf '%s' "$DECISION" | jq -r '.reason')"
           echo "$REASON"
@@ -402,17 +396,21 @@ jobs:
             bun alchemy destroy --stage "pr-${PR_NUMBER}" --yes --no-input
           fi
 
-  sweep-previews:
-    name: Sweep orphaned PR previews
+  discover-sweep-previews:
+    name: Discover orphaned PR previews
     if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'sweep-previews')) && vars.PLAYGROUND_DEPLOY_ENABLED == 'true'
     environment: preview
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     concurrency:
       group: playground-preview-sweep
       cancel-in-progress: false
     permissions:
       contents: read
+      pull-requests: read
+    outputs:
+      candidates: ${{ steps.discover.outputs.candidates }}
+      has_candidates: ${{ steps.discover.outputs.has_candidates }}
     steps:
       - name: Check out trusted main branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -444,7 +442,8 @@ jobs:
       - name: Install trusted main dependencies
         run: bun install --frozen-lockfile
 
-      - name: Destroy recorded preview stages for closed PRs
+      - name: Discover candidate orphan preview PRs
+        id: discover
         working-directory: playground
         env:
           CI: "1"
@@ -455,41 +454,113 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           STORE="effect-ui-extra-playground-preview-state"
-          STATE_EC=0
-          STATE_OUT="$(bun alchemy state list EffectUiExtraPlayground --backend cloudflare --name "$STORE" --no-input 2>&1)" || STATE_EC=$?
-          if [ "$STATE_EC" -ne 0 ]; then
-            if [ "$(printf '%s' "$STATE_OUT" | bun scripts/reconcile-preview.ts is-store-missing --worker-name "$STORE")" = "true" ]; then
-              echo "Preview state store '${STORE}' is not bootstrapped yet; nothing to sweep."
-              exit 0
+          STATE_JSON="$(bun scripts/reconcile-preview.ts list-stages --worker-name "$STORE")"
+          STATE_STATUS="$(printf '%s' "$STATE_JSON" | jq -r '.status')"
+          PR_NUMS="$(printf '%s' "$STATE_JSON" | jq -r '.stages[].prNumber')"
+          CANDIDATES="[]"
+          if [ -n "$PR_NUMS" ]; then
+            while IFS= read -r PR_NUM; do
+              if [ -z "$PR_NUM" ]; then
+                continue
+              fi
+              LIVE="$(bun scripts/reconcile-preview.ts live-pr --repo "$GH_REPO" --pr "$PR_NUM")"
+              PR_STATUS="$(printf '%s' "$LIVE" | jq -r '.status')"
+              if [ "$PR_STATUS" = "closed" ] || [ "$PR_STATUS" = "not_found" ]; then
+                CANDIDATES="$(printf '%s' "$CANDIDATES" | jq -c --argjson n "$PR_NUM" '. + [$n]')"
+              fi
+            done <<< "$PR_NUMS"
+          else
+            echo "No preview stages recorded in '${STORE}' (${STATE_STATUS})."
+          fi
+          COUNT="$(printf '%s' "$CANDIDATES" | jq 'length')"
+          echo "Discovered ${COUNT} orphan preview candidate(s): ${CANDIDATES}"
+          {
+            echo "candidates=${CANDIDATES}"
+            if [ "$COUNT" -gt 0 ]; then
+              echo "has_candidates=true"
+            else
+              echo "has_candidates=false"
             fi
-            echo "::error::Failed to list preview state store '${STORE}': ${STATE_OUT}"
+          } >> "$GITHUB_OUTPUT"
+
+  sweep-preview-stage:
+    name: Sweep PR preview stage
+    needs: [discover-sweep-previews]
+    if: github.ref == 'refs/heads/main' && needs.discover-sweep-previews.outputs.has_candidates == 'true' && vars.PLAYGROUND_DEPLOY_ENABLED == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        pr_number: ${{ fromJson(needs.discover-sweep-previews.outputs.candidates) }}
+    environment: preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: playground-pr-${{ matrix.pr_number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out trusted main branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+
+      - name: Verify preview Cloudflare credentials are configured
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=""
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            missing="${missing} CLOUDFLARE_API_TOKEN"
+          fi
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            missing="${missing} CLOUDFLARE_ACCOUNT_ID"
+          fi
+          if [ -n "$missing" ]; then
+            echo "::error::PLAYGROUND_DEPLOY_ENABLED is true, but required preview secret(s) are missing:${missing}"
             exit 1
           fi
 
-          STAGES="$(printf '%s\n' "$STATE_OUT" | bun scripts/reconcile-preview.ts parse-stages)"
-          if [ -z "$STAGES" ]; then
-            echo "No preview stages recorded in '${STORE}'."
-            exit 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+
+      - name: Install trusted main dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Re-verify live PR state inside per-PR lock and destroy if still orphaned
+        working-directory: playground
+        env:
+          CI: "1"
+          ALCHEMY_TELEMETRY_DISABLED: "1"
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ matrix.pr_number }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          LIVE="$(bun scripts/reconcile-preview.ts live-pr --repo "$GH_REPO" --pr "$PR_NUMBER")"
+          PR_STATUS="$(printf '%s' "$LIVE" | jq -r '.status')"
+          HEAD_REPO="$(printf '%s' "$LIVE" | jq -r '.headRepoFullName')"
+          SAME_REPO="false"
+          if [ "$PR_STATUS" = "not_found" ] || [ "$HEAD_REPO" = "$GH_REPO" ]; then
+            SAME_REPO="true"
           fi
 
-          while IFS=' ' read -r STAGE PR_NUM; do
-            if [ -z "$STAGE" ] || [ -z "$PR_NUM" ]; then
-              continue
-            fi
-            PR_STATE_EC=0
-            PR_STATE_OUT="$(gh api "repos/${GH_REPO}/pulls/${PR_NUM}" --jq '.state' 2>&1)" || PR_STATE_EC=$?
-            if [ "$PR_STATE_EC" -eq 0 ]; then
-              PR_STATE="$PR_STATE_OUT"
-            elif grep -q 'HTTP 404' <<< "$PR_STATE_OUT"; then
-              PR_STATE="not_found"
-            else
-              echo "::error::Failed to query PR #${PR_NUM} state: ${PR_STATE_OUT}"
-              exit 1
-            fi
-            if [ "$PR_STATE" = "closed" ] || [ "$PR_STATE" = "not_found" ]; then
-              echo "Sweeping orphaned preview stage ${STAGE} (PR #${PR_NUM}: ${PR_STATE})."
-              bun alchemy destroy --stage "$STAGE" --yes --no-input
-            else
-              echo "Keeping active preview stage ${STAGE} (PR #${PR_NUM}: ${PR_STATE})."
-            fi
-          done <<< "$STAGES"
+          STAGE_EXISTS="false"
+          if [ "$SAME_REPO" = "true" ] && [ "$PR_STATUS" != "open" ]; then
+            STORE="effect-ui-extra-playground-preview-state"
+            STATE_JSON="$(bun scripts/reconcile-preview.ts list-stages --worker-name "$STORE")"
+            STAGE_EXISTS="$(printf '%s' "$STATE_JSON" | jq -r --argjson pr "$PR_NUMBER" 'any(.stages[]?; .prNumber == $pr)')"
+          fi
+
+          DECISION="$(bun scripts/reconcile-preview.ts preview-destroy --same-repo "$SAME_REPO" --pr-state "$PR_STATUS" --stage-exists "$STAGE_EXISTS")"
+          ACTION="$(printf '%s' "$DECISION" | jq -r '.action')"
+          REASON="$(printf '%s' "$DECISION" | jq -r '.reason')"
+          echo "$REASON"
+          if [ "$ACTION" = "destroy" ]; then
+            bun alchemy destroy --stage "pr-${PR_NUMBER}" --yes --no-input
+          fi

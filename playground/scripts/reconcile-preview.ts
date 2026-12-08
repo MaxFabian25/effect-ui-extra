@@ -1,8 +1,8 @@
-import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { readFileSync } from "node:fs"
 import { Schema } from "effect"
 
 export const PREVIEW_COMMENT_MARKER = "<!-- playground-preview-url -->"
+export const PREVIEW_ARTIFACT_NAME = "playground-preview-dist"
 export const GITHUB_ACTIONS_BOT_LOGIN = "github-actions[bot]"
 export const MAIN_REF = "refs/heads/main"
 export const DEFAULT_STACK_NAME = "EffectUiExtraPlayground"
@@ -87,7 +87,7 @@ export type PreviewDestroyDecision =
 
 export const decidePreviewDestroy = (input: {
   readonly isSameRepo: boolean
-  readonly prState: "open" | "closed"
+  readonly prState: "open" | "closed" | "not_found"
   readonly stageExistsInState: boolean
 }): PreviewDestroyDecision => {
   if (!input.isSameRepo) {
@@ -96,10 +96,10 @@ export const decidePreviewDestroy = (input: {
       reason: "Skipping preview destroy for non-same-repository pull request."
     }
   }
-  if (input.prState !== "closed") {
+  if (input.prState === "open") {
     return {
       action: "skip-open",
-      reason: "Pull request is currently open; skipping delayed close cleanup."
+      reason: "Pull request is currently open; skipping cleanup."
     }
   }
   if (!input.stageExistsInState) {
@@ -111,8 +111,7 @@ export const decidePreviewDestroy = (input: {
   }
   return {
     action: "destroy",
-    reason:
-      "Pull request is closed and preview stage exists in state; destroying."
+    reason: `Pull request is ${input.prState} and preview stage exists in state; destroying.`
   }
 }
 
@@ -171,6 +170,359 @@ export const isStateStoreMissingError = (
   output.includes("not found") &&
   output.includes("alchemy state bootstrap")
 
+/**
+ * Detects Alchemy's `State/Tree.ts` error when a bootstrapped state store
+ * contains no registered stack path yet (`error: <stackName>: path does not exist`).
+ */
+export const isAbsentStackPathError = (
+  output: string,
+  stackName: string = DEFAULT_STACK_NAME
+): boolean =>
+  output.includes(`${stackName}: path does not exist`) ||
+  output.includes(`path does not exist: ${stackName}`)
+
+export type StateRootClassification =
+  | { readonly status: "stack-present" }
+  | { readonly status: "absent-stack" }
+  | { readonly status: "missing-store" }
+  | { readonly status: "error"; readonly reason: string }
+
+/**
+ * Classifies the root `alchemy state list --backend cloudflare --name <store> --no-input`
+ * result into four distinct outcomes: missing-store, absent-stack (initialized
+ * empty store with zero registered stacks), stack-present, or fatal error.
+ */
+export const classifyStateRootList = (input: {
+  readonly exitCode: number
+  readonly stdout: string
+  readonly stderr: string
+  readonly storeWorkerName: string
+  readonly stackName?: string
+}): StateRootClassification => {
+  const stackName = input.stackName ?? DEFAULT_STACK_NAME
+  if (input.exitCode === 0) {
+    const stacks = input.stdout
+      .split(/\r?\n/)
+      .map((line) => line.trim().replace(/^\/+|\/+$/g, ""))
+      .filter((line) => line.length > 0)
+    return stacks.includes(stackName)
+      ? { status: "stack-present" }
+      : { status: "absent-stack" }
+  }
+  const combined = `${input.stdout}\n${input.stderr}`.trim()
+  if (isStateStoreMissingError(combined, input.storeWorkerName)) {
+    return { status: "missing-store" }
+  }
+  return {
+    status: "error",
+    reason:
+      combined.length > 0
+        ? combined
+        : `alchemy state list exited with status ${input.exitCode}`
+  }
+}
+
+export interface CommandOutput {
+  readonly exitCode: number
+  readonly stdout: string
+  readonly stderr: string
+}
+
+export type RecordedStagesOutcome =
+  | {
+      readonly status: "missing-store" | "absent-stack" | "stack-present"
+      readonly stages: ReadonlyArray<PreviewStageRecord>
+    }
+  | { readonly status: "error"; readonly reason: string }
+
+/**
+ * Shared root-first state-store stage lister (R2-3). Lists the store root first
+ * so an initialized empty store with zero previews cleanly returns
+ * `absent-stack` instead of failing on `EffectUiExtraPlayground: path does not exist`.
+ */
+export const listRecordedPreviewStages = async (options: {
+  readonly storeWorkerName: string
+  readonly stackName?: string
+  readonly runCommand: (args: ReadonlyArray<string>) => Promise<CommandOutput>
+}): Promise<RecordedStagesOutcome> => {
+  const stackName = options.stackName ?? DEFAULT_STACK_NAME
+  const rootRes = await options.runCommand([
+    "alchemy",
+    "state",
+    "list",
+    "--backend",
+    "cloudflare",
+    "--name",
+    options.storeWorkerName,
+    "--no-input"
+  ])
+
+  const rootClass = classifyStateRootList({
+    exitCode: rootRes.exitCode,
+    stdout: rootRes.stdout,
+    stderr: rootRes.stderr,
+    storeWorkerName: options.storeWorkerName,
+    stackName
+  })
+
+  if (rootClass.status === "missing-store") {
+    return { status: "missing-store", stages: [] }
+  }
+  if (rootClass.status === "absent-stack") {
+    return { status: "absent-stack", stages: [] }
+  }
+  if (rootClass.status === "error") {
+    return rootClass
+  }
+
+  const stackRes = await options.runCommand([
+    "alchemy",
+    "state",
+    "list",
+    stackName,
+    "--backend",
+    "cloudflare",
+    "--name",
+    options.storeWorkerName,
+    "--no-input"
+  ])
+  if (stackRes.exitCode !== 0) {
+    const combined = `${stackRes.stdout}\n${stackRes.stderr}`.trim()
+    if (isAbsentStackPathError(combined, stackName)) {
+      return { status: "absent-stack", stages: [] }
+    }
+    if (isStateStoreMissingError(combined, options.storeWorkerName)) {
+      return { status: "missing-store", stages: [] }
+    }
+    return {
+      status: "error",
+      reason:
+        combined.length > 0
+          ? combined
+          : `alchemy state list ${stackName} exited with status ${stackRes.exitCode}`
+    }
+  }
+
+  return {
+    status: "stack-present",
+    stages: parsePreviewStagesFromStateList(stackRes.stdout, stackName)
+  }
+}
+
+export type GitHubPrLookupResult =
+  | {
+      readonly ok: true
+      readonly status: "open" | "closed"
+      readonly headSha: string
+      readonly headRepoFullName: string
+    }
+  | {
+      readonly ok: true
+      readonly status: "not_found"
+      readonly headSha: ""
+      readonly headRepoFullName: ""
+    }
+  | { readonly ok: false; readonly httpStatus: number; readonly error: string }
+
+const GitHubPrSchema = Schema.Struct({
+  state: Schema.Literals(["open", "closed"]),
+  head: Schema.Struct({
+    sha: Schema.String,
+    repo: Schema.NullOr(
+      Schema.Struct({
+        full_name: Schema.String
+      })
+    )
+  })
+})
+
+/**
+ * Strictly separates HTTP 200 and genuine HTTP 404 from 401/403/429/5xx so an
+ * authentication, permission, or server error is NEVER treated as a missing PR.
+ */
+export const classifyGitHubPrResponse = (input: {
+  readonly statusCode: number
+  readonly body: string
+}): GitHubPrLookupResult => {
+  if (input.statusCode === 404) {
+    return {
+      ok: true,
+      status: "not_found",
+      headSha: "",
+      headRepoFullName: ""
+    }
+  }
+  if (input.statusCode !== 200) {
+    return {
+      ok: false,
+      httpStatus: input.statusCode,
+      error: `GitHub API returned HTTP ${input.statusCode} (refusing to treat auth/server error as missing PR): ${input.body.slice(0, 300)}`
+    }
+  }
+  try {
+    // oxlint-disable-next-line anti-slop/require-excess-property-error -- GitHub PR payload contains many fields beyond state and head
+    const parsed = Schema.decodeUnknownSync(GitHubPrSchema)(
+      JSON.parse(input.body)
+    )
+    return {
+      ok: true,
+      status: parsed.state,
+      headSha: parsed.head.sha,
+      headRepoFullName: parsed.head.repo?.full_name ?? ""
+    }
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    return {
+      ok: false,
+      httpStatus: input.statusCode,
+      error: `Failed to parse GitHub PR payload: ${msg}`
+    }
+  }
+}
+
+export const fetchLivePrState = async (options: {
+  readonly repo: string
+  readonly prNumber: number
+  readonly token: string
+  readonly apiBaseUrl?: string
+  readonly fetchImpl?: typeof fetch
+}): Promise<GitHubPrLookupResult> => {
+  const fetchImpl = options.fetchImpl ?? fetch
+  const base = (options.apiBaseUrl ?? "https://api.github.com").replace(
+    /\/$/,
+    ""
+  )
+  const response = await fetchImpl(
+    `${base}/repos/${options.repo}/pulls/${options.prNumber}`,
+    {
+      headers: {
+        authorization: `Bearer ${options.token}`,
+        accept: "application/vnd.github+json",
+        "x-github-api-version": "2022-11-28"
+      }
+    }
+  )
+  const body = await response.text()
+  return classifyGitHubPrResponse({ statusCode: response.status, body })
+}
+
+export interface WorkflowRunMeta {
+  readonly id: number
+  readonly event: string
+  readonly conclusion: string | null
+  readonly head_sha: string
+  readonly head_branch: string | null
+  readonly head_repository: { readonly full_name: string } | null
+  readonly pull_requests: ReadonlyArray<{ readonly number: number }>
+}
+
+export interface PullRequestSummary {
+  readonly number: number
+  readonly state: "open" | "closed"
+  readonly head: {
+    readonly sha: string
+    readonly ref: string
+    readonly repo: { readonly full_name: string } | null
+  }
+}
+
+export interface WorkflowArtifactSummary {
+  readonly id: number
+  readonly name: string
+  readonly expired: boolean
+}
+
+export type ResolvedWorkflowRunPreview =
+  | {
+      readonly shouldProceed: true
+      readonly prNumber: number
+      readonly headSha: string
+      readonly artifactId: number
+      readonly reason: string
+    }
+  | { readonly shouldProceed: false; readonly reason: string }
+
+/**
+ * Resolves the trusted PR number, head SHA, and artifact ID from authenticated
+ * GitHub workflow_run + pulls + artifacts payloads on `refs/heads/main`,
+ * without trusting any output produced by the untrusted PR build job (R2-1).
+ */
+export const resolveWorkflowRunPreview = (input: {
+  readonly repository: string
+  readonly run: WorkflowRunMeta
+  readonly pulls: ReadonlyArray<PullRequestSummary>
+  readonly artifacts: ReadonlyArray<WorkflowArtifactSummary>
+  readonly expectedArtifactName?: string
+}): ResolvedWorkflowRunPreview => {
+  const expectedArtifactName =
+    input.expectedArtifactName ?? PREVIEW_ARTIFACT_NAME
+
+  if (input.run.event !== "pull_request") {
+    return {
+      shouldProceed: false,
+      reason: `Skipping workflow_run with event '${input.run.event}' (expected 'pull_request').`
+    }
+  }
+  if (input.run.conclusion !== "success") {
+    return {
+      shouldProceed: false,
+      reason: `Skipping workflow_run ${input.run.id} with conclusion '${input.run.conclusion ?? "null"}'.`
+    }
+  }
+  if (input.run.head_repository?.full_name !== input.repository) {
+    return {
+      shouldProceed: false,
+      reason: `Refusing workflow_run ${input.run.id} from non-same-repository head '${input.run.head_repository?.full_name ?? "<none>"}'.`
+    }
+  }
+  if (input.run.head_sha.length === 0) {
+    return {
+      shouldProceed: false,
+      reason: `Skipping workflow_run ${input.run.id} with empty head_sha.`
+    }
+  }
+
+  const sameRepoPulls = input.pulls.filter(
+    (pr) => pr.head.repo?.full_name === input.repository
+  )
+  const runPrNumbers = new Set(input.run.pull_requests.map((pr) => pr.number))
+
+  const matchedPr =
+    sameRepoPulls.find(
+      (pr) => pr.head.sha === input.run.head_sha && runPrNumbers.has(pr.number)
+    ) ??
+    sameRepoPulls.find((pr) => pr.head.sha === input.run.head_sha) ??
+    sameRepoPulls.find((pr) => runPrNumbers.has(pr.number)) ??
+    (input.run.head_branch !== null
+      ? sameRepoPulls.find((pr) => pr.head.ref === input.run.head_branch)
+      : undefined)
+
+  if (matchedPr === undefined) {
+    return {
+      shouldProceed: false,
+      reason: `No same-repository pull request matched workflow_run ${input.run.id} (sha=${input.run.head_sha}).`
+    }
+  }
+
+  const artifact = input.artifacts.find(
+    (item) => item.name === expectedArtifactName && !item.expired
+  )
+  if (artifact === undefined) {
+    return {
+      shouldProceed: false,
+      reason: `Workflow run ${input.run.id} has no unexpired '${expectedArtifactName}' artifact.`
+    }
+  }
+
+  return {
+    shouldProceed: true,
+    prNumber: matchedPr.number,
+    headSha: input.run.head_sha,
+    artifactId: artifact.id,
+    reason: `Resolved trusted same-repo PR #${matchedPr.number} (sha=${input.run.head_sha}, artifact=${artifact.id}).`
+  }
+}
+
 export interface PullRequestComment {
   readonly id: number
   readonly body: string
@@ -198,55 +550,6 @@ export const findBotPreviewCommentId = (
   return match?.id ?? null
 }
 
-/**
- * Validates that a downloaded static `playground/dist` directory contains only
- * regular files/directories (no symlinks) plus required `index.html` and `_headers`.
- */
-export const verifyStaticDistDirectory = (distDir: string): void => {
-  const root = resolve(distDir)
-  if (!existsSync(root) || !lstatSync(root).isDirectory()) {
-    throw new Error(`Static dist directory does not exist: ${root}`)
-  }
-
-  const walk = (dir: string): void => {
-    for (const entry of readdirSync(dir)) {
-      const fullPath = join(dir, entry)
-      const stat = lstatSync(fullPath)
-      if (stat.isSymbolicLink()) {
-        throw new Error(
-          `Refusing symlink inside static dist artifact: ${fullPath}`
-        )
-      }
-      if (stat.isDirectory()) {
-        walk(fullPath)
-      } else if (!stat.isFile()) {
-        throw new Error(
-          `Refusing non-regular file inside static dist artifact: ${fullPath}`
-        )
-      }
-    }
-  }
-  walk(root)
-
-  const indexPath = join(root, "index.html")
-  const headersPath = join(root, "_headers")
-  if (!existsSync(indexPath) || !lstatSync(indexPath).isFile()) {
-    throw new Error(`Missing required built file: ${indexPath}`)
-  }
-  if (!existsSync(headersPath) || !lstatSync(headersPath).isFile()) {
-    throw new Error(`Missing required built file: ${headersPath}`)
-  }
-  const headers = readFileSync(headersPath, "utf8")
-  if (
-    !headers.includes("/assets/*") ||
-    !headers.includes("Cache-Control: public, max-age=31536000, immutable")
-  ) {
-    throw new Error(
-      `Static dist _headers is missing the immutable /assets/* Cache-Control rule: ${headersPath}`
-    )
-  }
-}
-
 const CommentSchema = Schema.Struct({
   id: Schema.Finite,
   body: Schema.optional(Schema.NullOr(Schema.String)),
@@ -258,6 +561,53 @@ const CommentSchema = Schema.Struct({
   )
 })
 
+const WorkflowRunPayloadSchema = Schema.Struct({
+  id: Schema.Finite,
+  event: Schema.String,
+  conclusion: Schema.NullOr(Schema.String),
+  head_sha: Schema.String,
+  head_branch: Schema.NullOr(Schema.String),
+  head_repository: Schema.NullOr(Schema.Struct({ full_name: Schema.String })),
+  pull_requests: Schema.optional(
+    Schema.Array(Schema.Struct({ number: Schema.Finite }))
+  )
+})
+
+const PullSummarySchema = Schema.Struct({
+  number: Schema.Finite,
+  state: Schema.Literals(["open", "closed"]),
+  head: Schema.Struct({
+    sha: Schema.String,
+    ref: Schema.String,
+    repo: Schema.NullOr(Schema.Struct({ full_name: Schema.String }))
+  })
+})
+
+const ArtifactsListSchema = Schema.Struct({
+  artifacts: Schema.Array(
+    Schema.Struct({
+      id: Schema.Finite,
+      name: Schema.String,
+      expired: Schema.Boolean
+    })
+  )
+})
+
+const runBunSubprocess = async (
+  args: ReadonlyArray<string>
+): Promise<CommandOutput> => {
+  const proc = Bun.spawn(["bun", ...args], {
+    stdout: "pipe",
+    stderr: "pipe"
+  })
+  const [exitCode, stdout, stderr] = await Promise.all([
+    proc.exited,
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text()
+  ])
+  return { exitCode, stdout, stderr }
+}
+
 const getFlag = (argv: ReadonlyArray<string>, name: string): string => {
   const idx = argv.indexOf(name)
   const value = idx >= 0 ? argv[idx + 1] : undefined
@@ -265,6 +615,31 @@ const getFlag = (argv: ReadonlyArray<string>, name: string): string => {
     throw new Error(`Missing required flag: ${name}`)
   }
   return value
+}
+
+const requireEnv = (name: string): string => {
+  const value = process.env[name]
+  if (value === undefined || value.length === 0) {
+    throw new Error(`Missing required environment variable: ${name}`)
+  }
+  return value
+}
+
+const githubGetJson = async (url: string, token: string): Promise<unknown> => {
+  const res = await fetch(url, {
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: "application/vnd.github+json",
+      "x-github-api-version": "2022-11-28"
+    }
+  })
+  const body = await res.text()
+  if (res.status !== 200) {
+    throw new Error(
+      `GitHub API GET ${url} returned HTTP ${res.status}: ${body.slice(0, 300)}`
+    )
+  }
+  return JSON.parse(body)
 }
 
 if (import.meta.main) {
@@ -295,7 +670,11 @@ if (import.meta.main) {
       console.log(JSON.stringify(decision))
     } else if (command === "preview-destroy") {
       const stateRaw = getFlag(rest, "--pr-state")
-      if (stateRaw !== "open" && stateRaw !== "closed") {
+      if (
+        stateRaw !== "open" &&
+        stateRaw !== "closed" &&
+        stateRaw !== "not_found"
+      ) {
         throw new Error(`Invalid --pr-state: ${stateRaw}`)
       }
       const decision = decidePreviewDestroy({
@@ -304,18 +683,73 @@ if (import.meta.main) {
         stageExistsInState: getFlag(rest, "--stage-exists") === "true"
       })
       console.log(JSON.stringify(decision))
-    } else if (command === "parse-stages") {
-      const input = readFileSync(0, "utf8")
-      const stages = parsePreviewStagesFromStateList(input)
-      for (const record of stages) {
-        console.log(`${record.stage} ${record.prNumber}`)
+    } else if (command === "list-stages") {
+      const storeWorkerName = getFlag(rest, "--worker-name")
+      const outcome = await listRecordedPreviewStages({
+        storeWorkerName,
+        runCommand: runBunSubprocess
+      })
+      if (outcome.status === "error") {
+        console.error(`STATE_LIST_ERROR: ${outcome.reason}`)
+        process.exit(1)
       }
-    } else if (command === "is-store-missing") {
-      const workerName = getFlag(rest, "--worker-name")
-      const input = readFileSync(0, "utf8")
-      console.log(
-        isStateStoreMissingError(input, workerName) ? "true" : "false"
+      console.log(JSON.stringify(outcome))
+    } else if (command === "live-pr") {
+      const repo = getFlag(rest, "--repo")
+      const prNumber = Number(getFlag(rest, "--pr"))
+      if (!Number.isSafeInteger(prNumber) || prNumber <= 0) {
+        throw new Error(`Invalid --pr number: ${prNumber}`)
+      }
+      const token = requireEnv("GH_TOKEN")
+      const result = await fetchLivePrState({ repo, prNumber, token })
+      if (!result.ok) {
+        console.error(`GITHUB_PR_ERROR: ${result.error}`)
+        process.exit(1)
+      }
+      console.log(JSON.stringify(result))
+    } else if (command === "resolve-run") {
+      const repo = getFlag(rest, "--repo")
+      const runId = Number(getFlag(rest, "--run-id"))
+      if (!Number.isSafeInteger(runId) || runId <= 0) {
+        throw new Error(`Invalid --run-id: ${runId}`)
+      }
+      const token = requireEnv("GH_TOKEN")
+      const owner = repo.split("/")[0] ?? ""
+      // oxlint-disable-next-line anti-slop/require-excess-property-error -- GitHub API response contains extra fields
+      const runRaw = Schema.decodeUnknownSync(WorkflowRunPayloadSchema)(
+        await githubGetJson(
+          `https://api.github.com/repos/${repo}/actions/runs/${runId}`,
+          token
+        )
       )
+      const headQuery =
+        runRaw.head_branch !== null && owner.length > 0
+          ? `&head=${encodeURIComponent(`${owner}:${runRaw.head_branch}`)}`
+          : ""
+      // oxlint-disable-next-line anti-slop/require-excess-property-error -- GitHub API response contains extra fields
+      const pulls = Schema.decodeUnknownSync(Schema.Array(PullSummarySchema))(
+        await githubGetJson(
+          `https://api.github.com/repos/${repo}/pulls?state=all&per_page=100${headQuery}`,
+          token
+        )
+      )
+      // oxlint-disable-next-line anti-slop/require-excess-property-error -- GitHub API response contains extra fields
+      const artifactsPayload = Schema.decodeUnknownSync(ArtifactsListSchema)(
+        await githubGetJson(
+          `https://api.github.com/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100`,
+          token
+        )
+      )
+      const resolved = resolveWorkflowRunPreview({
+        repository: repo,
+        run: {
+          ...runRaw,
+          pull_requests: runRaw.pull_requests ?? []
+        },
+        pulls,
+        artifacts: artifactsPayload.artifacts
+      })
+      console.log(JSON.stringify(resolved))
     } else if (command === "find-comment") {
       const raw = readFileSync(0, "utf8")
       // oxlint-disable-next-line anti-slop/require-excess-property-error -- GitHub issue comment objects include many metadata fields beyond id/body/user
@@ -329,16 +763,9 @@ if (import.meta.main) {
       }))
       const found = findBotPreviewCommentId(comments)
       console.log(found === null ? "" : String(found))
-    } else if (command === "verify-dist") {
-      const distDir = rest[0]
-      if (distDir === undefined) {
-        throw new Error("Usage: reconcile-preview.ts verify-dist <dist-dir>")
-      }
-      verifyStaticDistDirectory(distDir)
-      console.log(`DIST_VERIFIED ${resolve(distDir)}`)
     } else {
       throw new Error(
-        `Unknown subcommand '${command ?? ""}'. Expected prod | preview-deploy | preview-destroy | parse-stages | is-store-missing | find-comment | verify-dist`
+        `Unknown subcommand '${command ?? ""}'. Expected prod | preview-deploy | preview-destroy | list-stages | live-pr | resolve-run | find-comment`
       )
     }
   } catch (error) {
