@@ -1,11 +1,16 @@
 import { readFileSync } from "node:fs"
 import { Schema } from "effect"
+import { MAX_ARCHIVE_BYTES } from "./preview-artifact.ts"
 
 export const PREVIEW_COMMENT_MARKER = "<!-- playground-preview-url -->"
 export const PREVIEW_ARTIFACT_NAME = "playground-preview-dist"
+export const PREVIEW_BUILD_WORKFLOW_PATH =
+  ".github/workflows/playground-preview-build.yml"
 export const GITHUB_ACTIONS_BOT_LOGIN = "github-actions[bot]"
 export const MAIN_REF = "refs/heads/main"
 export const DEFAULT_STACK_NAME = "EffectUiExtraPlayground"
+export const MAX_SWEEP_BATCH_SIZE = 250
+export const DEFAULT_SCHEDULED_CLOSED_GRACE_MINUTES = 15
 
 export type ProdDeployDecision =
   | { readonly action: "deploy"; readonly reason: string }
@@ -155,6 +160,66 @@ export const selectOrphanPreviewStages = (
     const status = prStatesByNumber.get(record.prNumber)
     return status === "closed" || status === "not_found"
   })
+
+export interface SweepCandidateSelection {
+  readonly candidates: ReadonlyArray<number>
+  readonly hasCandidates: boolean
+  readonly totalEligible: number
+  readonly truncated: boolean
+  readonly skippedGraceCount: number
+}
+
+/**
+ * Selects up to `maxBatchSize` (default 250, strictly under GitHub's 256-job
+ * matrix cap) orphaned PR numbers sorted ascending, skipping closed PRs whose
+ * `closedAt` is newer than `minClosedAgeMinutes` so active close-then-reopen
+ * bursts settle before scheduled sweeps enter the per-PR queue (R3-3).
+ */
+export const selectSweepCandidates = (input: {
+  readonly stages: ReadonlyArray<PreviewStageRecord>
+  readonly lookups: ReadonlyMap<
+    number,
+    { readonly status: LivePrStatus; readonly closedAt: string | null }
+  >
+  readonly minClosedAgeMinutes: number
+  readonly nowMs?: number
+  readonly maxBatchSize?: number
+}): SweepCandidateSelection => {
+  const nowMs = input.nowMs ?? Date.now()
+  const maxBatchSize = input.maxBatchSize ?? MAX_SWEEP_BATCH_SIZE
+  const minAgeMs = Math.max(0, input.minClosedAgeMinutes) * 60_000
+
+  const eligible: Array<number> = []
+  let skippedGraceCount = 0
+
+  const sorted = [...input.stages].sort((a, b) => a.prNumber - b.prNumber)
+  for (const record of sorted) {
+    const info = input.lookups.get(record.prNumber)
+    if (info === undefined || info.status === "open") continue
+    if (info.status === "not_found") {
+      eligible.push(record.prNumber)
+      continue
+    }
+    if (minAgeMs > 0) {
+      const closedMs =
+        info.closedAt !== null ? Date.parse(info.closedAt) : Number.NaN
+      if (Number.isNaN(closedMs) || nowMs - closedMs < minAgeMs) {
+        skippedGraceCount++
+        continue
+      }
+    }
+    eligible.push(record.prNumber)
+  }
+
+  const candidates = eligible.slice(0, maxBatchSize)
+  return {
+    candidates,
+    hasCandidates: candidates.length > 0,
+    totalEligible: eligible.length,
+    truncated: eligible.length > candidates.length,
+    skippedGraceCount
+  }
+}
 
 /**
  * Detects Alchemy's `Provisioning.deployMissing` error in `CI=1` when the named
@@ -313,12 +378,14 @@ export type GitHubPrLookupResult =
   | {
       readonly ok: true
       readonly status: "open" | "closed"
+      readonly closedAt: string | null
       readonly headSha: string
       readonly headRepoFullName: string
     }
   | {
       readonly ok: true
       readonly status: "not_found"
+      readonly closedAt: null
       readonly headSha: ""
       readonly headRepoFullName: ""
     }
@@ -326,6 +393,7 @@ export type GitHubPrLookupResult =
 
 const GitHubPrSchema = Schema.Struct({
   state: Schema.Literals(["open", "closed"]),
+  closed_at: Schema.optional(Schema.NullOr(Schema.String)),
   head: Schema.Struct({
     sha: Schema.String,
     repo: Schema.NullOr(
@@ -348,6 +416,7 @@ export const classifyGitHubPrResponse = (input: {
     return {
       ok: true,
       status: "not_found",
+      closedAt: null,
       headSha: "",
       headRepoFullName: ""
     }
@@ -360,13 +429,14 @@ export const classifyGitHubPrResponse = (input: {
     }
   }
   try {
-    // oxlint-disable-next-line anti-slop/require-excess-property-error -- GitHub PR payload contains many fields beyond state and head
+    // oxlint-disable-next-line anti-slop/require-excess-property-error -- GitHub PR payload contains many fields beyond state, closed_at, and head
     const parsed = Schema.decodeUnknownSync(GitHubPrSchema)(
       JSON.parse(input.body)
     )
     return {
       ok: true,
       status: parsed.state,
+      closedAt: parsed.closed_at ?? null,
       headSha: parsed.head.sha,
       headRepoFullName: parsed.head.repo?.full_name ?? ""
     }
@@ -408,6 +478,7 @@ export const fetchLivePrState = async (options: {
 
 export interface WorkflowRunMeta {
   readonly id: number
+  readonly path: string
   readonly event: string
   readonly conclusion: string | null
   readonly head_sha: string
@@ -430,6 +501,7 @@ export interface WorkflowArtifactSummary {
   readonly id: number
   readonly name: string
   readonly expired: boolean
+  readonly size_in_bytes: number
 }
 
 export type ResolvedWorkflowRunPreview =
@@ -438,25 +510,38 @@ export type ResolvedWorkflowRunPreview =
       readonly prNumber: number
       readonly headSha: string
       readonly artifactId: number
+      readonly artifactSizeBytes: number
       readonly reason: string
     }
   | { readonly shouldProceed: false; readonly reason: string }
 
 /**
- * Resolves the trusted PR number, head SHA, and artifact ID from authenticated
- * GitHub workflow_run + pulls + artifacts payloads on `refs/heads/main`,
- * without trusting any output produced by the untrusted PR build job (R2-1).
+ * Strictly binds the upstream workflow path and derives exactly one same-repo
+ * PR from GitHub's `workflow_run.pull_requests` association (never guessing a
+ * different PR by SHA or branch name, R3-1) and rejects over-limit artifact
+ * metadata before transfer (R3-2).
  */
 export const resolveWorkflowRunPreview = (input: {
   readonly repository: string
   readonly run: WorkflowRunMeta
   readonly pulls: ReadonlyArray<PullRequestSummary>
   readonly artifacts: ReadonlyArray<WorkflowArtifactSummary>
+  readonly expectedWorkflowPath?: string
   readonly expectedArtifactName?: string
+  readonly maxArchiveBytes?: number
 }): ResolvedWorkflowRunPreview => {
+  const expectedWorkflowPath =
+    input.expectedWorkflowPath ?? PREVIEW_BUILD_WORKFLOW_PATH
   const expectedArtifactName =
     input.expectedArtifactName ?? PREVIEW_ARTIFACT_NAME
+  const maxArchiveBytes = input.maxArchiveBytes ?? MAX_ARCHIVE_BYTES
 
+  if (input.run.path !== expectedWorkflowPath) {
+    return {
+      shouldProceed: false,
+      reason: `Refusing workflow_run ${input.run.id} from unexpected workflow path '${input.run.path}' (expected '${expectedWorkflowPath}').`
+    }
+  }
   if (input.run.event !== "pull_request") {
     return {
       shouldProceed: false,
@@ -482,25 +567,39 @@ export const resolveWorkflowRunPreview = (input: {
     }
   }
 
-  const sameRepoPulls = input.pulls.filter(
-    (pr) => pr.head.repo?.full_name === input.repository
-  )
-  const runPrNumbers = new Set(input.run.pull_requests.map((pr) => pr.number))
+  // R3-1: derive strictly from GitHub's pull_requests association; skip missing or ambiguous runs.
+  if (input.run.pull_requests.length !== 1) {
+    return {
+      shouldProceed: false,
+      reason: `Skipping workflow_run ${input.run.id}: expected exactly 1 associated PR, received ${input.run.pull_requests.length}.`
+    }
+  }
 
-  const matchedPr =
-    sameRepoPulls.find(
-      (pr) => pr.head.sha === input.run.head_sha && runPrNumbers.has(pr.number)
-    ) ??
-    sameRepoPulls.find((pr) => pr.head.sha === input.run.head_sha) ??
-    sameRepoPulls.find((pr) => runPrNumbers.has(pr.number)) ??
-    (input.run.head_branch !== null
-      ? sameRepoPulls.find((pr) => pr.head.ref === input.run.head_branch)
-      : undefined)
+  const associatedNumber = input.run.pull_requests[0]?.number
+  if (associatedNumber === undefined) {
+    return {
+      shouldProceed: false,
+      reason: `Skipping workflow_run ${input.run.id}: missing associated PR number.`
+    }
+  }
 
+  const matchedPr = input.pulls.find((pr) => pr.number === associatedNumber)
   if (matchedPr === undefined) {
     return {
       shouldProceed: false,
-      reason: `No same-repository pull request matched workflow_run ${input.run.id} (sha=${input.run.head_sha}).`
+      reason: `Associated PR #${associatedNumber} for workflow_run ${input.run.id} was not found.`
+    }
+  }
+  if (matchedPr.head.repo?.full_name !== input.repository) {
+    return {
+      shouldProceed: false,
+      reason: `Refusing associated PR #${associatedNumber}: head repository '${matchedPr.head.repo?.full_name ?? "<none>"}' does not match '${input.repository}'.`
+    }
+  }
+  if (matchedPr.head.sha !== input.run.head_sha) {
+    return {
+      shouldProceed: false,
+      reason: `Skipping stale workflow_run ${input.run.id} for PR #${associatedNumber}: run head ${input.run.head_sha} no longer matches live PR head ${matchedPr.head.sha}.`
     }
   }
 
@@ -514,12 +613,25 @@ export const resolveWorkflowRunPreview = (input: {
     }
   }
 
+  // R3-2: reject zero-byte or over-limit artifact metadata before download transfer.
+  if (
+    !Number.isSafeInteger(artifact.size_in_bytes) ||
+    artifact.size_in_bytes <= 0 ||
+    artifact.size_in_bytes > maxArchiveBytes
+  ) {
+    return {
+      shouldProceed: false,
+      reason: `Refusing artifact ${artifact.id}: size_in_bytes ${artifact.size_in_bytes} is outside allowed range 1..${maxArchiveBytes}.`
+    }
+  }
+
   return {
     shouldProceed: true,
     prNumber: matchedPr.number,
     headSha: input.run.head_sha,
     artifactId: artifact.id,
-    reason: `Resolved trusted same-repo PR #${matchedPr.number} (sha=${input.run.head_sha}, artifact=${artifact.id}).`
+    artifactSizeBytes: artifact.size_in_bytes,
+    reason: `Resolved trusted same-repo PR #${matchedPr.number} (sha=${input.run.head_sha}, artifact=${artifact.id}, size=${artifact.size_in_bytes}).`
   }
 }
 
@@ -563,6 +675,7 @@ const CommentSchema = Schema.Struct({
 
 const WorkflowRunPayloadSchema = Schema.Struct({
   id: Schema.Finite,
+  path: Schema.String,
   event: Schema.String,
   conclusion: Schema.NullOr(Schema.String),
   head_sha: Schema.String,
@@ -588,7 +701,8 @@ const ArtifactsListSchema = Schema.Struct({
     Schema.Struct({
       id: Schema.Finite,
       name: Schema.String,
-      expired: Schema.Boolean
+      expired: Schema.Boolean,
+      size_in_bytes: Schema.Finite
     })
   )
 })
@@ -615,6 +729,14 @@ const getFlag = (argv: ReadonlyArray<string>, name: string): string => {
     throw new Error(`Missing required flag: ${name}`)
   }
   return value
+}
+
+const getOptionalFlag = (
+  argv: ReadonlyArray<string>,
+  name: string
+): string | undefined => {
+  const idx = argv.indexOf(name)
+  return idx >= 0 ? argv[idx + 1] : undefined
 }
 
 const requireEnv = (name: string): string => {
@@ -694,6 +816,53 @@ if (import.meta.main) {
         process.exit(1)
       }
       console.log(JSON.stringify(outcome))
+    } else if (command === "discover-sweep") {
+      const repo = getFlag(rest, "--repo")
+      const storeWorkerName = getFlag(rest, "--worker-name")
+      const graceRaw = getOptionalFlag(rest, "--min-closed-age-minutes") ?? "0"
+      const minClosedAgeMinutes = Number(graceRaw)
+      if (!Number.isFinite(minClosedAgeMinutes) || minClosedAgeMinutes < 0) {
+        throw new Error(`Invalid --min-closed-age-minutes: ${graceRaw}`)
+      }
+      const token = requireEnv("GH_TOKEN")
+      const outcome = await listRecordedPreviewStages({
+        storeWorkerName,
+        runCommand: runBunSubprocess
+      })
+      if (outcome.status === "error") {
+        console.error(`STATE_LIST_ERROR: ${outcome.reason}`)
+        process.exit(1)
+      }
+      const lookups = new Map<
+        number,
+        { readonly status: LivePrStatus; readonly closedAt: string | null }
+      >()
+      for (const stage of outcome.stages) {
+        const res = await fetchLivePrState({
+          repo,
+          prNumber: stage.prNumber,
+          token
+        })
+        if (!res.ok) {
+          console.error(`GITHUB_PR_ERROR: ${res.error}`)
+          process.exit(1)
+        }
+        lookups.set(stage.prNumber, {
+          status: res.status,
+          closedAt: res.closedAt
+        })
+      }
+      const selection = selectSweepCandidates({
+        stages: outcome.stages,
+        lookups,
+        minClosedAgeMinutes
+      })
+      console.log(
+        JSON.stringify({
+          stateStatus: outcome.status,
+          ...selection
+        })
+      )
     } else if (command === "live-pr") {
       const repo = getFlag(rest, "--repo")
       const prNumber = Number(getFlag(rest, "--pr"))
@@ -714,7 +883,6 @@ if (import.meta.main) {
         throw new Error(`Invalid --run-id: ${runId}`)
       }
       const token = requireEnv("GH_TOKEN")
-      const owner = repo.split("/")[0] ?? ""
       // oxlint-disable-next-line anti-slop/require-excess-property-error -- GitHub API response contains extra fields
       const runRaw = Schema.decodeUnknownSync(WorkflowRunPayloadSchema)(
         await githubGetJson(
@@ -722,17 +890,32 @@ if (import.meta.main) {
           token
         )
       )
-      const headQuery =
-        runRaw.head_branch !== null && owner.length > 0
-          ? `&head=${encodeURIComponent(`${owner}:${runRaw.head_branch}`)}`
-          : ""
-      // oxlint-disable-next-line anti-slop/require-excess-property-error -- GitHub API response contains extra fields
-      const pulls = Schema.decodeUnknownSync(Schema.Array(PullSummarySchema))(
-        await githubGetJson(
-          `https://api.github.com/repos/${repo}/pulls?state=all&per_page=100${headQuery}`,
-          token
+      const associatedPrs = runRaw.pull_requests ?? []
+      const pulls: Array<PullRequestSummary> = []
+      if (associatedPrs.length === 1 && associatedPrs[0] !== undefined) {
+        const prNum = associatedPrs[0].number
+        const prRes = await fetch(
+          `https://api.github.com/repos/${repo}/pulls/${prNum}`,
+          {
+            headers: {
+              authorization: `Bearer ${token}`,
+              accept: "application/vnd.github+json",
+              "x-github-api-version": "2022-11-28"
+            }
+          }
         )
-      )
+        const prBody = await prRes.text()
+        if (prRes.status === 200) {
+          pulls.push(
+            // oxlint-disable-next-line anti-slop/require-excess-property-error -- GitHub API response contains extra fields
+            Schema.decodeUnknownSync(PullSummarySchema)(JSON.parse(prBody))
+          )
+        } else if (prRes.status !== 404) {
+          throw new Error(
+            `GitHub API GET /repos/${repo}/pulls/${prNum} returned HTTP ${prRes.status}: ${prBody.slice(0, 300)}`
+          )
+        }
+      }
       // oxlint-disable-next-line anti-slop/require-excess-property-error -- GitHub API response contains extra fields
       const artifactsPayload = Schema.decodeUnknownSync(ArtifactsListSchema)(
         await githubGetJson(
@@ -744,7 +927,7 @@ if (import.meta.main) {
         repository: repo,
         run: {
           ...runRaw,
-          pull_requests: runRaw.pull_requests ?? []
+          pull_requests: associatedPrs
         },
         pulls,
         artifacts: artifactsPayload.artifacts
@@ -765,7 +948,7 @@ if (import.meta.main) {
       console.log(found === null ? "" : String(found))
     } else {
       throw new Error(
-        `Unknown subcommand '${command ?? ""}'. Expected prod | preview-deploy | preview-destroy | list-stages | live-pr | resolve-run | find-comment`
+        `Unknown subcommand '${command ?? ""}'. Expected prod | preview-deploy | preview-destroy | list-stages | discover-sweep | live-pr | resolve-run | find-comment`
       )
     }
   } catch (error) {

@@ -1,11 +1,15 @@
 import {
+  closeSync,
   copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
   rmSync,
-  writeFileSync
+  statSync,
+  writeFileSync,
+  writeSync
 } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { deflateRawSync, inflateRawSync } from "node:zlib"
@@ -21,6 +25,7 @@ export const ALLOWED_ARCHIVE_ASSET_RE =
 const EOCD_SIGNATURE = 0x06054b50
 const CENTRAL_HEADER_SIGNATURE = 0x02014b50
 const LOCAL_HEADER_SIGNATURE = 0x04034b50
+const DATA_DESCRIPTOR_FLAG = 0x0008
 
 const UNIX_FILE_TYPE_MASK = 0o170000
 const UNIX_REGULAR_FILE = 0o100000
@@ -67,7 +72,6 @@ const normalizeAndValidateEntryPath = (
   if (rawName.length === 0) {
     throw new Error("Archive contains an empty entry path.")
   }
-  // Reject NUL or ASCII control chars without embedding control literals in regex.
   for (let i = 0; i < rawName.length; i++) {
     const code = rawName.charCodeAt(i)
     if (code < 0x20 || code === 0x7f) {
@@ -129,9 +133,133 @@ const findEocdOffset = (buf: Buffer): number => {
 }
 
 /**
+ * Downloads an artifact ZIP stream with a hard transfer byte cap (`maxBytes`),
+ * checking `Content-Length` up front and counting every streamed chunk. Aborts
+ * immediately and removes any partial file if the transfer exceeds `maxBytes`,
+ * and follows a single GitHub-to-blob redirect without forwarding `Authorization`.
+ */
+export const downloadBoundedArtifact = async (options: {
+  readonly url: string
+  readonly destPath: string
+  readonly token?: string
+  readonly maxBytes?: number
+  readonly fetchImpl?: typeof fetch
+  readonly timeoutMs?: number
+}): Promise<{ readonly bytesWritten: number }> => {
+  const fetchImpl = options.fetchImpl ?? fetch
+  const maxBytes = options.maxBytes ?? MAX_ARCHIVE_BYTES
+  const timeoutMs = options.timeoutMs ?? 60_000
+  const dest = resolve(options.destPath)
+
+  const initialHeaders: Record<string, string> = {
+    accept: "application/vnd.github+json",
+    "x-github-api-version": "2022-11-28"
+  }
+  if (options.token !== undefined && options.token.length > 0) {
+    initialHeaders["authorization"] = `Bearer ${options.token}`
+  }
+
+  let response = await fetchImpl(options.url, {
+    method: "GET",
+    headers: initialHeaders,
+    redirect: "manual",
+    signal: AbortSignal.timeout(timeoutMs)
+  })
+
+  if (
+    response.status === 301 ||
+    response.status === 302 ||
+    response.status === 303 ||
+    response.status === 307 ||
+    response.status === 308
+  ) {
+    const location = response.headers.get("location")
+    if (location === null || location.length === 0) {
+      throw new Error(
+        `Artifact download returned HTTP ${response.status} without a Location header.`
+      )
+    }
+    const redirectUrl = new URL(location, options.url).toString()
+    // Follow redirect without forwarding GitHub's bearer token to third-party storage.
+    response = await fetchImpl(redirectUrl, {
+      method: "GET",
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs)
+    })
+  }
+
+  if (response.status !== 200) {
+    const detail = (await response.text()).slice(0, 300)
+    throw new Error(
+      `Artifact download returned HTTP ${response.status}: ${detail}`
+    )
+  }
+
+  const contentLengthHeader = response.headers.get("content-length")
+  if (
+    contentLengthHeader !== null &&
+    /^[0-9]+$/.test(contentLengthHeader.trim())
+  ) {
+    const declared = Number(contentLengthHeader.trim())
+    if (declared > maxBytes) {
+      await response.body?.cancel()
+      throw new Error(
+        `Artifact Content-Length ${declared} bytes exceeds maximum allowed ${maxBytes} bytes.`
+      )
+    }
+  }
+
+  if (response.body === null) {
+    throw new Error("Artifact download returned an empty response body.")
+  }
+
+  mkdirSync(dirname(dest), { recursive: true })
+  rmSync(dest, { force: true })
+
+  let fd: number | null = null
+  let bytesWritten = 0
+  const reader = response.body.getReader()
+
+  try {
+    fd = openSync(dest, "wx", 0o600)
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (value === undefined || value.byteLength === 0) continue
+      bytesWritten += value.byteLength
+      if (bytesWritten > maxBytes) {
+        await reader.cancel("archive exceeds maximum allowed size")
+        throw new Error(
+          `Artifact download exceeded maximum allowed ${maxBytes} bytes (aborted at ${bytesWritten} bytes).`
+        )
+      }
+      writeSync(fd, value)
+    }
+    closeSync(fd)
+    fd = null
+    if (bytesWritten === 0) {
+      rmSync(dest, { force: true })
+      throw new Error("Artifact download produced a zero-byte file.")
+    }
+    return { bytesWritten }
+  } catch (error) {
+    if (fd !== null) {
+      try {
+        closeSync(fd)
+      } catch {
+        // Ignore close errors during cleanup.
+      }
+    }
+    rmSync(dest, { force: true })
+    throw error
+  }
+}
+
+/**
  * Parses and validates every entry in a ZIP buffer completely in memory BEFORE
  * writing any file to disk. Rejects symlinks, devices, path traversal,
  * unexpected files (such as `_redirects` or untrusted `_headers`), duplicates,
+ * contradictory local/central headers (when bit 3 data descriptor is unset),
  * CRC mismatches, and size/count bombs.
  */
 export const validateAndExtractZipBuffer = (
@@ -199,7 +327,6 @@ export const validateAndExtractZipBuffer = (
       throw new Error("Invalid ZIP archive: bad central directory signature.")
     }
 
-    const versionMadeBy = zipBuffer.readUInt16LE(cursor + 4)
     const flags = zipBuffer.readUInt16LE(cursor + 8)
     const method = zipBuffer.readUInt16LE(cursor + 10)
     const expectedCrc = zipBuffer.readUInt32LE(cursor + 16)
@@ -235,7 +362,6 @@ export const validateAndExtractZipBuffer = (
     }
 
     const rawName = zipBuffer.subarray(cursor + 46, nameEnd).toString("utf8")
-    const hostOs = versionMadeBy >>> 8
     const unixMode = externalAttrs >>> 16
     const fileType = unixMode & UNIX_FILE_TYPE_MASK
 
@@ -250,9 +376,6 @@ export const validateAndExtractZipBuffer = (
       throw new Error(
         `Refusing non-regular file type 0o${fileType.toString(8)} in archive: ${rawName}`
       )
-    }
-    if (hostOs === 3 && fileType === 0 && !rawName.endsWith("/")) {
-      // UNIX-created entry without explicit mode bits is treated cautiously only if regular; symlinks above are caught.
     }
 
     const isDirectory =
@@ -280,8 +403,40 @@ export const validateAndExtractZipBuffer = (
         `Invalid local header signature for entry: ${normalizedPath}`
       )
     }
+    const localFlags = zipBuffer.readUInt16LE(localHeaderOffset + 6)
+    const localMethod = zipBuffer.readUInt16LE(localHeaderOffset + 8)
+    const localCrc = zipBuffer.readUInt32LE(localHeaderOffset + 14)
+    const localCompressedSize = zipBuffer.readUInt32LE(localHeaderOffset + 18)
+    const localUncompressedSize = zipBuffer.readUInt32LE(localHeaderOffset + 22)
     const localNameLen = zipBuffer.readUInt16LE(localHeaderOffset + 26)
     const localExtraLen = zipBuffer.readUInt16LE(localHeaderOffset + 28)
+
+    if (localMethod !== method) {
+      throw new Error(
+        `Local/central compression method mismatch for '${normalizedPath}': ${localMethod} vs ${method}.`
+      )
+    }
+    const usesDataDescriptor =
+      (localFlags & DATA_DESCRIPTOR_FLAG) !== 0 ||
+      (flags & DATA_DESCRIPTOR_FLAG) !== 0
+    if (!usesDataDescriptor) {
+      if (localCrc !== expectedCrc) {
+        throw new Error(
+          `Local/central CRC-32 mismatch for '${normalizedPath}': 0x${localCrc.toString(16)} vs 0x${expectedCrc.toString(16)}.`
+        )
+      }
+      if (localCompressedSize !== compressedSize) {
+        throw new Error(
+          `Local/central compressed size mismatch for '${normalizedPath}': ${localCompressedSize} vs ${compressedSize}.`
+        )
+      }
+      if (localUncompressedSize !== uncompressedSize) {
+        throw new Error(
+          `Local/central uncompressed size mismatch for '${normalizedPath}': ${localUncompressedSize} vs ${uncompressedSize}.`
+        )
+      }
+    }
+
     const localName = zipBuffer
       .subarray(localHeaderOffset + 30, localHeaderOffset + 30 + localNameLen)
       .toString("utf8")
@@ -365,9 +520,10 @@ export const validateAndExtractZipBuffer = (
 }
 
 /**
- * Validates the ZIP completely in memory, writes only validated files plus
- * trusted `main`'s `_headers` into an isolated staging directory outside the
- * checkout, and then installs that verified tree into `targetDistDir`.
+ * Checks on-disk archive size BEFORE reading into memory, validates the ZIP
+ * completely in memory, writes only validated files plus trusted `main`'s
+ * `_headers` into an isolated staging directory outside the checkout, and then
+ * installs that verified tree into `targetDistDir`.
  */
 export const stageValidatedPreviewArtifact = (options: {
   readonly zipPath: string
@@ -376,6 +532,20 @@ export const stageValidatedPreviewArtifact = (options: {
   readonly trustedHeadersPath: string
   readonly limits?: ZipValidationLimits
 }): ReadonlyArray<string> => {
+  const maxArchiveBytes = options.limits?.maxArchiveBytes ?? MAX_ARCHIVE_BYTES
+  const zipStat = statSync(options.zipPath)
+  if (!zipStat.isFile()) {
+    throw new Error(`Archive path is not a regular file: ${options.zipPath}`)
+  }
+  if (zipStat.size === 0) {
+    throw new Error(`Archive file is empty: ${options.zipPath}`)
+  }
+  if (zipStat.size > maxArchiveBytes) {
+    throw new Error(
+      `Archive file size ${zipStat.size} bytes exceeds maximum allowed ${maxArchiveBytes} bytes (refused before reading into memory).`
+    )
+  }
+
   const zipBuffer = readFileSync(options.zipPath)
   const validatedFiles = validateAndExtractZipBuffer(zipBuffer, options.limits)
 
@@ -429,6 +599,8 @@ export interface ZipBuildEntry {
   readonly data: Buffer | Uint8Array | string
   readonly unixMode?: number
   readonly compress?: boolean
+  readonly useDataDescriptor?: boolean
+  readonly localCrcOverride?: number
 }
 
 /**
@@ -451,28 +623,43 @@ export const buildZipBuffer = (
     const payload = method === 8 ? deflateRawSync(rawData) : rawData
     const checksum = crc32(rawData)
     const unixMode = entry.unixMode ?? 0o100644
+    const useDescriptor = entry.useDataDescriptor === true
+    const flags = useDescriptor ? DATA_DESCRIPTOR_FLAG : 0
 
     const local = Buffer.alloc(30 + nameBuf.length)
     local.writeUInt32LE(LOCAL_HEADER_SIGNATURE, 0)
     local.writeUInt16LE(20, 4)
-    local.writeUInt16LE(0, 6)
+    local.writeUInt16LE(flags, 6)
     local.writeUInt16LE(method, 8)
     local.writeUInt16LE(0, 10)
     local.writeUInt16LE(0, 12)
-    local.writeUInt32LE(checksum, 14)
-    local.writeUInt32LE(payload.length, 18)
-    local.writeUInt32LE(rawData.length, 22)
+    local.writeUInt32LE(
+      useDescriptor ? 0 : (entry.localCrcOverride ?? checksum),
+      14
+    )
+    local.writeUInt32LE(useDescriptor ? 0 : payload.length, 18)
+    local.writeUInt32LE(useDescriptor ? 0 : rawData.length, 22)
     local.writeUInt16LE(nameBuf.length, 26)
     local.writeUInt16LE(0, 28)
     nameBuf.copy(local, 30)
 
     localParts.push(local, payload)
+    let descriptorLen = 0
+    if (useDescriptor) {
+      const desc = Buffer.alloc(16)
+      desc.writeUInt32LE(0x08074b50, 0)
+      desc.writeUInt32LE(checksum, 4)
+      desc.writeUInt32LE(payload.length, 8)
+      desc.writeUInt32LE(rawData.length, 12)
+      localParts.push(desc)
+      descriptorLen = desc.length
+    }
 
     const central = Buffer.alloc(46 + nameBuf.length)
     central.writeUInt32LE(CENTRAL_HEADER_SIGNATURE, 0)
-    central.writeUInt16LE((3 << 8) | 20, 4) // UNIX host OS
+    central.writeUInt16LE((3 << 8) | 20, 4)
     central.writeUInt16LE(20, 6)
-    central.writeUInt16LE(0, 8)
+    central.writeUInt16LE(flags, 8)
     central.writeUInt16LE(method, 10)
     central.writeUInt16LE(0, 12)
     central.writeUInt16LE(0, 14)
@@ -489,7 +676,7 @@ export const buildZipBuffer = (
     nameBuf.copy(central, 46)
 
     centralParts.push(central)
-    offset += local.length + payload.length
+    offset += local.length + payload.length + descriptorLen
   }
 
   const centralSize = centralParts.reduce((acc, part) => acc + part.length, 0)
@@ -515,10 +702,34 @@ const getFlag = (argv: ReadonlyArray<string>, name: string): string => {
   return value
 }
 
+const requireEnv = (name: string): string => {
+  const value = process.env[name]
+  if (value === undefined || value.length === 0) {
+    throw new Error(`Missing required environment variable: ${name}`)
+  }
+  return value
+}
+
 if (import.meta.main) {
   const [command, ...rest] = process.argv.slice(2)
   try {
-    if (command === "extract") {
+    if (command === "download") {
+      const repo = getFlag(rest, "--repo")
+      const artifactId = Number(getFlag(rest, "--artifact-id"))
+      if (!Number.isSafeInteger(artifactId) || artifactId <= 0) {
+        throw new Error(`Invalid --artifact-id: ${artifactId}`)
+      }
+      const destPath = getFlag(rest, "--dest")
+      const token = requireEnv("GH_TOKEN")
+      const res = await downloadBoundedArtifact({
+        url: `https://api.github.com/repos/${repo}/actions/artifacts/${artifactId}/zip`,
+        destPath,
+        token
+      })
+      console.log(
+        `ARTIFACT_DOWNLOADED bytes=${res.bytesWritten} dest=${resolve(destPath)}`
+      )
+    } else if (command === "extract") {
       const staged = stageValidatedPreviewArtifact({
         zipPath: getFlag(rest, "--zip"),
         stagingDir: getFlag(rest, "--staging"),
@@ -530,7 +741,7 @@ if (import.meta.main) {
       )
     } else {
       throw new Error(
-        `Unknown subcommand '${command ?? ""}'. Expected: extract --zip <path> --staging <dir> --target <dir> --headers <path>`
+        `Unknown subcommand '${command ?? ""}'. Expected: download | extract`
       )
     }
   } catch (error) {

@@ -18,6 +18,13 @@ const FORBIDDEN_CACHE_DIRECTIVES = new Set([
   "proxy-revalidate"
 ])
 
+const EXECUTABLE_SCRIPT_TYPES = new Set([
+  "",
+  "module",
+  "text/javascript",
+  "application/javascript"
+])
+
 export interface DeployCheckOptions {
   readonly url: string
   readonly markers?: ReadonlyArray<string>
@@ -59,22 +66,153 @@ export const parseMediaType = (contentType: string | null): string | null => {
 }
 
 /**
- * Extracts the first same-origin fingerprinted `/assets/*-[hash8].(js|css)`
- * path referenced by `src` or `href` in built playground HTML. Unversioned
- * paths such as `/assets/plain.css`, query strings, fragments, and external
- * URLs are rejected.
+ * Tokenizes HTML start-tag attributes cleanly so `data-src` or `data-href` can
+ * never match real `src` / `href` attributes (R3-4).
+ */
+const parseTagAttributes = (rawAttrs: string): ReadonlyMap<string, string> => {
+  const attrs = new Map<string, string>()
+  const attrRe =
+    /(?:^|\s)([A-Za-z_:][A-Za-z0-9_.:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
+  for (const match of rawAttrs.matchAll(attrRe)) {
+    const name = match[1]?.toLowerCase()
+    if (name === undefined) continue
+    const value = match[2] ?? match[3] ?? match[4] ?? ""
+    if (!attrs.has(name)) {
+      attrs.set(name, value)
+    }
+  }
+  return attrs
+}
+
+/**
+ * Extracts the first real browser-loaded, same-origin fingerprinted
+ * `/assets/*-[hash8].(js|css)` URL from an executable `<script src>` or
+ * `<link rel="stylesheet|modulepreload" href>` element. Strips HTML comments
+ * and ignores `data-src`, `data-href`, non-loading `<link>` elements, query
+ * strings, fragments, and external URLs (R3-4).
  */
 export const extractAssetPath = (html: string): string | null => {
-  for (const match of html.matchAll(/(?:src|href)=["']([^"'\s]+)["']/gi)) {
-    const candidate = match[1]
-    if (
-      candidate !== undefined &&
-      FINGERPRINTED_ASSET_PATH_RE.test(candidate)
-    ) {
-      return candidate
+  const withoutComments = html.replace(/<!--[\s\S]*?-->/g, "")
+  const tagRe = /<(script|link)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi
+  for (const match of withoutComments.matchAll(tagRe)) {
+    const tag = match[1]?.toLowerCase()
+    const rawAttrs = match[2] ?? ""
+    const attrs = parseTagAttributes(rawAttrs)
+
+    if (tag === "script") {
+      const scriptType = (attrs.get("type") ?? "").trim().toLowerCase()
+      if (!EXECUTABLE_SCRIPT_TYPES.has(scriptType)) continue
+      const src = attrs.get("src")
+      if (src !== undefined && FINGERPRINTED_ASSET_PATH_RE.test(src)) {
+        return src
+      }
+      continue
+    }
+
+    if (tag === "link") {
+      const relTokens = new Set(
+        (attrs.get("rel") ?? "")
+          .trim()
+          .toLowerCase()
+          .split(/\s+/)
+          .filter((token) => token.length > 0)
+      )
+      if (!relTokens.has("stylesheet") && !relTokens.has("modulepreload")) {
+        continue
+      }
+      const href = attrs.get("href")
+      if (href !== undefined && FINGERPRINTED_ASSET_PATH_RE.test(href)) {
+        return href
+      }
     }
   }
   return null
+}
+
+export interface CacheControlDirective {
+  readonly name: string
+  readonly value: string | null
+}
+
+/**
+ * Quote-aware RFC 9111 Cache-Control directive splitter: commas inside quoted
+ * extension values (`ext="public, max-age=31536000, immutable"`) stay inside
+ * that extension's value and never forge standalone directives (R3-4).
+ */
+export const tokenizeCacheControl = (
+  header: string
+): ReadonlyArray<CacheControlDirective> | null => {
+  const segments: Array<string> = []
+  let current = ""
+  let inQuotes = false
+  let escaped = false
+
+  for (let i = 0; i < header.length; i++) {
+    const ch = header[i] ?? ""
+    if (inQuotes) {
+      current += ch
+      if (escaped) {
+        escaped = false
+      } else if (ch === "\\") {
+        escaped = true
+      } else if (ch === '"') {
+        inQuotes = false
+      }
+      continue
+    }
+    if (ch === '"') {
+      inQuotes = true
+      current += ch
+      continue
+    }
+    if (ch === ",") {
+      segments.push(current)
+      current = ""
+      continue
+    }
+    current += ch
+  }
+  if (inQuotes) return null
+  segments.push(current)
+
+  const directives: Array<CacheControlDirective> = []
+  for (const raw of segments) {
+    const trimmed = raw.trim()
+    if (trimmed.length === 0) continue
+
+    let eqIdx = -1
+    let segInQuotes = false
+    for (let i = 0; i < trimmed.length; i++) {
+      const ch = trimmed[i]
+      if (ch === '"') segInQuotes = !segInQuotes
+      else if (ch === "=" && !segInQuotes) {
+        eqIdx = i
+        break
+      }
+    }
+
+    const name = (eqIdx >= 0 ? trimmed.slice(0, eqIdx) : trimmed)
+      .trim()
+      .toLowerCase()
+    if (!/^[!#$%&'*+\-.^_`|~0-9a-z]+$/.test(name)) {
+      return null
+    }
+
+    let value: string | null = null
+    if (eqIdx >= 0) {
+      const rawVal = trimmed.slice(eqIdx + 1).trim()
+      if (rawVal.startsWith('"')) {
+        if (!rawVal.endsWith('"') || rawVal.length < 2) return null
+        value = rawVal.slice(1, -1).replace(/\\(.)/g, "$1")
+      } else {
+        value = rawVal
+      }
+    }
+
+    directives.push({ name, value })
+  }
+
+  return directives
 }
 
 export type CacheControlCheckResult =
@@ -85,7 +223,8 @@ export type CacheControlCheckResult =
  * long-term caching (`public`, `immutable`, exactly one integer
  * `max-age >= 31536000`) and carries no conflicting/non-cacheable directives
  * (`no-store`, `no-cache`, `private`, `must-revalidate`, `proxy-revalidate`,
- * `s-maxage < 31536000`, or duplicate `max-age` / `s-maxage`).
+ * `s-maxage < 31536000`, or duplicate `max-age` / `s-maxage`), using
+ * quote-aware RFC 9111 tokenization (R3-4).
  */
 export const validateImmutableAssetCacheControl = (
   cacheControl: string | null
@@ -94,26 +233,21 @@ export const validateImmutableAssetCacheControl = (
     return { ok: false, reason: "Missing Cache-Control header" }
   }
 
+  const directives = tokenizeCacheControl(cacheControl)
+  if (directives === null) {
+    return {
+      ok: false,
+      reason: `Malformed Cache-Control header: ${cacheControl}`
+    }
+  }
+
   let hasPublic = false
   let hasImmutable = false
   let maxAgeCount = 0
   let maxAgeValue = -1
   let sMaxAgeCount = 0
 
-  for (const rawPart of cacheControl.split(",")) {
-    const part = rawPart.trim()
-    if (part.length === 0) continue
-
-    const eqIdx = part.indexOf("=")
-    const name = (eqIdx >= 0 ? part.slice(0, eqIdx) : part).trim().toLowerCase()
-    const rawValue =
-      eqIdx >= 0
-        ? part
-            .slice(eqIdx + 1)
-            .trim()
-            .replace(/^"(.*)"$/, "$1")
-        : null
-
+  for (const { name, value } of directives) {
     if (FORBIDDEN_CACHE_DIRECTIVES.has(name)) {
       return {
         ok: false,
@@ -121,7 +255,7 @@ export const validateImmutableAssetCacheControl = (
       }
     }
     if (name === "public") {
-      if (rawValue !== null) {
+      if (value !== null) {
         return {
           ok: false,
           reason: "Cache-Control 'public' must not take a value"
@@ -131,7 +265,7 @@ export const validateImmutableAssetCacheControl = (
       continue
     }
     if (name === "immutable") {
-      if (rawValue !== null) {
+      if (value !== null) {
         return {
           ok: false,
           reason: "Cache-Control 'immutable' must not take a value"
@@ -148,13 +282,13 @@ export const validateImmutableAssetCacheControl = (
           reason: "Cache-Control contains duplicate max-age directives"
         }
       }
-      if (rawValue === null || !/^[0-9]+$/.test(rawValue)) {
+      if (value === null || !/^[0-9]+$/.test(value)) {
         return {
           ok: false,
-          reason: `Cache-Control max-age must be an integer, received: ${rawValue ?? "<empty>"}`
+          reason: `Cache-Control max-age must be an integer, received: ${value ?? "<empty>"}`
         }
       }
-      maxAgeValue = Number(rawValue)
+      maxAgeValue = Number(value)
       continue
     }
     if (name === "s-maxage") {
@@ -166,13 +300,13 @@ export const validateImmutableAssetCacheControl = (
         }
       }
       if (
-        rawValue === null ||
-        !/^[0-9]+$/.test(rawValue) ||
-        Number(rawValue) < MIN_IMMUTABLE_MAX_AGE_SECONDS
+        value === null ||
+        !/^[0-9]+$/.test(value) ||
+        Number(value) < MIN_IMMUTABLE_MAX_AGE_SECONDS
       ) {
         return {
           ok: false,
-          reason: `Cache-Control s-maxage weakens caching: ${rawValue ?? "<empty>"}`
+          reason: `Cache-Control s-maxage weakens caching: ${value ?? "<empty>"}`
         }
       }
     }
@@ -380,7 +514,7 @@ export const checkDeployedPlayground = async (
         assetStatus: null,
         assetCacheControl: null,
         error:
-          "Expected at least one fingerprinted /assets/*-[hash8].(js|css) reference in HTML"
+          "Expected at least one browser-loaded fingerprinted /assets/*-[hash8].(js|css) script or stylesheet reference in HTML"
       }
     }
     return {

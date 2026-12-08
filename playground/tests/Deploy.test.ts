@@ -32,6 +32,8 @@ import {
 } from "../scripts/check-deploy.ts"
 import {
   buildZipBuffer,
+  downloadBoundedArtifact,
+  MAX_ARCHIVE_BYTES,
   stageValidatedPreviewArtifact,
   validateAndExtractZipBuffer
 } from "../scripts/preview-artifact.ts"
@@ -45,11 +47,14 @@ import {
   GITHUB_ACTIONS_BOT_LOGIN,
   isStateStoreMissingError,
   listRecordedPreviewStages,
+  MAX_SWEEP_BATCH_SIZE,
   parsePreviewStagesFromStateList,
   PREVIEW_ARTIFACT_NAME,
+  PREVIEW_BUILD_WORKFLOW_PATH,
   PREVIEW_COMMENT_MARKER,
   resolveWorkflowRunPreview,
-  selectOrphanPreviewStages
+  selectOrphanPreviewStages,
+  selectSweepCandidates
 } from "../scripts/reconcile-preview.ts"
 import { App } from "../src/App.ts"
 import { DEFAULT_SPEC } from "../src/theme.ts"
@@ -281,7 +286,7 @@ describe("playground post-deploy verification (offline HTTP + planted faults, B5
     )
     expect(parseMediaType("TEXT/HTML; charset=utf-8")).toBe("text/html")
 
-    // Unversioned or query-modified asset references must NOT match fingerprinted extractor (R2-5).
+    // Unversioned, non-loading, data-*, commented, or external asset references must NOT match (R2-5, R3-4).
     expect(
       extractAssetPath('<link rel="stylesheet" href="/assets/plain.css" />')
     ).toBeNull()
@@ -293,6 +298,67 @@ describe("playground post-deploy verification (offline HTTP + planted faults, B5
         '<script src="https://evil.example/assets/index-AbCd1234.js"></script>'
       )
     ).toBeNull()
+    expect(
+      extractAssetPath('<div data-src="/assets/index-AbCd1234.js"></div>')
+    ).toBeNull()
+    expect(
+      extractAssetPath(
+        '<script src="https://evil.example/assets/index-AbCd1234.js" data-src="/assets/index-AbCd1234.js"></script><a data-href="/assets/index-AbCd1234.css"></a><link rel="icon" href="/assets/index-AbCd1234.css" />'
+      )
+    ).toBeNull()
+    expect(
+      extractAssetPath(
+        '<!-- <script src="/assets/index-AbCd1234.js"></script> -->'
+      )
+    ).toBeNull()
+
+    // Loopback tests (API + CLI, R3-4): data-src only AND external script + data-href fail --require-asset.
+    const fallbackHtml = await renderFallbackHtml()
+    const nonLoadingHtmlCases = [
+      fallbackHtml.replace(
+        "</body>",
+        '<div data-src="/assets/index-AbCd1234.js"></div></body>'
+      ),
+      fallbackHtml.replace(
+        "</head>",
+        '<script src="https://evil.example/assets/index-AbCd1234.js"></script><link rel="icon" data-href="/assets/index-AbCd1234.css" href="/assets/index-AbCd1234.css" /></head>'
+      )
+    ] as const
+    for (const badHtml of nonLoadingHtmlCases) {
+      await withTempServer(
+        (req) => {
+          const url = new URL(req.url)
+          if (url.pathname.startsWith("/assets/")) {
+            return new Response(null, {
+              status: 200,
+              headers: {
+                "content-type": "text/css",
+                "cache-control": "public, max-age=31536000, immutable"
+              }
+            })
+          }
+          const headers = { "content-type": "text/html; charset=utf-8" }
+          return req.method === "HEAD"
+            ? new Response(null, { status: 200, headers })
+            : new Response(badHtml, { status: 200, headers })
+        },
+        async (baseUrl) => {
+          const result = await checkDeployedPlayground({
+            url: baseUrl,
+            requireAsset: true
+          })
+          expect(result.ok).toBe(false)
+          expect(result.error).toContain("browser-loaded")
+
+          const cli = await runScriptCli(CHECK_SCRIPT, [
+            "--require-asset",
+            baseUrl
+          ])
+          expect(cli.exitCode).toBe(1)
+          expect(cli.stderr).toContain("browser-loaded")
+        }
+      )
+    }
 
     // Loopback test (API + CLI): HTML with ONLY unversioned /assets/plain.css fails --require-asset (R2-5).
     const unversionedHtml = (await renderFallbackHtml()).replace(
@@ -376,7 +442,7 @@ describe("playground post-deploy verification (offline HTTP + planted faults, B5
       }
     )
 
-    // Conflicting, non-public, weak, or duplicate Cache-Control directives fail API + CLI (R2-5).
+    // Conflicting, non-public, weak, duplicate, or quoted-extension Cache-Control directives fail API + CLI (R2-5, R3-4).
     const badCacheHeaders = [
       "public, max-age=31536000, immutable, no-store",
       "public, max-age=31536000, immutable, no-cache",
@@ -384,7 +450,8 @@ describe("playground post-deploy verification (offline HTTP + planted faults, B5
       "max-age=31536000, immutable",
       "public, max-age=31536000, max-age=60, immutable",
       "public, max-age=31536000, immutable, s-maxage=0",
-      "public, max-age=60, immutable"
+      "public, max-age=60, immutable",
+      'ext="public, max-age=31536000, immutable"'
     ] as const
 
     for (const badCache of badCacheHeaders) {
@@ -393,7 +460,8 @@ describe("playground post-deploy verification (offline HTTP + planted faults, B5
 
     for (const badCache of [
       "public, max-age=31536000, immutable, no-store",
-      "public, max-age=31536000, max-age=60, immutable"
+      "public, max-age=31536000, max-age=60, immutable",
+      'ext="public, max-age=31536000, immutable"'
     ] as const) {
       await withTempServer(
         (req) => {
@@ -671,6 +739,147 @@ describe("pre-extraction ZIP artifact validation and isolated staging (R2-2)", (
         expect(existsSync(targetDir)).toBe(false)
       }
 
+      // Streaming ZIP using bit-3 data descriptors must pass (R3-2).
+      const streamingZip = buildZipBuffer([
+        {
+          name: "index.html",
+          data: "<!doctype html><html>streaming</html>",
+          compress: true,
+          useDataDescriptor: true
+        },
+        {
+          name: "assets/index-AbCd1234.js",
+          data: "console.log('stream')",
+          compress: true,
+          useDataDescriptor: true
+        }
+      ])
+      const streamZipPath = join(dir, "stream.zip")
+      const streamStaging = join(dir, "stream-staging")
+      const streamTarget = join(dir, "stream-target")
+      writeFileSync(streamZipPath, streamingZip)
+      expect(() =>
+        stageValidatedPreviewArtifact({
+          zipPath: streamZipPath,
+          stagingDir: streamStaging,
+          targetDistDir: streamTarget,
+          trustedHeadersPath: PUBLIC_HEADERS
+        })
+      ).not.toThrow()
+      expect(readFileSync(join(streamTarget, "index.html"), "utf8")).toContain(
+        "streaming"
+      )
+
+      // Contradictory local header CRC with bit 3 unset MUST fail with zero writes (R3-2).
+      const badLocalCrcZip = buildZipBuffer([
+        {
+          name: "index.html",
+          data: "<!doctype html>",
+          localCrcOverride: 0xdeadbeef
+        },
+        { name: "assets/index-AbCd1234.js", data: "console.log(1)" }
+      ])
+      const badLocalZipPath = join(dir, "bad-local-crc.zip")
+      const badLocalStaging = join(dir, "bad-local-staging")
+      const badLocalTarget = join(dir, "bad-local-target")
+      writeFileSync(badLocalZipPath, badLocalCrcZip)
+      expect(() =>
+        stageValidatedPreviewArtifact({
+          zipPath: badLocalZipPath,
+          stagingDir: badLocalStaging,
+          targetDistDir: badLocalTarget,
+          trustedHeadersPath: PUBLIC_HEADERS
+        })
+      ).toThrow(/Local\/central CRC-32 mismatch/)
+      expect(existsSync(badLocalStaging)).toBe(false)
+      expect(existsSync(badLocalTarget)).toBe(false)
+
+      // On-disk statSync size check rejects an over-limit file before reading into memory (R3-2).
+      const overLimitPath = join(dir, "over-limit.zip")
+      writeFileSync(overLimitPath, Buffer.alloc(MAX_ARCHIVE_BYTES + 1))
+      const overStaging = join(dir, "over-staging")
+      const overTarget = join(dir, "over-target")
+      expect(() =>
+        stageValidatedPreviewArtifact({
+          zipPath: overLimitPath,
+          stagingDir: overStaging,
+          targetDistDir: overTarget,
+          trustedHeadersPath: PUBLIC_HEADERS
+        })
+      ).toThrow(/refused before reading into memory/)
+      expect(existsSync(overStaging)).toBe(false)
+      expect(existsSync(overTarget)).toBe(false)
+
+      // Bounded streaming downloader enforces transfer cap and strips Authorization on 302 redirect (R3-2).
+      let blobSawAuth = false
+      const validSmallZip = buildZipBuffer([
+        { name: "index.html", data: "<!doctype html>" },
+        { name: "assets/index-AbCd1234.js", data: "console.log('ok')" }
+      ])
+      await withTempServer(
+        (req) => {
+          const url = new URL(req.url)
+          if (url.pathname === "/api/ok") {
+            return new Response(null, {
+              status: 302,
+              headers: { location: "/blob/ok.zip" }
+            })
+          }
+          if (url.pathname === "/blob/ok.zip") {
+            blobSawAuth = req.headers.has("authorization")
+            return new Response(new Uint8Array(validSmallZip), { status: 200 })
+          }
+          if (url.pathname === "/api/oversize-stream") {
+            // Chunked stream without Content-Length exceeding MAX_ARCHIVE_BYTES by 1 byte.
+            const chunk = new Uint8Array(1024 * 1024)
+            let sent = 0
+            const total = MAX_ARCHIVE_BYTES + 1
+            const stream = new ReadableStream<Uint8Array>({
+              pull(controller) {
+                if (sent >= total) {
+                  controller.close()
+                  return
+                }
+                const remaining = total - sent
+                const slice =
+                  remaining >= chunk.length
+                    ? chunk
+                    : chunk.subarray(0, remaining)
+                sent += slice.length
+                controller.enqueue(slice)
+              }
+            })
+            return new Response(stream, { status: 200 })
+          }
+          return new Response("not found", { status: 404 })
+        },
+        async (baseUrl) => {
+          const okDest = join(dir, "downloaded-ok.zip")
+          const dl = await downloadBoundedArtifact({
+            url: `${baseUrl}/api/ok`,
+            destPath: okDest,
+            token: "secret-gh-token"
+          })
+          expect(dl.bytesWritten).toBe(validSmallZip.length)
+          expect(blobSawAuth).toBe(false)
+
+          const oversizeDest = join(dir, "downloaded-oversize.zip")
+          let oversizeErr: unknown = null
+          try {
+            await downloadBoundedArtifact({
+              url: `${baseUrl}/api/oversize-stream`,
+              destPath: oversizeDest,
+              token: "secret-gh-token"
+            })
+          } catch (error) {
+            oversizeErr = error
+          }
+          expect(oversizeErr).toBeInstanceOf(Error)
+          expect(String(oversizeErr)).toMatch(/exceeded maximum allowed/)
+          expect(existsSync(oversizeDest)).toBe(false)
+        }
+      )
+
       // Size-limit enforcement (in-memory check before any disk write).
       const bigZip = buildZipBuffer([
         { name: "index.html", data: "x".repeat(2048), compress: true },
@@ -812,6 +1021,7 @@ describe("reconciliation, root-first state listing, reopen-race safety, and work
     ).toEqual({
       ok: true,
       status: "not_found",
+      closedAt: null,
       headSha: "",
       headRepoFullName: ""
     })
@@ -898,12 +1108,13 @@ describe("reconciliation, root-first state listing, reopen-race safety, and work
     )
   })
 
-  it("resolves trusted PR identity and artifact exclusively from GitHub workflow_run API metadata (R2-1)", () => {
+  it("binds allowed upstream workflow path, requires exactly one associated PR without fallback guessing, and enforces artifact size_in_bytes cap (R3-1, R3-2)", () => {
     const repo = "MaxFabian25/effect-ui-extra"
     const ok = resolveWorkflowRunPreview({
       repository: repo,
       run: {
         id: 777,
+        path: PREVIEW_BUILD_WORKFLOW_PATH,
         event: "pull_request",
         conclusion: "success",
         head_sha: "abc123",
@@ -922,40 +1133,122 @@ describe("reconciliation, root-first state listing, reopen-race safety, and work
           }
         }
       ],
-      artifacts: [{ id: 888, name: PREVIEW_ARTIFACT_NAME, expired: false }]
+      artifacts: [
+        {
+          id: 888,
+          name: PREVIEW_ARTIFACT_NAME,
+          expired: false,
+          size_in_bytes: 250_000
+        }
+      ]
     })
     expect(ok).toEqual({
       shouldProceed: true,
       prNumber: 50,
       headSha: "abc123",
       artifactId: 888,
-      reason: "Resolved trusted same-repo PR #50 (sha=abc123, artifact=888)."
+      artifactSizeBytes: 250_000,
+      reason:
+        "Resolved trusted same-repo PR #50 (sha=abc123, artifact=888, size=250000)."
     })
 
-    // Fork head repository must be rejected.
+    // R3-1: run associated with #42 whose head moved MUST skip (never route to #2 sharing old SHA!).
     expect(
       resolveWorkflowRunPreview({
         repository: repo,
         run: {
-          id: 778,
+          id: 780,
+          path: PREVIEW_BUILD_WORKFLOW_PATH,
           event: "pull_request",
           conclusion: "success",
-          head_sha: "abc123",
-          head_branch: "feat/demo",
-          head_repository: { full_name: "attacker/effect-ui-extra" },
-          pull_requests: [{ number: 51 }]
+          head_sha: "old-sha",
+          head_branch: "feat/shared",
+          head_repository: { full_name: repo },
+          pull_requests: [{ number: 42 }]
         },
-        pulls: [],
-        artifacts: [{ id: 889, name: PREVIEW_ARTIFACT_NAME, expired: false }]
+        pulls: [
+          {
+            number: 2,
+            state: "open",
+            head: {
+              sha: "old-sha",
+              ref: "feat/shared",
+              repo: { full_name: repo }
+            }
+          },
+          {
+            number: 42,
+            state: "open",
+            head: {
+              sha: "new-sha",
+              ref: "feat/shared",
+              repo: { full_name: repo }
+            }
+          }
+        ],
+        artifacts: [
+          {
+            id: 891,
+            name: PREVIEW_ARTIFACT_NAME,
+            expired: false,
+            size_in_bytes: 1000
+          }
+        ]
       }).shouldProceed
     ).toBe(false)
 
-    // Expired or missing artifact must not proceed.
+    // R3-1: pull_requests: [] with two same-head PRs MUST skip instead of guessing.
     expect(
       resolveWorkflowRunPreview({
         repository: repo,
         run: {
-          id: 779,
+          id: 781,
+          path: PREVIEW_BUILD_WORKFLOW_PATH,
+          event: "pull_request",
+          conclusion: "success",
+          head_sha: "same-sha",
+          head_branch: "feat/shared",
+          head_repository: { full_name: repo },
+          pull_requests: []
+        },
+        pulls: [
+          {
+            number: 2,
+            state: "open",
+            head: {
+              sha: "same-sha",
+              ref: "feat/shared",
+              repo: { full_name: repo }
+            }
+          },
+          {
+            number: 3,
+            state: "open",
+            head: {
+              sha: "same-sha",
+              ref: "feat/shared",
+              repo: { full_name: repo }
+            }
+          }
+        ],
+        artifacts: [
+          {
+            id: 892,
+            name: PREVIEW_ARTIFACT_NAME,
+            expired: false,
+            size_in_bytes: 1000
+          }
+        ]
+      }).shouldProceed
+    ).toBe(false)
+
+    // R3-1: unexpected upstream workflow path MUST be rejected.
+    expect(
+      resolveWorkflowRunPreview({
+        repository: repo,
+        run: {
+          id: 782,
+          path: ".github/workflows/other.yml",
           event: "pull_request",
           conclusion: "success",
           head_sha: "abc123",
@@ -974,9 +1267,172 @@ describe("reconciliation, root-first state listing, reopen-race safety, and work
             }
           }
         ],
-        artifacts: [{ id: 890, name: PREVIEW_ARTIFACT_NAME, expired: true }]
+        artifacts: [
+          {
+            id: 893,
+            name: PREVIEW_ARTIFACT_NAME,
+            expired: false,
+            size_in_bytes: 1000
+          }
+        ]
       }).shouldProceed
     ).toBe(false)
+
+    // R3-2: over-limit artifact metadata (10 MiB + 1 byte) MUST be rejected before download.
+    expect(
+      resolveWorkflowRunPreview({
+        repository: repo,
+        run: {
+          id: 783,
+          path: PREVIEW_BUILD_WORKFLOW_PATH,
+          event: "pull_request",
+          conclusion: "success",
+          head_sha: "abc123",
+          head_branch: "feat/demo",
+          head_repository: { full_name: repo },
+          pull_requests: [{ number: 50 }]
+        },
+        pulls: [
+          {
+            number: 50,
+            state: "open",
+            head: {
+              sha: "abc123",
+              ref: "feat/demo",
+              repo: { full_name: repo }
+            }
+          }
+        ],
+        artifacts: [
+          {
+            id: 894,
+            name: PREVIEW_ARTIFACT_NAME,
+            expired: false,
+            size_in_bytes: MAX_ARCHIVE_BYTES + 1
+          }
+        ]
+      }).shouldProceed
+    ).toBe(false)
+
+    // Fork head repository must be rejected.
+    expect(
+      resolveWorkflowRunPreview({
+        repository: repo,
+        run: {
+          id: 778,
+          path: PREVIEW_BUILD_WORKFLOW_PATH,
+          event: "pull_request",
+          conclusion: "success",
+          head_sha: "abc123",
+          head_branch: "feat/demo",
+          head_repository: { full_name: "attacker/effect-ui-extra" },
+          pull_requests: [{ number: 51 }]
+        },
+        pulls: [],
+        artifacts: [
+          {
+            id: 889,
+            name: PREVIEW_ARTIFACT_NAME,
+            expired: false,
+            size_in_bytes: 1000
+          }
+        ]
+      }).shouldProceed
+    ).toBe(false)
+
+    // Expired artifact must not proceed.
+    expect(
+      resolveWorkflowRunPreview({
+        repository: repo,
+        run: {
+          id: 779,
+          path: PREVIEW_BUILD_WORKFLOW_PATH,
+          event: "pull_request",
+          conclusion: "success",
+          head_sha: "abc123",
+          head_branch: "feat/demo",
+          head_repository: { full_name: repo },
+          pull_requests: [{ number: 50 }]
+        },
+        pulls: [
+          {
+            number: 50,
+            state: "open",
+            head: {
+              sha: "abc123",
+              ref: "feat/demo",
+              repo: { full_name: repo }
+            }
+          }
+        ],
+        artifacts: [
+          {
+            id: 890,
+            name: PREVIEW_ARTIFACT_NAME,
+            expired: true,
+            size_in_bytes: 1000
+          }
+        ]
+      }).shouldProceed
+    ).toBe(false)
+  })
+
+  it("bounds sweep discovery to 250 sorted candidates and enforces the 15-minute closed_at grace window on scheduled runs (R3-3)", () => {
+    const nowMs = Date.parse("2026-12-08T16:00:00Z")
+    const twentyMinAgo = new Date(nowMs - 20 * 60_000).toISOString()
+    const fiveMinAgo = new Date(nowMs - 5 * 60_000).toISOString()
+
+    // 257 closed PRs (unsorted) -> emits exactly 250 ascending candidates.
+    const manyStages = Array.from({ length: 257 }, (_, i) => ({
+      stage: `pr-${300 - i}`,
+      prNumber: 300 - i
+    }))
+    const manyLookups = new Map(
+      manyStages.map((s) => [
+        s.prNumber,
+        { status: "closed" as const, closedAt: twentyMinAgo }
+      ])
+    )
+    const batch = selectSweepCandidates({
+      stages: manyStages,
+      lookups: manyLookups,
+      minClosedAgeMinutes: 15,
+      nowMs
+    })
+    expect(batch.candidates.length).toBe(MAX_SWEEP_BATCH_SIZE)
+    expect(batch.totalEligible).toBe(257)
+    expect(batch.truncated).toBe(true)
+    expect(batch.candidates[0]).toBe(44)
+    expect(batch.candidates.at(-1)).toBe(293)
+
+    // Grace window skips a PR closed 5 minutes ago on scheduled sweeps, while including a PR closed 20 minutes ago.
+    const graceStages = [
+      { stage: "pr-10", prNumber: 10 },
+      { stage: "pr-11", prNumber: 11 },
+      { stage: "pr-12", prNumber: 12 }
+    ]
+    const graceLookups = new Map([
+      [10, { status: "closed" as const, closedAt: fiveMinAgo }],
+      [11, { status: "closed" as const, closedAt: twentyMinAgo }],
+      [12, { status: "open" as const, closedAt: null }]
+    ])
+    const scheduled = selectSweepCandidates({
+      stages: graceStages,
+      lookups: graceLookups,
+      minClosedAgeMinutes: 15,
+      nowMs
+    })
+    expect(scheduled.candidates).toEqual([11])
+    expect(scheduled.skippedGraceCount).toBe(1)
+
+    const manual = selectSweepCandidates({
+      stages: graceStages,
+      lookups: graceLookups,
+      minClosedAgeMinutes: 0,
+      nowMs
+    })
+    expect(manual.candidates).toEqual([10, 11])
+    expect(manual.skippedGraceCount).toBe(0)
   })
 
   it("reconciles PR close during build, stale commits, repeat closes, forks, orphan lists, and bot-only comments", async () => {
@@ -1207,9 +1663,14 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
       }
     }
 
-    // Trusted deploy/destroy/sweep jobs MUST check out refs/heads/main and never call actions/download-artifact (R2-1, R2-2).
+    // Trusted deploy/destroy/sweep jobs MUST check out refs/heads/main, never call actions/download-artifact,
+    // use bounded preview-artifact download, and never combine gh api --slurp --jq (R2-1, R2-2, R3-2, R3-5).
     const deployJson = JSON.stringify(deployWorkflow)
     expect(deployJson).not.toContain("actions/download-artifact")
+    expect(deployJson).toContain("preview-artifact.ts download")
+    expect(deployJson).not.toContain("--slurp --jq")
+    expect(deployJson).toContain("gh api --paginate --slurp")
+    expect(deployJson).toContain("reconcile-preview.ts discover-sweep")
 
     for (const jobName of [
       "resolve-preview-pr",
