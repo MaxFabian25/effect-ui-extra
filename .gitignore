@@ -2,4 +2,7 @@ node_modules/
 dist/
 artifacts/
 playground/dist/
+.alchemy/
+.env
+.env.*
 .DS_Store

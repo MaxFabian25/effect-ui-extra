@@ -2,6 +2,8 @@
 
 Unified, tree-shakeable companion toolkit for `effect/ui` and `effect/ui/kit` on Bun and Effect 4. One npm package, zero upstream fork rebase debt.
 
+Try the interactive preset playground at [effect-ui-extra.maximilianfabian.dev](https://effect-ui-extra.maximilianfabian.dev) (`playground/` in this repository) to preview all 8 WCAG-audited OKLCH visual styles, live contrast and accessibility audits, CSS-only fluid hover, and copy-ready coding-agent setup prompts.
+
 ## Subpath exports
 
 Install from npm (`bun add effect-ui-extra effect@^4.2.0`) and import only the subpaths you use. To verify registry signatures after installing, run `npm audit signatures`. To try an unreleased commit before it ships on npm, install a commit pin (`bun add github:MaxFabian25/effect-ui-extra#<sha> effect@^4.2.0`).

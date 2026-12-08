@@ -1,0 +1,204 @@
+name: Playground Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-prod:
+    name: Deploy production playground
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.PLAYGROUND_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: playground-deploy-prod
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify Cloudflare credentials are configured
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=""
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            missing="${missing} CLOUDFLARE_API_TOKEN"
+          fi
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            missing="${missing} CLOUDFLARE_ACCOUNT_ID"
+          fi
+          if [ -n "$missing" ]; then
+            echo "::error::PLAYGROUND_DEPLOY_ENABLED is true, but required secret(s) are missing:${missing}"
+            exit 1
+          fi
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build playground
+        working-directory: playground
+        run: bun run build
+
+      - name: Deploy production playground with Alchemy
+        working-directory: playground
+        env:
+          CI: "1"
+          ALCHEMY_TELEMETRY_DISABLED: "1"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bun alchemy deploy --stage prod --yes --no-input
+
+      - name: Verify deployed production playground
+        working-directory: playground
+        run: bun scripts/check-deploy.ts "https://effect-ui-extra.maximilianfabian.dev"
+
+  deploy-preview:
+    name: Deploy PR preview playground
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository && vars.PLAYGROUND_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: playground-deploy-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify Cloudflare credentials are configured
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=""
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            missing="${missing} CLOUDFLARE_API_TOKEN"
+          fi
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            missing="${missing} CLOUDFLARE_ACCOUNT_ID"
+          fi
+          if [ -n "$missing" ]; then
+            echo "::error::PLAYGROUND_DEPLOY_ENABLED is true, but required secret(s) are missing:${missing}"
+            exit 1
+          fi
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build playground
+        working-directory: playground
+        run: bun run build
+
+      - name: Deploy PR preview stage with Alchemy
+        id: deploy
+        working-directory: playground
+        shell: bash
+        env:
+          CI: "1"
+          ALCHEMY_TELEMETRY_DISABLED: "1"
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -o pipefail
+          LOG_FILE="${RUNNER_TEMP}/alchemy-deploy-pr-${PR_NUMBER}.log"
+          bun alchemy deploy --stage "pr-${PR_NUMBER}" --yes --no-input | tee "$LOG_FILE"
+          PREVIEW_URL="$(bun scripts/check-deploy.ts --extract-url "$LOG_FILE")"
+          echo "url=${PREVIEW_URL}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Playground PR Preview"
+            echo ""
+            echo "- **Stage:** \`pr-${PR_NUMBER}\`"
+            echo "- **URL:** ${PREVIEW_URL}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify deployed PR preview
+        working-directory: playground
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+        run: bun scripts/check-deploy.ts "$PREVIEW_URL"
+
+      - name: Comment PR preview URL
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          MARKER="<!-- playground-preview-url -->"
+          BODY="${MARKER}
+          **Playground preview (\`pr-${PR_NUMBER}\`):** ${PREVIEW_URL}
+
+          _Commit:_ \`${COMMIT_SHA}\`"
+          EXISTING_ID=$(gh api "repos/${GH_REPO}/issues/${PR_NUMBER}/comments" --paginate --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1)
+          if [ -n "$EXISTING_ID" ]; then
+            gh api -X PATCH "repos/${GH_REPO}/issues/comments/${EXISTING_ID}" -f "body=${BODY}" >/dev/null
+          else
+            gh api -X POST "repos/${GH_REPO}/issues/${PR_NUMBER}/comments" -f "body=${BODY}" >/dev/null
+          fi
+
+  destroy-preview:
+    name: Destroy PR preview playground
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository && vars.PLAYGROUND_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: playground-deploy-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify Cloudflare credentials are configured
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=""
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            missing="${missing} CLOUDFLARE_API_TOKEN"
+          fi
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            missing="${missing} CLOUDFLARE_ACCOUNT_ID"
+          fi
+          if [ -n "$missing" ]; then
+            echo "::error::PLAYGROUND_DEPLOY_ENABLED is true, but required secret(s) are missing:${missing}"
+            exit 1
+          fi
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Destroy PR preview stage with Alchemy
+        working-directory: playground
+        env:
+          CI: "1"
+          ALCHEMY_TELEMETRY_DISABLED: "1"
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bun alchemy destroy --stage "pr-${PR_NUMBER}" --yes --no-input
