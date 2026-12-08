@@ -5,7 +5,7 @@ import { extname, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { formatAgentPrompt } from "effect-ui-extra/presets"
 import { chromium, webkit } from "playwright"
-import type { Page } from "playwright"
+import type { BrowserContext, Page } from "playwright"
 import { AUDITED_SPECIMEN_IDS } from "../src/specimens.ts"
 
 const { values } = parseArgs({
@@ -61,17 +61,13 @@ const browser = useRemote
 const shotsDir = values.shots.length > 0 ? resolve(values.shots) : ""
 if (shotsDir.length > 0) mkdirSync(shotsDir, { recursive: true })
 
-try {
-  // 1. Desktop 1280x800: preset switch changes computed button colour, URL persists across reload, dark mode works.
-  const desktopCtx = await browser.newContext({
-    viewport: { width: 1280, height: 800 }
-  })
+const enableClipboard = async (ctx: BrowserContext) => {
   if (values.engine === "chromium") {
-    await desktopCtx.grantPermissions(["clipboard-read", "clipboard-write"])
+    await ctx.grantPermissions(["clipboard-read", "clipboard-write"])
   } else {
     // Headless WebKit denies navigator.clipboard.readText without interactive permission prompt;
     // record the exact string passed to navigator.clipboard.writeText during trusted clicks.
-    await desktopCtx.addInitScript(() => {
+    await ctx.addInitScript(() => {
       const store = { lastText: "" }
       Object.defineProperty(window, "__smokeClipboard", {
         value: store,
@@ -90,9 +86,17 @@ try {
       })
     })
   }
+}
+
+try {
+  // 1. Desktop 1280x800: preset switch changes computed button colour, URL persists across reload, dark mode works.
+  const desktopCtx = await browser.newContext({
+    viewport: { width: 1280, height: 800 }
+  })
+  await enableClipboard(desktopCtx)
   const page = await desktopCtx.newPage()
-  const readClipboard = (): Promise<string> =>
-    page.evaluate(() => navigator.clipboard.readText())
+  const readClipboard = (targetPage: Page = page): Promise<string> =>
+    targetPage.evaluate(() => navigator.clipboard.readText())
   const errors: Array<string> = []
   const initialJsRequests: Array<string> = []
   let trackingInitialJs = true
@@ -779,6 +783,7 @@ try {
   const historyCtx = await browser.newContext({
     viewport: { width: 1280, height: 800 }
   })
+  await enableClipboard(historyCtx)
   const historyPage = await historyCtx.newPage()
   historyPage.on("pageerror", (e) =>
     errors.push(`history pageerror: ${String(e)}`)
@@ -886,6 +891,198 @@ try {
   ) {
     throw new Error(
       `Expected preset change to preserve #section-forms and Forms current, got ${JSON.stringify(afterPresetChange)}`
+    )
+  }
+
+  // PR #48 R2-1: Back/Forward reconciles preset + mode + section together, updates rendered theme,
+  // clears stale copy feedback, and copies the formatter output for the restored URL's preset.
+  const vegaCode = "v1-vega-neutral-default-md"
+  const seraCode = "v1-sera-neutral-emerald-md"
+  const readHistoryPrimaryBg = () =>
+    historyPage.evaluate(() => {
+      for (const anim of document.getAnimations()) anim.finish()
+      const btn = document.querySelector<HTMLElement>(
+        '#gallery [data-slot="button"]'
+      )
+      if (btn === null) throw new Error('Missing #gallery [data-slot="button"]')
+      return getComputedStyle(btn).backgroundColor
+    })
+  const readHistoryState = () =>
+    historyPage.evaluate(() => ({
+      search: location.search,
+      hash: location.hash,
+      presetAttr:
+        document
+          .querySelector("style[data-preset]")
+          ?.getAttribute("data-preset") ?? "",
+      hasDarkClass: document.documentElement.classList.contains("dark"),
+      colorScheme:
+        document.documentElement.getAttribute("data-color-scheme") ?? "",
+      currentHref:
+        document
+          .querySelector('#section-nav a[aria-current="location"]')
+          ?.getAttribute("href") ?? ""
+    }))
+
+  await historyPage.goto(`${baseUrl}/?preset=${vegaCode}&mode=light`, {
+    waitUntil: "networkidle"
+  })
+  const vegaLightBg = await readHistoryPrimaryBg()
+  await historyPage.locator('#section-nav a[href="#section-forms"]').click()
+  await historyPage.waitForFunction(
+    () =>
+      location.hash === "#section-forms" &&
+      document
+        .querySelector('#section-nav a[aria-current="location"]')
+        ?.getAttribute("href") === "#section-forms",
+    undefined,
+    { timeout: 5000 }
+  )
+  await historyPage.locator('#section-nav a[href="#section-overlays"]').click()
+  await historyPage.waitForFunction(
+    () =>
+      location.hash === "#section-overlays" &&
+      document
+        .querySelector('#section-nav a[aria-current="location"]')
+        ?.getAttribute("href") === "#section-overlays",
+    undefined,
+    { timeout: 5000 }
+  )
+  await historyPage.getByRole("button", { name: "sera", exact: true }).click()
+  await historyPage
+    .getByRole("button", { name: "emerald", exact: true })
+    .click()
+  await historyPage.getByRole("button", { name: "dark", exact: true }).click()
+  const onSeraDark = await readHistoryState()
+  const seraDarkBg = await readHistoryPrimaryBg()
+  if (
+    onSeraDark.search !== `?preset=${seraCode}&mode=dark` ||
+    onSeraDark.hash !== "#section-overlays" ||
+    onSeraDark.presetAttr !== seraCode ||
+    !onSeraDark.hasDarkClass ||
+    onSeraDark.colorScheme !== "dark" ||
+    onSeraDark.currentHref !== "#section-overlays" ||
+    seraDarkBg === vegaLightBg
+  ) {
+    throw new Error(
+      `Expected Sera/Emerald dark on Overlays before Back, got ${JSON.stringify(onSeraDark)} bg=${seraDarkBg} (vegaLightBg=${vegaLightBg})`
+    )
+  }
+
+  // Back -> must restore Vega light, Forms current, rendered primary color, and Copy agent prompt output
+  await historyPage.goBack()
+  await historyPage.waitForFunction(
+    (code) =>
+      location.search === `?preset=${code}&mode=light` &&
+      location.hash === "#section-forms" &&
+      document
+        .querySelector("style[data-preset]")
+        ?.getAttribute("data-preset") === code &&
+      !document.documentElement.classList.contains("dark") &&
+      document
+        .querySelector('#section-nav a[aria-current="location"]')
+        ?.getAttribute("href") === "#section-forms",
+    vegaCode,
+    { timeout: 5000 }
+  )
+  const afterBack = await readHistoryState()
+  const bgAfterBack = await readHistoryPrimaryBg()
+  if (afterBack.colorScheme !== "light" || bgAfterBack !== vegaLightBg) {
+    throw new Error(
+      `Expected Back to restore Vega light scheme and primary color (${vegaLightBg}), got ${JSON.stringify(afterBack)} bg=${bgAfterBack}`
+    )
+  }
+  await historyPage.mouse.move(5, 5)
+  if ((await navLit(historyPage)) !== "Forms") {
+    throw new Error(
+      `Expected Back to rest highlight on Forms, got "${await navLit(historyPage)}"`
+    )
+  }
+  await historyPage.locator('[data-testid="copy-agent-prompt"]').click()
+  await historyPage
+    .locator('[data-testid="agent-prompt-confirmation"]')
+    .waitFor({ state: "visible", timeout: 5000 })
+  const backClipboard = await readClipboard(historyPage)
+  const expectedVegaPrompt = formatAgentPrompt({ preset: vegaCode })
+  if (backClipboard !== expectedVegaPrompt) {
+    throw new Error(
+      `R2-1 Back clipboard mismatch: got ${backClipboard.length} chars, expected Vega prompt (${expectedVegaPrompt.length} chars)`
+    )
+  }
+  const backConfirm =
+    (await historyPage
+      .locator('[data-testid="agent-prompt-confirmation"]')
+      .textContent()) ?? ""
+  const backStatus =
+    (await historyPage.locator('[data-testid="copy-status"]').textContent()) ??
+    ""
+  if (!backConfirm.includes(vegaCode) || !backStatus.includes(vegaCode)) {
+    throw new Error(
+      `Expected Back confirmation and live status to name ${vegaCode}, got confirm="${backConfirm}" status="${backStatus}"`
+    )
+  }
+
+  // Forward -> must restore Sera/Emerald dark, Overlays current, clear Vega copy confirmation, and copy Sera prompt
+  await historyPage.goForward()
+  await historyPage.waitForFunction(
+    (code) =>
+      location.search === `?preset=${code}&mode=dark` &&
+      location.hash === "#section-overlays" &&
+      document
+        .querySelector("style[data-preset]")
+        ?.getAttribute("data-preset") === code &&
+      document.documentElement.classList.contains("dark") &&
+      document
+        .querySelector('#section-nav a[aria-current="location"]')
+        ?.getAttribute("href") === "#section-overlays",
+    seraCode,
+    { timeout: 5000 }
+  )
+  const afterForward = await readHistoryState()
+  const bgAfterForward = await readHistoryPrimaryBg()
+  if (afterForward.colorScheme !== "dark" || bgAfterForward !== seraDarkBg) {
+    throw new Error(
+      `Expected Forward to restore Sera/Emerald dark scheme and primary color (${seraDarkBg}), got ${JSON.stringify(afterForward)} bg=${bgAfterForward}`
+    )
+  }
+  const staleConfirmVisible = await historyPage
+    .locator('[data-testid="agent-prompt-confirmation"]')
+    .isVisible()
+  const staleStatus =
+    (await historyPage.locator('[data-testid="copy-status"]').textContent()) ??
+    ""
+  if (staleConfirmVisible || staleStatus !== "") {
+    throw new Error(
+      `Expected Forward preset change to clear Vega copy confirmation and status, got visible=${String(staleConfirmVisible)} status="${staleStatus}"`
+    )
+  }
+  await historyPage.mouse.move(5, 5)
+  if ((await navLit(historyPage)) !== "Overlays") {
+    throw new Error(
+      `Expected Forward to rest highlight on Overlays, got "${await navLit(historyPage)}"`
+    )
+  }
+  await historyPage.locator('[data-testid="copy-agent-prompt"]').click()
+  await historyPage
+    .locator('[data-testid="agent-prompt-confirmation"]')
+    .waitFor({ state: "visible", timeout: 5000 })
+  const forwardClipboard = await readClipboard(historyPage)
+  const expectedSeraPrompt = formatAgentPrompt({ preset: seraCode })
+  if (forwardClipboard !== expectedSeraPrompt) {
+    throw new Error(
+      `R2-1 Forward clipboard mismatch: got ${forwardClipboard.length} chars, expected Sera prompt (${expectedSeraPrompt.length} chars)`
+    )
+  }
+  const forwardConfirm =
+    (await historyPage
+      .locator('[data-testid="agent-prompt-confirmation"]')
+      .textContent()) ?? ""
+  const forwardStatus =
+    (await historyPage.locator('[data-testid="copy-status"]').textContent()) ??
+    ""
+  if (!forwardConfirm.includes(seraCode) || !forwardStatus.includes(seraCode)) {
+    throw new Error(
+      `Expected Forward confirmation and live status to name ${seraCode}, got confirm="${forwardConfirm}" status="${forwardStatus}"`
     )
   }
   await historyCtx.close()

@@ -41,12 +41,15 @@ import {
   readSectionHash,
   SectionIdSchema
 } from "./specimens.ts"
+import type { SectionId } from "./specimens.ts"
 import {
   ACCENTS,
   auditFor,
   BASES,
   codeOf,
   RADII,
+  readCode,
+  readMode,
   rootCss,
   STYLES
 } from "./theme.ts"
@@ -94,6 +97,12 @@ const AppMessage = UiSchema.TaggedEnum({
   PickedRadius: { value: RadiusScaleSchema },
   PickedMode: { mode: ModeSchema },
   SelectedSection: { section: SectionIdSchema },
+  SyncedFromUrl: {
+    spec: SpecSchema,
+    mode: ModeSchema,
+    notice: Schema.NullOr(Schema.String),
+    section: SectionIdSchema
+  },
   ClickedCopy: {},
   ClickedCopyPrompt: {},
   FinishedCopy: {
@@ -255,17 +264,33 @@ const copyAnnouncement = (result: CopyResult | null): string => {
     : "Could not copy preset code to clipboard."
 }
 
-const sectionHashSubscription = Subscription.make(
-  "playground/section-hash",
+export const readUrlState = (
+  search: string,
+  hash: string
+): {
+  readonly spec: PresetSpec
+  readonly mode: Mode
+  readonly notice: string | null
+  readonly section: SectionId
+} => {
+  const params = new URLSearchParams(search)
+  const { spec, notice } = readCode(params.get("preset"))
+  const mode = readMode(params.get("mode"))
+  const section = readSectionHash(hash)
+  return { spec, mode, notice, section }
+}
+
+const urlHistorySubscription = Subscription.make(
+  "playground/url-history",
   Stream.callback<typeof AppMessage.Type>((queue) =>
     Effect.sync(() => {
       if (typeof window === "undefined") return undefined
       const sync = () => {
         Queue.offerUnsafe(
           queue,
-          AppMessage.SelectedSection({
-            section: readSectionHash(window.location.hash)
-          })
+          AppMessage.SyncedFromUrl(
+            readUrlState(window.location.search, window.location.hash)
+          )
         )
       }
       window.addEventListener("hashchange", sync)
@@ -375,6 +400,29 @@ export const App = Html.component({
         Command.asNoop(WriteUrl.make({ search: searchOf($.model.spec, mode) }))
       ),
     SelectedSection: ($, { section }) => $.evolve({ activeSection: section }),
+    SyncedFromUrl: ($, { spec, mode, notice, section }) => {
+      const copyInvalidated =
+        codeOf(spec) !== codeOf($.model.spec) || mode !== $.model.mode
+      if (
+        !copyInvalidated &&
+        notice === $.model.notice &&
+        section === $.model.activeSection
+      ) {
+        return $.model
+      }
+      return $.evolve({
+        spec,
+        mode,
+        notice,
+        activeSection: section,
+        ...(copyInvalidated
+          ? {
+              copyRequestId: $.model.copyRequestId + 1,
+              copyResult: null
+            }
+          : {})
+      })
+    },
     ClickedCopy: ($) => {
       const requestId = $.model.copyRequestId + 1
       return $.evolve({ copyRequestId: requestId, copyResult: null }).run(
@@ -461,7 +509,7 @@ export const App = Html.component({
     HtmlSubscription.onMediaQuery("(min-width: 64rem)", (desktop) =>
       AppMessage.ViewportChanged({ desktop })
     ),
-    sectionHashSubscription
+    urlHistorySubscription
   ],
   head: ({ model }) => [
     HtmlHead.htmlClass(model.mode === "dark" ? ["dark"] : []),

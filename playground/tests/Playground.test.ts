@@ -24,7 +24,7 @@ import { GlobalWindow } from "happy-dom"
 import { auditSpecimen, runLiveA11yAudit } from "../src/a11yRunner.ts"
 import { A11yAuditRunner } from "../src/a11yTypes.ts"
 import type { A11yReport } from "../src/a11yTypes.ts"
-import { App, ClipboardWriter } from "../src/App.ts"
+import { App, ClipboardWriter, readUrlState } from "../src/App.ts"
 import { Input } from "../src/components/ui/input.ts"
 import {
   AUDITED_SPECIMEN_IDS,
@@ -969,6 +969,219 @@ describe("preset playground", () => {
     }).pipe(Effect.scoped, Effect.provide(TestLayer))
 
     await Effect.runPromise(program)
+  })
+
+  it("reconciles preset, mode, notice, section, and in-flight copy state on history navigation (PR #48 R2-1)", async () => {
+    const seraSpec = {
+      ...DEFAULT_SPEC,
+      style: "sera",
+      accent: "emerald"
+    } as const
+    const seraCode = codeOf(seraSpec)
+    const vegaCode = codeOf(DEFAULT_SPEC)
+
+    expect(
+      readUrlState(`?preset=${seraCode}&mode=dark`, "#section-overlays")
+    ).toEqual({
+      spec: seraSpec,
+      mode: "dark",
+      notice: null,
+      section: "overlays"
+    })
+    const invalidParsed = readUrlState(
+      "?preset=v9-bogus&mode=light",
+      "#section-selection"
+    )
+    expect(invalidParsed.spec).toEqual(DEFAULT_SPEC)
+    expect(invalidParsed.mode).toBe("light")
+    expect(invalidParsed.section).toBe("selection")
+    expect(invalidParsed.notice).toContain("v9-bogus")
+
+    const win = new GlobalWindow({
+      url: `http://localhost/?preset=${seraCode}&mode=dark#section-overlays`
+    })
+    const prevWindow = Object.getOwnPropertyDescriptor(globalThis, "window")
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      writable: true,
+      value: win
+    })
+
+    try {
+      const program = Effect.gen(function* () {
+        const heldGate = yield* Deferred.make<void, string>()
+        const written: Array<string> = []
+        let holdFirst = true
+
+        const play = yield* HtmlPlay.make(
+          App,
+          readUrlState(win.location.search, win.location.hash)
+        ).pipe(
+          Effect.provideService(ClipboardWriter, (text) =>
+            Effect.sync(() => {
+              written.push(text)
+              const shouldHold = holdFirst
+              holdFirst = false
+              return shouldHold
+            }).pipe(
+              Effect.flatMap((shouldHold) =>
+                shouldHold ? Deferred.await(heldGate) : Effect.void
+              )
+            )
+          )
+        )
+
+        // Start a held copy while on Sera / Emerald dark #section-overlays
+        yield* play.click(Locator.testId("copy-agent-prompt"))
+        expect(written).toEqual([formatAgentPrompt({ preset: seraCode })])
+
+        // Simulate browser Back to Vega light #section-forms while copy is in flight
+        win.happyDOM.setURL(
+          `http://localhost/?preset=${vegaCode}&mode=light#section-forms`
+        )
+        win.dispatchEvent(new win.Event("popstate"))
+        yield* TestHost.settle
+
+        const styleAfterBack = findByTag(play.root.container, "style")
+        expect(styleAfterBack?.attrs["data-preset"]).toBe(vegaCode)
+        expect(play.root.head<HtmlHead.HtmlHead>().html.class).not.toContain(
+          "dark"
+        )
+        const navAfterBack = findByAttr(
+          play.root.container,
+          "id",
+          "section-nav"
+        )
+        if (navAfterBack === undefined) throw new Error("Expected #section-nav")
+        expect(
+          findByAttr(navAfterBack, "href", "#section-forms")?.attrs[
+            "aria-current"
+          ]
+        ).toBe("location")
+        expect(
+          findByAttr(navAfterBack, "href", "#section-overlays")?.attrs[
+            "aria-current"
+          ]
+        ).toBeUndefined()
+
+        // Resolving the held Sera copy after Back must be discarded
+        yield* Deferred.succeed(heldGate, undefined)
+        yield* TestHost.settle
+        expect(
+          findByAttr(
+            play.root.container,
+            "data-testid",
+            "agent-prompt-confirmation"
+          )
+        ).toBeUndefined()
+        const statusAfterStale = findByAttr(
+          play.root.container,
+          "data-testid",
+          "copy-status"
+        )
+        if (statusAfterStale === undefined) {
+          throw new Error("Expected copy-status live region")
+        }
+        expect(textContent(statusAfterStale)).toBe("")
+
+        // Clicking Copy agent prompt after Back copies the restored Vega preset
+        yield* play.click(Locator.testId("copy-agent-prompt"))
+        expect(written).toEqual([
+          formatAgentPrompt({ preset: seraCode }),
+          formatAgentPrompt({ preset: vegaCode })
+        ])
+        const vegaConfirm = findByAttr(
+          play.root.container,
+          "data-testid",
+          "agent-prompt-confirmation"
+        )
+        if (vegaConfirm === undefined) {
+          throw new Error("Expected confirmation for restored Vega preset")
+        }
+        expect(textContent(vegaConfirm)).toContain(vegaCode)
+
+        // Simulate browser Forward back to Sera / Emerald dark #section-overlays
+        win.happyDOM.setURL(
+          `http://localhost/?preset=${seraCode}&mode=dark#section-overlays`
+        )
+        win.dispatchEvent(new win.Event("popstate"))
+        yield* TestHost.settle
+
+        const styleAfterForward = findByTag(play.root.container, "style")
+        expect(styleAfterForward?.attrs["data-preset"]).toBe(seraCode)
+        expect(play.root.head<HtmlHead.HtmlHead>().html.class).toContain("dark")
+        const navAfterForward = findByAttr(
+          play.root.container,
+          "id",
+          "section-nav"
+        )
+        if (navAfterForward === undefined) {
+          throw new Error("Expected #section-nav")
+        }
+        expect(
+          findByAttr(navAfterForward, "href", "#section-overlays")?.attrs[
+            "aria-current"
+          ]
+        ).toBe("location")
+        // Copy confirmation from Vega must be cleared on Forward
+        expect(
+          findByAttr(
+            play.root.container,
+            "data-testid",
+            "agent-prompt-confirmation"
+          )
+        ).toBeUndefined()
+
+        // Clicking Copy agent prompt after Forward copies Sera / Emerald
+        yield* play.click(Locator.testId("copy-agent-prompt"))
+        expect(written).toEqual([
+          formatAgentPrompt({ preset: seraCode }),
+          formatAgentPrompt({ preset: vegaCode }),
+          formatAgentPrompt({ preset: seraCode })
+        ])
+
+        // History hashchange to an invalid preset restores fallback + notice + section
+        win.happyDOM.setURL(
+          "http://localhost/?preset=v9-bogus&mode=light#section-selection"
+        )
+        win.dispatchEvent(new win.Event("hashchange"))
+        yield* TestHost.settle
+
+        const styleAfterInvalid = findByTag(play.root.container, "style")
+        expect(styleAfterInvalid?.attrs["data-preset"]).toBe(vegaCode)
+        const noticeEl = findByAttr(
+          play.root.container,
+          "data-testid",
+          "url-notice"
+        )
+        if (noticeEl === undefined) {
+          throw new Error("Expected url-notice after invalid history URL")
+        }
+        expect(textContent(noticeEl)).toContain("v9-bogus")
+        const navAfterInvalid = findByAttr(
+          play.root.container,
+          "id",
+          "section-nav"
+        )
+        if (navAfterInvalid === undefined) {
+          throw new Error("Expected #section-nav")
+        }
+        expect(
+          findByAttr(navAfterInvalid, "href", "#section-selection")?.attrs[
+            "aria-current"
+          ]
+        ).toBe("location")
+      }).pipe(Effect.scoped, Effect.provide(TestLayer))
+
+      await Effect.runPromise(program)
+    } finally {
+      if (prevWindow === undefined) {
+        Reflect.deleteProperty(globalThis, "window")
+      } else {
+        Object.defineProperty(globalThis, "window", prevWindow)
+      }
+      await win.happyDOM.close()
+    }
   })
 
   it("passes checkServer SSR purity in light, dark, and invalid-URL fallback states", async () => {
