@@ -181,8 +181,7 @@ Version: \`${pkg.version}\` (generated from \`src/\` via \`bun run gen:docs\`; r
    - \`checkServer(Component, props)\` from \`effect-ui-extra/page\`
    - \`auditThemeContrast(themeContrastPairs(tokens))\` from \`effect-ui-extra/theme\`
 4. **Keep secrets redacted.** Use \`PasswordInput\` (\`Schema.Redacted\`) and \`PageObserver\`/\`PageHistory\` redaction so secrets never serialize into SSR state or undo logs.
-5. **Respect Effect 4 conventions.** Read \`node_modules/effect/AGENTS.md\` before editing Effect code. \`Stream.runCollect\` returns \`Array<A>\` directly, \`Queue.offerUnsafe(queue, value)\` is a module function, and forked test fibers that must register before \`TestHost.settle\` need \`{ startImmediately: true }\`.
-6. **Use Bun everywhere except the npm release job.** The release workflow's staging job (\`.github/workflows/release.yml\`) runs npm on Node, because \`bun publish\` 1.4.5 has no provenance or staging option. Everything else, packing included (\`bun run pack\`), stays on Bun.
+5. **Respect Effect 4 conventions.** Read \`node_modules/effect/AGENTS.md\` before editing Effect code. Forked test fibers that must register before \`TestHost.settle\` need \`{ startImmediately: true }\`.
 
 ## Subpath reference
 
