@@ -13,15 +13,17 @@ const OTHER_TOOL = "npm|npx|pnpm|yarn|node|tsx"
 const SHELL_COMMAND = new RegExp(
   [
     String.raw`(?:^|[;&|(\x60]|\s-[a-z]*c\s)\s*`,
-    String.raw`(?:(?:env|command|exec|sudo|time|xargs|if|then|else|do|while|until|!|\w+=\S+|-u\s+\w+|-i|--unset=\w+)\s+)*`,
+    String.raw`(?:(?:env|command|exec|sudo|time|xargs|if|then|else|do|while|until|!|\w+=(?:'[^']*'|"(?:\\.|[^"\\])*"|[^\s"';&|()]*)|-u\s+\w+|-i|--unset=\w+|--)\s+)*`,
     String.raw`["']?(?:[\w./-]+/)?(${OTHER_TOOL})["']?(?=$|[\s;&|)\x60])`,
-    String.raw`|\s#.*$|'[^']*'|"(?:\\.|[^"\\$\x60])*"`
+    String.raw`|\s#.*$|'[^']*'|"(?:\\.|[^"\\$\x60]|\$(?!\())*"`
   ].join(""),
   "g"
 )
-const SPAWN_ARRAY = new RegExp(`\\[\\s*["'\`](${OTHER_TOOL})["'\`]`, "g")
-const COMMAND_LITERAL =
-  /(?:\$(?=`)|\b(?:exec(?:File)?|spawn)(?:Sync)?\s*\(\s*)(["'`])([\s\S]*?)\1/g
+const SCRIPT_TOKEN =
+  /\/\/[^\n]*|\/\*[\s\S]*?\*\/|(["'`])((?:\\[\s\S]|(?!\1)[^\\])*)\1/g
+const PROCESS_ARGUMENT =
+  /(?<![\w$.])(?:(?:Bun|child_process|childProcess|cp)\.)?(?:exec(?:File)?|spawn)(?:Sync)?\s*\(\s*(?:\{\s*cmd\s*:\s*)?(?:\[\s*)?$/
+const RUN_ARGUMENT = /\brun\s*\(\s*\[\s*$/
 const SHEBANG = new RegExp(`^#!.*\\b(${OTHER_TOOL})\\b`)
 const FOREIGN_LOCKFILES = new Set([
   "package-lock.json",
@@ -97,18 +99,23 @@ const scriptHits = (file: string, text: string): ReadonlyArray<string> => {
   const hits =
     shebang === undefined ? [] : [`${file}:1: shebang runs ${shebang}; ${FIX}`]
   if (file.endsWith(".sh")) return [...hits, ...shellHits(file, text)]
-  const code = text
-    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "))
-    .replace(/(^|[^:])\/\/.*$/gm, "$1")
-  const location = (index: number) =>
-    `${file}:${code.slice(0, index).split("\n").length}`
-  for (const match of code.matchAll(COMMAND_LITERAL)) {
-    hits.push(...shellHits(location(match.index), match[2] ?? ""))
-  }
-  for (const match of code.matchAll(SPAWN_ARRAY)) {
-    const tool = match[1]
-    if (tool !== undefined)
-      hits.push(`${location(match.index)}: runs ${tool}; ${FIX}`)
+  let cursor = 0
+  for (const match of text.matchAll(SCRIPT_TOKEN)) {
+    const [token, quote, literal] = match
+    const prefix = text.slice(cursor, match.index)
+    cursor = match.index + token.length
+    if (literal === undefined) continue
+    const bunShell = quote === "`" && prefix.endsWith("$")
+    if (
+      !bunShell &&
+      !PROCESS_ARGUMENT.test(prefix) &&
+      !RUN_ARGUMENT.test(prefix)
+    )
+      continue
+    const start = text.slice(0, match.index).split("\n").length
+    const command = literal.replace(/\\(["'`])/g, "$1")
+    for (const [offset, line] of command.split("\n").entries())
+      hits.push(...shellHits(`${file}:${start + offset}`, line))
   }
   return hits
 }
@@ -208,6 +215,31 @@ describe("Bun-only tooling", () => {
       'version="$(yarn --version)"'
     ])
       expect(findNonBunTooling(file, command)).toHaveLength(1)
+  })
+
+  it.each([
+    [
+      "scripts/build.ts",
+      'for (const loader of ["tsx", "ts"] as const) new Bun.Transpiler({ loader })'
+    ],
+    ["scripts/build.ts", 'const tool = pkg.devDependencies["tsx"]'],
+    ["scripts/build.ts", 'const match = /^(tsx|jsx)$/.exec("tsx")'],
+    ["scripts/build.sh", 'echo "Bun && npm behave differently: $1"'],
+    ["scripts/build.sh", 'echo "Bun $BUN_VERSION; npm is not needed"']
+  ])("allows tool names used as data in %s: %s", (file, source) => {
+    expect(findNonBunTooling(file, source)).toEqual([])
+  })
+
+  it.each([
+    ["scripts/build.ts", 'child_process.exec("tsx build.ts")'],
+    ["scripts/build.ts", 'Bun.spawn({ cmd: ["tsx", "build.ts"] })'],
+    ["scripts/build.ts", 'execSync("cd \\"artifacts\\" && npm pack")'],
+    ["scripts/build.sh", 'echo "$1 $(npm --version)"'],
+    ["scripts/build.sh", "NODE_OPTIONS= npm pack"],
+    ["scripts/build.sh", 'NODE_OPTIONS="--conditions development" npm pack'],
+    ["scripts/build.sh", "command -- npm pack"]
+  ])("rejects tool names used as commands in %s: %s", (file, source) => {
+    expect(findNonBunTooling(file, source)).toHaveLength(1)
   })
 
   it("limits the staging exception to Node setup, the npm pin and stage publishing", () => {
