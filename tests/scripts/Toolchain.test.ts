@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test"
 import { Schema } from "effect"
 import { readFileSync, statSync } from "node:fs"
 import { basename, join, relative, resolve } from "node:path"
+import { runInNewContext } from "node:vm"
 import { createScanner, SyntaxKind } from "typescript/unstable/ast"
 
 const ROOT = resolve(import.meta.dir, "../..")
@@ -20,6 +21,12 @@ const SHELL_COMMAND = new RegExp(
   ].join(""),
   "g"
 )
+const CONTROL_KEYWORDS = new Set([
+  SyntaxKind.IfKeyword,
+  SyntaxKind.ForKeyword,
+  SyntaxKind.WhileKeyword,
+  SyntaxKind.WithKeyword
+])
 const EXPRESSION_END = new Set([
   SyntaxKind.Identifier,
   SyntaxKind.NumericLiteral,
@@ -28,7 +35,6 @@ const EXPRESSION_END = new Set([
   SyntaxKind.RegularExpressionLiteral,
   SyntaxKind.NoSubstitutionTemplateLiteral,
   SyntaxKind.TemplateTail,
-  SyntaxKind.CloseParenToken,
   SyntaxKind.CloseBracketToken,
   SyntaxKind.PlusPlusToken,
   SyntaxKind.MinusMinusToken
@@ -37,17 +43,24 @@ const EXPRESSION_END = new Set([
 function* scriptLiterals(text: string) {
   const scanner = createScanner(true, undefined, text)
   const templates: Array<{ depth: number; start: number }> = []
+  const controlParens: boolean[] = []
   let prefix = ""
   let depth = 0
-  let previous = SyntaxKind.Unknown
+  let afterDot = false
+  let expectControlParen = false
+  let canStartRegex = true
   while (true) {
     let kind = scanner.scan()
     if (kind === SyntaxKind.EndOfFile) return
     let start = scanner.getTokenStart()
+    // TypeScript 7 can return a zero-width private identifier for a bare #.
+    if (scanner.getTokenEnd() === start) {
+      scanner.resetTokenState(start + 1)
+      continue
+    }
     if (
-      (kind === SyntaxKind.SlashToken ||
-        kind === SyntaxKind.SlashEqualsToken) &&
-      !EXPRESSION_END.has(previous)
+      canStartRegex &&
+      (kind === SyntaxKind.SlashToken || kind === SyntaxKind.SlashEqualsToken)
     )
       kind = scanner.reScanSlashToken()
     if (kind === SyntaxKind.OpenBraceToken) depth++
@@ -62,7 +75,18 @@ function* scriptLiterals(text: string) {
         }
       } else depth--
     }
-    previous = kind
+    // A control header opens a statement; a call or grouping ends an expression.
+    if (kind === SyntaxKind.OpenParenToken)
+      controlParens.push(expectControlParen)
+    canStartRegex =
+      kind === SyntaxKind.CloseParenToken
+        ? controlParens.pop() === true
+        : !EXPRESSION_END.has(kind)
+    expectControlParen =
+      (!afterDot && CONTROL_KEYWORDS.has(kind)) ||
+      (expectControlParen && kind === SyntaxKind.AwaitKeyword)
+    afterDot =
+      kind === SyntaxKind.DotToken || kind === SyntaxKind.QuestionDotToken
     if (templates.length > 0) continue
     if (
       kind === SyntaxKind.StringLiteral ||
@@ -250,6 +274,55 @@ describe("Bun-only tooling", () => {
       ].join("\n")
       expect(findNonBunTooling(file, script)).toEqual([
         `${file}:3: runs npm; ${FIX}`
+      ])
+    }
+  )
+
+  it("finishes scanning heading patterns and continues past an incomplete private name", () => {
+    const file = "scripts/headings.ts"
+    // Bun's test timeout cannot interrupt a synchronous loop. Only the fixed
+    // callback invocation runs in the VM; the fixture stays text.
+    const scan = (text: string): unknown =>
+      runInNewContext(
+        "check()",
+        { check: () => findNonBunTooling(file, text) },
+        { timeout: 1000 }
+      )
+    expect(
+      scan("if (line) /^# (.+)$/.exec(line)?.forEach(console.log)")
+    ).toEqual([])
+    expect(scan("for (const line of lines) /^# (.+)$/.test(line)")).toEqual([])
+    expect(scan('#\nexecSync("npm pack")')).toEqual([
+      `${file}:2: runs npm; ${FIX}`
+    ])
+  })
+
+  it.each([
+    "if (line) /bunx [^`\\n]*/g.exec(line)?.forEach(console.log)",
+    "if (line) { /bunx [^`\\n]*/g.exec(line)?.forEach(console.log) }",
+    "for (const line of lines.filter(Boolean)) /[^`]+/.exec(line)",
+    "for await (const line of lines) /[^`]+/.exec(line)",
+    "while (next(line)) /[^`]+/.exec(line)"
+  ])("recognizes commands after a control statement: %s", (statement) => {
+    const file = "scripts/headings.ts"
+    const script = [
+      'import { execSync } from "node:child_process"',
+      "const line = Bun.argv[2]",
+      statement,
+      'execSync("npm pack")'
+    ].join("\n")
+    expect(findNonBunTooling(file, script)).toEqual([
+      `${file}:4: runs npm; ${FIX}`
+    ])
+  })
+
+  it.each(["count()", "(total + 1)", "counts.for(line)", "counts?.if(line)"])(
+    "keeps division after %s",
+    (value) => {
+      const file = "scripts/pack.ts"
+      const script = `const ratio = ${value} / execSync("npm pack").length`
+      expect(findNonBunTooling(file, script)).toEqual([
+        `${file}:1: runs npm; ${FIX}`
       ])
     }
   )
