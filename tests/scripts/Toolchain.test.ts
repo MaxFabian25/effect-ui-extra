@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test"
 import { Schema } from "effect"
 import { readFileSync, statSync } from "node:fs"
 import { basename, join, relative, resolve } from "node:path"
+import { createScanner, SyntaxKind } from "typescript/unstable/ast"
 
 const ROOT = resolve(import.meta.dir, "../..")
 const SELF = relative(ROOT, import.meta.path)
@@ -19,8 +20,63 @@ const SHELL_COMMAND = new RegExp(
   ].join(""),
   "g"
 )
-const SCRIPT_TOKEN =
-  /\/\/[^\n]*|\/\*[\s\S]*?\*\/|(["'`])((?:\\[\s\S]|(?!\1)[^\\])*)\1/g
+const EXPRESSION_END = new Set([
+  SyntaxKind.Identifier,
+  SyntaxKind.NumericLiteral,
+  SyntaxKind.BigIntLiteral,
+  SyntaxKind.StringLiteral,
+  SyntaxKind.RegularExpressionLiteral,
+  SyntaxKind.NoSubstitutionTemplateLiteral,
+  SyntaxKind.TemplateTail,
+  SyntaxKind.CloseParenToken,
+  SyntaxKind.CloseBracketToken,
+  SyntaxKind.PlusPlusToken,
+  SyntaxKind.MinusMinusToken
+])
+
+function* scriptLiterals(text: string) {
+  const scanner = createScanner(true, undefined, text)
+  const templates: Array<{ depth: number; start: number }> = []
+  let prefix = ""
+  let depth = 0
+  let previous = SyntaxKind.Unknown
+  while (true) {
+    let kind = scanner.scan()
+    if (kind === SyntaxKind.EndOfFile) return
+    let start = scanner.getTokenStart()
+    if (
+      (kind === SyntaxKind.SlashToken ||
+        kind === SyntaxKind.SlashEqualsToken) &&
+      !EXPRESSION_END.has(previous)
+    )
+      kind = scanner.reScanSlashToken()
+    if (kind === SyntaxKind.OpenBraceToken) depth++
+    if (kind === SyntaxKind.TemplateHead) templates.push({ depth, start })
+    if (kind === SyntaxKind.CloseBraceToken) {
+      const template = templates.at(-1)
+      if (template?.depth === depth) {
+        kind = scanner.reScanTemplateToken(true)
+        if (kind === SyntaxKind.TemplateTail) {
+          templates.pop()
+          start = template.start
+        }
+      } else depth--
+    }
+    previous = kind
+    if (templates.length > 0) continue
+    if (
+      kind === SyntaxKind.StringLiteral ||
+      kind === SyntaxKind.NoSubstitutionTemplateLiteral ||
+      kind === SyntaxKind.TemplateTail
+    ) {
+      yield { start, end: scanner.getTokenEnd(), prefix }
+      prefix = ""
+    } else {
+      if (scanner.getTokenFullStart() < start) prefix += " "
+      prefix += scanner.getTokenText()
+    }
+  }
+}
 const PROCESS_ARGUMENT =
   /(?<![\w$.])(?:(?:Bun|child_process|childProcess|cp)\.)?(?:exec(?:File)?|spawn)(?:Sync)?\s*\(\s*(?:\{\s*cmd\s*:\s*)?(?:\[\s*)?$/
 const RUN_ARGUMENT = /\brun\s*\(\s*\[\s*$/
@@ -99,20 +155,16 @@ const scriptHits = (file: string, text: string): ReadonlyArray<string> => {
   const hits =
     shebang === undefined ? [] : [`${file}:1: shebang runs ${shebang}; ${FIX}`]
   if (file.endsWith(".sh")) return [...hits, ...shellHits(file, text)]
-  let cursor = 0
-  for (const match of text.matchAll(SCRIPT_TOKEN)) {
-    const [token, quote, literal] = match
-    const prefix = text.slice(cursor, match.index)
-    cursor = match.index + token.length
-    if (literal === undefined) continue
-    const bunShell = quote === "`" && prefix.endsWith("$")
+  for (const { start: index, end, prefix } of scriptLiterals(text)) {
+    const bunShell = text[index] === "`" && prefix.endsWith("$")
     if (
       !bunShell &&
       !PROCESS_ARGUMENT.test(prefix) &&
       !RUN_ARGUMENT.test(prefix)
     )
       continue
-    const start = text.slice(0, match.index).split("\n").length
+    const start = text.slice(0, index).split("\n").length
+    const literal = text.slice(index + 1, end - 1)
     const command = literal.replace(/\\(["'`])/g, "$1")
     for (const [offset, line] of command.split("\n").entries())
       hits.push(...shellHits(`${file}:${start + offset}`, line))
@@ -178,6 +230,29 @@ describe("Bun-only tooling", () => {
     expect(hits).toHaveLength(1)
     expect(hits[0]).toContain("use bun or bunx")
   })
+
+  it.each([
+    'Bun.spawnSync(["npm", "pack"])',
+    "$`cd artifacts && npm pack`",
+    'execSync("npm pack")',
+    'spawnSync("npm", ["pack"])'
+  ])(
+    "recognizes %s after a regular expression containing a backtick",
+    (command) => {
+      const file = "tests/presets/Prompt.test.ts"
+      const script = [
+        "const commands = [...text.matchAll(/bunx [^`\\n]*/g)]",
+        "/** Runs each printed `bunx` line. */",
+        command,
+        "const message = `Import ${uiDir}/theme.css`",
+        "// execSync(",
+        '"npm pack"'
+      ].join("\n")
+      expect(findNonBunTooling(file, script)).toEqual([
+        `${file}:3: runs npm; ${FIX}`
+      ])
+    }
+  )
 
   it("reports the original line after comments without treating examples as commands", () => {
     const script = [
