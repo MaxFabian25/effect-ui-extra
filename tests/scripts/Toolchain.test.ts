@@ -1,21 +1,28 @@
 import { describe, expect, it } from "bun:test"
 import { Schema } from "effect"
-import { existsSync, readFileSync } from "node:fs"
+import { readFileSync, statSync } from "node:fs"
 import { basename, join, relative, resolve } from "node:path"
 
 const ROOT = resolve(import.meta.dir, "../..")
 const SELF = relative(ROOT, import.meta.path)
 
 const FIX =
-  "use bun or bunx instead; only the stage job in .github/workflows/release.yml runs npm on Node, because bun publish 1.4.5 cannot stage or add provenance"
+  "use bun or bunx instead; only release.yml's stage job may set up Node, pin npm and stage a tarball because bun publish 1.4.5 lacks staging and provenance"
 
-const OTHER_TOOL = "npm|npx|pnpm|yarn|node"
+const OTHER_TOOL = "npm|npx|pnpm|yarn|node|tsx"
 const SHELL_COMMAND = new RegExp(
-  `(?:^|[\\s;&|(\`"'])(${OTHER_TOOL})(?=$|[\\s;&|)\`"'])`
+  [
+    String.raw`(?:^|[;&|(\x60]|\s-[a-z]*c\s)\s*`,
+    String.raw`(?:(?:env|command|exec|sudo|time|xargs|if|then|else|do|while|until|!|\w+=\S+|-u\s+\w+|-i|--unset=\w+)\s+)*`,
+    String.raw`["']?(?:[\w./-]+/)?(${OTHER_TOOL})["']?(?=$|[\s;&|)\x60])`,
+    String.raw`|\s#.*$|'[^']*'|"(?:\\.|[^"\\$\x60])*"`
+  ].join(""),
+  "g"
 )
-const SPAWN_ARRAY = new RegExp(`\\[\\s*["'\`](${OTHER_TOOL})["'\`]`)
-const BUN_SHELL = new RegExp(`\\$\`\\s*(${OTHER_TOOL})\\b`)
-const SHEBANG = /^#!.*\b(node|npx)\b/
+const SPAWN_ARRAY = new RegExp(`\\[\\s*["'\`](${OTHER_TOOL})["'\`]`, "g")
+const COMMAND_LITERAL =
+  /(?:\$(?=`)|\b(?:exec(?:File)?|spawn)(?:Sync)?\s*\(\s*)(["'`])([\s\S]*?)\1/g
+const SHEBANG = new RegExp(`^#!.*\\b(${OTHER_TOOL})\\b`)
 const FOREIGN_LOCKFILES = new Set([
   "package-lock.json",
   "npm-shrinkwrap.json",
@@ -23,13 +30,15 @@ const FOREIGN_LOCKFILES = new Set([
   "pnpm-lock.yaml"
 ])
 const RELEASE_WORKFLOW = ".github/workflows/release.yml"
+const NPM_PIN = /^npm install --global npm@\d+\.\d+\.\d+$/
+const STAGE_PUBLISH =
+  /^npm stage publish (?:"\.\/\$TARBALL"|[a-zA-Z0-9._-]+\.tgz)(?: --access public)?$/
 
 const decodeRecord = Schema.decodeUnknownSync(
   Schema.Record(Schema.String, Schema.Unknown),
   { onExcessProperty: "error" }
 )
 
-/** Every string leaf with the key that holds it, skipping the npm release job. */
 const stringLeaves = (
   value: unknown,
   path: ReadonlyArray<string>
@@ -41,27 +50,39 @@ const stringLeaves = (
   )
 }
 
-const shellHits = (where: string, text: string): ReadonlyArray<string> =>
+const shellHits = (
+  where: string,
+  text: string,
+  staging = false
+): ReadonlyArray<string> =>
   text.split("\n").flatMap((line) => {
-    const tool = SHELL_COMMAND.exec(line)?.[1]
-    return tool === undefined ? [] : [`${where}: runs ${tool}; ${FIX}`]
+    const command = line.trim()
+    if (command.startsWith("#")) return []
+    if (staging && (NPM_PIN.test(command) || STAGE_PUBLISH.test(command)))
+      return []
+    for (const [, tool] of line.matchAll(SHELL_COMMAND)) {
+      if (tool !== undefined) return [`${where}: runs ${tool}; ${FIX}`]
+    }
+    return []
   })
 
 const workflowHits = (file: string, text: string): ReadonlyArray<string> =>
   stringLeaves(decodeRecord(Bun.YAML.parse(text)), []).flatMap(
     ([path, value]) => {
       const where = `${file} (${path.join(".")})`
-      if (
+      const staging =
         file === RELEASE_WORKFLOW &&
         path[0] === "jobs" &&
-        path[1] === "stage"
-      )
-        return []
+        path[1] === "stage" &&
+        path[2] === "steps" &&
+        path.length === 5
       const key = path.at(-1)
-      if (key === "uses" && value.startsWith("actions/setup-node@"))
+      if (key === "uses" && /^pnpm\/action-setup@/i.test(value))
+        return [`${where}: sets up pnpm; ${FIX}`]
+      if (key === "uses" && !staging && /^actions\/setup-node@/i.test(value))
         return [`${where}: sets up Node; ${FIX}`]
       return key === "run" || key === "test-command"
-        ? shellHits(where, value)
+        ? shellHits(where, value, staging && key === "run")
         : []
     }
   )
@@ -73,20 +94,23 @@ const manifestHits = (file: string, text: string): ReadonlyArray<string> =>
 
 const scriptHits = (file: string, text: string): ReadonlyArray<string> => {
   const shebang = SHEBANG.exec(text.split("\n")[0] ?? "")?.[1]
+  const hits =
+    shebang === undefined ? [] : [`${file}:1: shebang runs ${shebang}; ${FIX}`]
+  if (file.endsWith(".sh")) return [...hits, ...shellHits(file, text)]
   const code = text
-    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "))
     .replace(/(^|[^:])\/\/.*$/gm, "$1")
-  return [
-    ...(shebang === undefined
-      ? []
-      : [`${file}:1: shebang runs ${shebang}; ${FIX}`]),
-    ...code.split("\n").flatMap((line, i) => {
-      const tool = (SPAWN_ARRAY.exec(line) ?? BUN_SHELL.exec(line))?.[1]
-      return tool === undefined
-        ? []
-        : [`${file}:${i + 1}: runs ${tool}; ${FIX}`]
-    })
-  ]
+  const location = (index: number) =>
+    `${file}:${code.slice(0, index).split("\n").length}`
+  for (const match of code.matchAll(COMMAND_LITERAL)) {
+    hits.push(...shellHits(location(match.index), match[2] ?? ""))
+  }
+  for (const match of code.matchAll(SPAWN_ARRAY)) {
+    const tool = match[1]
+    if (tool !== undefined)
+      hits.push(`${location(match.index)}: runs ${tool}; ${FIX}`)
+  }
+  return hits
 }
 
 /** Finds repository tooling that runs something other than Bun. */
@@ -96,27 +120,119 @@ const findNonBunTooling = (
 ): ReadonlyArray<string> => {
   if (FOREIGN_LOCKFILES.has(basename(file)))
     return [`${file}: lockfile of another package manager; ${FIX}`]
-  if (/^\.github\/workflows\/[^/]+\.ya?ml$/.test(file))
+  if (
+    /^\.github\/(?:workflows\/[^/]+|actions\/(?:.*\/)?action)\.ya?ml$/.test(
+      file
+    )
+  )
     return workflowHits(file, text)
+  if (file.endsWith(".sh")) return scriptHits(file, text)
   if (basename(file) === "package.json") return manifestHits(file, text)
   if (/\.(?:[cm]?[jt]s)$/.test(file) && !/^(?:playground\/)?src\//.test(file))
     return scriptHits(file, text)
   return []
 }
 
-const repositoryFiles = (): ReadonlyArray<string> =>
-  Bun.spawnSync(
-    ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+const repositoryFiles = (): ReadonlyArray<string> => {
+  const files = Bun.spawnSync(
+    ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
     { cwd: ROOT }
   )
-    .stdout.toString()
-    .split("\n")
+  if (files.exitCode !== 0)
+    throw new Error(`git ls-files: ${files.stderr.toString()}`)
+  return files.stdout
+    .toString()
+    .split("\0")
     .filter(
-      (file) => file.length > 0 && file !== SELF && existsSync(join(ROOT, file))
+      (file) =>
+        file.length > 0 &&
+        file !== SELF &&
+        statSync(join(ROOT, file), { throwIfNoEntry: false })?.isFile()
     )
+}
 
 describe("Bun-only tooling", () => {
-  it("runs every script, workflow step and package manager on Bun outside the npm release job", () => {
+  it.each([
+    ["scripts/pack.ts", 'execSync("npm pack")'],
+    ["scripts/pack.ts", 'spawnSync("npm", ["pack"])'],
+    ["scripts/pack.ts", 'Bun.spawnSync([\n  "npm", "pack"\n])'],
+    ["scripts/pack.ts", 'execFile(\n  "npm", ["pack"])'],
+    ["scripts/pack.ts", "$`cd artifacts && npm pack`"],
+    ["scripts/pack.ts", "Bun.$`npx tsc`"],
+    ["scripts/build.js", "#!/usr/bin/env node"],
+    ["scripts/build.sh", "#!/usr/bin/env node"],
+    ["scripts/release.sh", "#!/bin/sh\ncd artifacts && npm pack"],
+    ["package.json", '{"scripts":{"gen:docs":"tsx scripts/gen-docs.ts"}}'],
+    [".github/workflows/ci.yml", "steps:\n  - uses: actions/setup-node@v6"],
+    [".github/workflows/ci.yml", "steps:\n  - uses: pnpm/action-setup@v4"],
+    [".github/actions/setup/action.yml", "runs:\n  steps:\n    - run: npm ci"]
+  ])("rejects foreign tooling in %s: %s", (file, source) => {
+    const hits = findNonBunTooling(file, source)
+    expect(hits).toHaveLength(1)
+    expect(hits[0]).toContain("use bun or bunx")
+  })
+
+  it("reports the original line after comments without treating examples as commands", () => {
+    const script = [
+      "/* release example:",
+      "execSync('npm pack') */",
+      'run(["npm", "pack"], ROOT)'
+    ].join("\n")
+    expect(findNonBunTooling("scripts/pack.ts", script)).toEqual([
+      `scripts/pack.ts:3: runs npm; ${FIX}`
+    ])
+    expect(
+      findNonBunTooling("scripts/pack.sh", "# npm pack\nbun run pack")
+    ).toEqual([])
+    expect(
+      findNonBunTooling("scripts/pack.ts", 'execSync("bun run pack")')
+    ).toEqual([])
+  })
+
+  it("distinguishes shell commands from messages, package names and build targets", () => {
+    const file = "scripts/build.sh"
+    const lines = [
+      'echo "do not run npm pack"',
+      'echo "Bun && npm behave differently"',
+      "bun build index.ts --target node",
+      "bun add --dev tsx",
+      "bun run check # npm pack"
+    ]
+    expect(findNonBunTooling(file, lines.join("\n"))).toEqual([])
+    for (const command of [
+      "CI=true npm pack",
+      "env -u NODE_ENV npm pack",
+      'echo "checking" && npx tsc',
+      "exec /usr/bin/node index.js",
+      "sh -c 'pnpm test'",
+      'version="$(yarn --version)"'
+    ])
+      expect(findNonBunTooling(file, command)).toHaveLength(1)
+  })
+
+  it("limits the staging exception to Node setup, the npm pin and stage publishing", () => {
+    const stage = (step: string) =>
+      findNonBunTooling(
+        RELEASE_WORKFLOW,
+        `jobs:\n  stage:\n    steps:\n      - ${step}`
+      )
+    for (const step of [
+      "uses: actions/setup-node@v6",
+      "run: npm install --global npm@11.15.0",
+      'run: npm stage publish "./$TARBALL" --access public'
+    ])
+      expect(stage(step)).toEqual([])
+    for (const step of [
+      "uses: pnpm/action-setup@v4",
+      "run: npm pack",
+      "run: npm stage publish x.tgz && npm pack",
+      "run: |\n          npm stage publish x.tgz\n          npm pack",
+      "run: npm install --global npm@11.15.0 && node release.js"
+    ])
+      expect(stage(step)).toHaveLength(1)
+  })
+
+  it("keeps repository tooling on Bun except for the npm staging steps", () => {
     const files = repositoryFiles()
     expect(files).toContain(RELEASE_WORKFLOW)
     const hits = files.flatMap((file) =>
