@@ -90,9 +90,15 @@ export const TriggerMenuEvents = UiSchema.TaggedEnum({
 })
 export type TriggerMenuEvents = typeof TriggerMenuEvents.Type
 
+const TriggerChoice = Schema.Struct({
+  trigger: Schema.String,
+  query: Schema.String,
+  value: Schema.String
+})
+
 const TriggerMenuMsg = UiSchema.TaggedEnum({
   InputEdited: { value: Schema.String, caret: Schema.Finite },
-  MovedActive: { index: Schema.Finite },
+  MovedActive: { choice: TriggerChoice },
   Dismissed: {},
   PickedSuggestion: { value: Schema.String }
 })
@@ -105,19 +111,19 @@ export const TriggerMenu = Html.component({
   name: "TriggerMenu",
   props: TriggerMenuProps,
   model: Schema.Struct({
-    activeIndex: Schema.Finite,
+    choice: Schema.NullOr(TriggerChoice),
     dismissedAt: Schema.NullOr(Schema.Finite)
   }),
   message: TriggerMenuMsg,
   events: TriggerMenuEvents
 }).make({
-  init: () => ({ activeIndex: 0, dismissedAt: null }),
+  init: () => ({ choice: null, dismissedAt: null }),
   update: {
     InputEdited: ($, { caret, value }) =>
-      $.evolve({ activeIndex: 0, dismissedAt: null }).emit(
+      $.evolve({ choice: null, dismissedAt: null }).emit(
         TriggerMenuEvents.TextChanged({ text: value, caret })
       ),
-    MovedActive: ($, { index }) => $.evolve({ activeIndex: index }),
+    MovedActive: ($, { choice }) => $.evolve({ choice }),
     Dismissed: ($) => $.evolve({ dismissedAt: $.props.caret }),
     PickedSuggestion: ($, { value }) => {
       const match = detectTrigger(
@@ -130,7 +136,7 @@ export const TriggerMenu = Html.component({
       if (item === undefined) return $.model
       const replacement = item.insertText ?? `${match.trigger}${item.value}`
       const applied = applyTriggerSelection($.props.text, match, replacement)
-      return $.evolve({ activeIndex: 0, dismissedAt: null }).emit(
+      return $.evolve({ choice: null, dismissedAt: null }).emit(
         TriggerMenuEvents.SuggestionApplied({
           trigger: match.trigger,
           value: item.value,
@@ -149,12 +155,14 @@ export const TriggerMenu = Html.component({
     const filtered = isOpen
       ? fuzzyFilter(p.suggestions, match.query, (s) => `${s.label} ${s.value}`)
       : []
-    const clampedIndex =
-      filtered.length === 0
-        ? -1
-        : Math.min(filtered.length - 1, Math.max(0, model.activeIndex))
-    const activeItem =
-      clampedIndex >= 0 ? filtered[clampedIndex]?.item : undefined
+    const { choice } = model
+    const activeIndex =
+      choice !== null &&
+      choice.trigger === match?.trigger &&
+      choice.query === match.query
+        ? filtered.findIndex(({ item }) => item.value === choice.value)
+        : 0
+    const activeItem = filtered[activeIndex]?.item
     const listId = `${prefix}-listbox`
 
     const showList = isOpen && filtered.length > 0
@@ -187,12 +195,19 @@ export const TriggerMenu = Html.component({
             if (composing) return undefined
             if (!showList) return undefined
             if (key === "ArrowDown" || key === "ArrowUp") {
+              const next = ListNavigation.step(
+                activeIndex,
+                filtered.length - 1,
+                key === "ArrowDown" ? 1 : -1
+              )
+              const item = filtered[next]?.item
+              if (item === undefined) return undefined
               return TriggerMenuMsg.MovedActive({
-                index: ListNavigation.step(
-                  clampedIndex,
-                  filtered.length - 1,
-                  key === "ArrowDown" ? 1 : -1
-                )
+                choice: {
+                  trigger: match.trigger,
+                  query: match.query,
+                  value: item.value
+                }
               })
             }
             if (key === "Enter" && activeItem !== undefined) {
@@ -221,7 +236,7 @@ export const TriggerMenu = Html.component({
                   .attrs({
                     id: `${prefix}-opt-${safeIdToken(item.value)}`,
                     role: "option",
-                    "aria-selected": idx === clampedIndex ? "true" : "false"
+                    "aria-selected": idx === activeIndex ? "true" : "false"
                   })
                   .on("click", () =>
                     TriggerMenuMsg.PickedSuggestion({ value: item.value })

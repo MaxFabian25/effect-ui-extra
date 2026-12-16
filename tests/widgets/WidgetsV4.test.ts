@@ -1,7 +1,7 @@
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "bun:test"
 import { Duration, Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
@@ -275,7 +275,9 @@ describe("ImageCropper widget and pure crop math", () => {
 })
 
 describe("Timeline widget", () => {
-  it("renders ordered steps, moves selection with keyboard, and passes a11y + SSR", () =>
+  const currentStep = Locator.attr("aria-current", "step")
+
+  it("keeps the live step current while the reader inspects other steps", () =>
     runPlay(
       Effect.gen(function* () {
         yield* checkServer(TimelineHost, {})
@@ -292,10 +294,82 @@ describe("Timeline widget", () => {
             yield* play.keydown(buildBtn, "ArrowDown")
             const shipBtn = HtmlLocator.role("button", { name: "Ship (09:05)" })
             yield* play.expect(shipBtn).toHaveAttribute("tabindex", "0")
-            yield* play.expect(shipBtn).toHaveAttribute("aria-current", "step")
+            yield* play.expect(currentStep).toHaveCount(1)
+            yield* play.expect(buildBtn).toHaveAttributes({
+              "aria-current": "step",
+              tabindex: "-1"
+            })
+            yield* play.keydown(shipBtn, "Home")
+            const planBtn = HtmlLocator.role("button", { name: "Plan (09:00)" })
+            yield* play.expect(planBtn).toHaveAttribute("tabindex", "0")
+            yield* play.expect(currentStep).toHaveCount(1)
+            yield* play.expect(buildBtn).toHaveAttribute("aria-current", "step")
           })
         )
       })
+    ))
+
+  it("uses the chosen step when the caller provides no statuses", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Timeline, {
+            label: "Preview",
+            selectable: true,
+            items: [
+              { id: "build", title: "Build" },
+              { id: "ship", title: "Ship" }
+            ]
+          })
+          yield* play.expect(currentStep).toBeAbsent()
+          yield* play.keydown(
+            HtmlLocator.role("button", { name: "Build" }),
+            "ArrowDown"
+          )
+          yield* play.expect(currentStep).toHaveText("Ship")
+          yield* play
+            .expect(Locator.attr("data-status", "current"))
+            .toHaveText("Ship")
+        })
+      )
+    ))
+
+  it("keeps one current marker on a read-only timeline", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Timeline, {
+            label: "Run",
+            activeId: "plan",
+            items: [
+              { id: "plan", title: "Plan" },
+              { id: "build", title: "Build", status: "current" }
+            ]
+          })
+          yield* play.expect(currentStep).toHaveText("Build")
+          yield* play
+            .expect(Locator.attr("data-status", "current"))
+            .toHaveText("Build")
+        })
+      )
+    ))
+
+  it("does not turn a finished step into a live one on selection", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Timeline, {
+            label: "Run",
+            selectable: true,
+            items: [{ id: "plan", title: "Plan", status: "completed" }]
+          })
+          yield* play.click(HtmlLocator.role("button", { name: "Plan" }))
+          yield* play.expect(currentStep).toBeAbsent()
+          yield* play
+            .expect(Locator.attr("data-status", "completed"))
+            .toHaveText("Plan")
+        })
+      )
     ))
 })
 

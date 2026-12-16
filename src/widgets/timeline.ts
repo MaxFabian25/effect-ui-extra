@@ -46,7 +46,9 @@ const itemRef = (id: string) => Html.ref(`TimelineItem[${id}]`, "button")
  * Accessible ordered Timeline widget supporting vertical or horizontal
  * orientation, RTL horizontal arrow reversal, semantic step statuses
  * (`completed`, `current`, `upcoming`, `error`), `aria-current="step"`, and
- * optional keyboard-navigable selection.
+ * optional keyboard-navigable selection. An explicit current step stays
+ * current while the reader inspects other steps. Otherwise, selection
+ * supplies the current state only for a step without a status.
  */
 export const Timeline = Html.component({
   name: "Timeline",
@@ -68,10 +70,11 @@ export const Timeline = Html.component({
     const orientation = p.orientation ?? "vertical"
     const activeId = p.activeId ?? model.activeId
     const selectable = p.selectable ?? false
-    const focusStopId =
-      activeId !== null && p.items.some((item) => item.id === activeId)
-        ? activeId
-        : (p.items[0]?.id ?? null)
+    const activeItem = p.items.find((item) => item.id === activeId)
+    const focusStopId = activeItem?.id ?? p.items[0]?.id
+    const currentItem =
+      p.items.find((item) => item.status === "current") ??
+      (activeItem?.status === undefined ? activeItem : undefined)
 
     return h.ol
       .attrs({
@@ -83,9 +86,8 @@ export const Timeline = Html.component({
       })
       .children(
         ...p.items.map((item, idx) => {
-          const status =
-            item.status ?? (item.id === activeId ? "current" : "upcoming")
-          const isCurrent = item.id === activeId || status === "current"
+          const isCurrent = item === currentItem
+          const status = item.status ?? (isCurrent ? "current" : "upcoming")
 
           const contentNodes = [
             h.span.attrs({ "data-timeline-marker": "", "aria-hidden": "true" }),

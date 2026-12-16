@@ -1,7 +1,7 @@
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "bun:test"
 import { Duration, Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
@@ -30,7 +30,8 @@ import {
   SegmentedControl,
   TokenInput,
   toggleTreeNodeCheck,
-  TriggerMenu
+  TriggerMenu,
+  TriggerMenuEvents
 } from "../../src/widgets/index.js"
 import type { TreeNode } from "../../src/widgets/index.js"
 
@@ -401,6 +402,98 @@ const TriggerHost = Html.component({
 })
 
 describe("TriggerMenu and caret parser", () => {
+  const apple = { value: "apple", label: "Apple" }
+  const banana = { value: "banana", label: "Banana" }
+  const cherry = { value: "cherry", label: "Cherry" }
+  const mentions = {
+    label: "Mentions",
+    text: "@",
+    caret: 1,
+    suggestions: [apple, banana, cherry]
+  }
+  const box = HtmlLocator.role("combobox", { name: "Mentions" })
+  const selected = Locator.attr("aria-selected", "true")
+  const appliedApple = TriggerMenuEvents.SuggestionApplied({
+    trigger: "@",
+    value: "apple",
+    text: "@apple ",
+    caret: 7
+  })
+
+  it("keeps the keyboard choice when suggestions reorder for the same query", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(TriggerMenu, mentions)
+          yield* play.keydown(box, "ArrowDown")
+          yield* play.keydown(box, "ArrowDown")
+          yield* play.expect(selected).toHaveText("Cherry")
+
+          play.root.setProps({
+            ...mentions,
+            suggestions: [{ ...cherry, insertText: "@pie" }, apple, banana]
+          })
+          yield* play.expect(selected).toHaveText("Cherry")
+          const id = Locator.get(play.root.container, selected).attrs?.id
+          expect(id).toBeString()
+          yield* play.expect(box).toHaveAttribute("aria-activedescendant", id)
+          yield* play.keydown(box, "Enter")
+          expect(play.root.emitted).toEqual([
+            TriggerMenuEvents.SuggestionApplied({
+              trigger: "@",
+              value: "cherry",
+              text: "@pie ",
+              caret: 5
+            })
+          ])
+        })
+      )
+    ))
+
+  it("requires a fresh choice when the selected suggestion disappears", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(TriggerMenu, mentions)
+          yield* play.keydown(box, "ArrowDown")
+          yield* play.expect(selected).toHaveText("Banana")
+
+          play.root.setProps({ ...mentions, suggestions: [apple, cherry] })
+          yield* play.expect(selected).toBeAbsent()
+          yield* play
+            .expect(box)
+            .toHaveAttribute("aria-activedescendant", false)
+          yield* play.keydown(box, "Enter")
+          yield* play.expectIgnored()
+          expect(play.root.emitted).toEqual([])
+
+          yield* play.keydown(box, "ArrowDown")
+          yield* play.expect(selected).toHaveText("Apple")
+          yield* play.keydown(box, "Enter")
+          expect(play.root.emitted).toEqual([appliedApple])
+        })
+      )
+    ))
+
+  it("uses the first match again when the parent changes the query", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(TriggerMenu, mentions)
+          yield* play.keydown(box, "ArrowDown")
+          yield* play.expect(selected).toHaveText("Banana")
+          play.root.setProps({ ...mentions, text: "@a", caret: 2 })
+          yield* play.expect(HtmlLocator.role("option")).toHaveCount(2)
+          yield* play.expect(selected).toHaveText("Apple")
+          const id = Locator.get(play.root.container, selected).attrs?.id
+          expect(id).toBeString()
+          yield* play.expect(box).toHaveAttribute("aria-activedescendant", id)
+          yield* play.keydown(box, "Enter")
+          expect(play.root.emitted).toEqual([appliedApple])
+        })
+      )
+    ))
+
   it("ignores emails, detects @mentions, and replaces the exact trigger range on Enter", () =>
     runPlay(
       Effect.scoped(
