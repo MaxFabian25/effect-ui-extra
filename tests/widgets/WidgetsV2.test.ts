@@ -482,7 +482,12 @@ describe("TriggerMenu and caret parser", () => {
           const play = yield* HtmlPlay.make(TriggerMenu, mentions)
           yield* play.keydown(box, "ArrowDown")
           yield* play.expect(selected).toHaveText("Banana")
-          play.root.setProps({ ...mentions, text: "@ap", caret: 3 })
+          play.root.setProps({ ...mentions, text: "@a", caret: 2 })
+          yield* play.expect(HtmlLocator.role("option")).toHaveCount(2)
+          yield* play.expect(selected).toHaveText("Apple")
+          const id = Locator.get(play.root.container, selected).attrs?.id
+          expect(id).toBeString()
+          yield* play.expect(box).toHaveAttribute("aria-activedescendant", id)
           yield* play.keydown(box, "Enter")
           expect(play.root.emitted).toEqual([appliedApple])
         })
