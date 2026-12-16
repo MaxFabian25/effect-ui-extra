@@ -3,7 +3,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "bun:test"
-import { Duration, Effect, Layer, Schema } from "effect"
+import { Deferred, Duration, Effect, Fiber, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import {
   A11yFocus,
@@ -33,7 +33,7 @@ import {
   TriggerMenu,
   TriggerMenuEvents
 } from "../../src/widgets/index.js"
-import type { TreeNode } from "../../src/widgets/index.js"
+import type { AsyncOptionsState, TreeNode } from "../../src/widgets/index.js"
 
 const playLayer = Layer.mergeAll(
   TestHost.layer(),
@@ -147,6 +147,203 @@ describe("AsyncOptionsLoader (debounced & fiber-interruptible under TestClock)",
         expect(state.items).toEqual(["match:ab"])
       }).pipe(Effect.provide(TestClock.layer()))
     ))
+
+  it("clears matches when filters change and distinguishes a failed read from an empty retry", () =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        let scope = "all"
+        const calls: Array<string> = []
+        const changes: Array<AsyncOptionsState<string, "offline">> = []
+        const loader = yield* makeAsyncOptionsLoader<string, "offline">({
+          debounceMs: 100,
+          onChange: (state) => changes.push(state),
+          load: (query) => {
+            calls.push(`${scope}:${query}`)
+            if (scope === "all") return Effect.succeed(["Alpha"])
+            return calls.length === 2
+              ? Effect.fail("offline")
+              : Effect.succeed([])
+          }
+        })
+
+        yield* loader.search("alpha")
+        const initial = yield* loader.get
+        yield* TestClock.adjust(100)
+        const ready = yield* loader.get
+        yield* loader.cancel
+        expect(yield* loader.get).toEqual(ready)
+        expect(ready).toMatchObject({ status: "ready", items: ["Alpha"] })
+
+        scope = "team"
+        yield* loader.search("alpha")
+        const loading = yield* loader.get
+        yield* TestClock.adjust(100)
+        const failed = yield* loader.get
+        yield* loader.cancel
+        expect(yield* loader.get).toEqual(failed)
+
+        yield* loader.search(failed.query)
+        const retry = yield* loader.get
+        yield* TestClock.adjust(100)
+        const empty = yield* loader.get
+        expect(calls).toEqual(["all:alpha", "team:alpha", "team:alpha"])
+        expect(changes).toEqual([initial, ready, loading, failed, retry, empty])
+        const pending = {
+          query: "alpha",
+          status: "loading",
+          items: [],
+          error: undefined
+        }
+        expect(loading).toMatchObject(pending)
+        expect(failed).toMatchObject({
+          ...pending,
+          status: "error",
+          error: "offline"
+        })
+        expect(retry).toMatchObject(pending)
+        expect(empty).toMatchObject({ ...pending, status: "ready" })
+      }).pipe(Effect.provide(TestClock.layer()))
+    ))
+
+  it("cancels a pending query to idle and skips short trimmed queries", () =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const calls: Array<string> = []
+        const changes: Array<AsyncOptionsState<string>> = []
+        const loader = yield* makeAsyncOptionsLoader<string>({
+          debounceMs: 100,
+          minQueryLength: 2,
+          onChange: (state) => changes.push(state),
+          load: (query) => {
+            calls.push(query)
+            return Effect.succeed([query])
+          }
+        })
+
+        yield* loader.search("alpha")
+        yield* TestClock.adjust(100)
+        yield* loader.search("beta")
+        const pending = yield* loader.get
+        yield* loader.cancel
+        const cancelled = yield* loader.get
+        yield* loader.cancel
+        yield* TestClock.adjust(100)
+        expect(yield* loader.get).toEqual(cancelled)
+        expect(changes.slice(2)).toEqual([pending, cancelled])
+        expect(pending).toMatchObject({
+          query: "beta",
+          status: "loading",
+          items: []
+        })
+        expect(cancelled).toMatchObject({
+          query: "beta",
+          status: "idle",
+          items: []
+        })
+
+        yield* loader.search(" a ")
+        yield* TestClock.adjust(100)
+        expect(yield* loader.get).toMatchObject({
+          query: " a ",
+          status: "idle",
+          items: []
+        })
+        expect(calls).toEqual(["alpha"])
+      }).pipe(Effect.provide(TestClock.layer()))
+    ))
+
+  const startCleanup = Effect.fnUntraced(function* (earlier: string) {
+    const cleaning = yield* Deferred.make<void>()
+    const release = yield* Deferred.make<void>()
+    const cleanup = Deferred.succeed(cleaning, undefined).pipe(
+      Effect.andThen(Deferred.await(release))
+    )
+    const calls: Array<string> = []
+    const changes: Array<AsyncOptionsState<string>> = []
+    const loader = yield* makeAsyncOptionsLoader<string>({
+      debounceMs: 0,
+      onChange: (state) => changes.push(state),
+      load: (query) => {
+        calls.push(query)
+        if (query === "first") {
+          return Effect.never.pipe(Effect.ensuring(cleanup))
+        }
+        if (query === "pending") return Effect.never
+        return Effect.succeed([query])
+      }
+    })
+    const run = (action: string) =>
+      action === "cancel" ? loader.cancel : loader.search(action)
+
+    yield* loader.search("first")
+    const blocked = yield* Effect.forkChild(run(earlier), {
+      startImmediately: true
+    })
+    yield* Deferred.await(cleaning)
+    return { loader, run, blocked, release, calls, changes }
+  })
+
+  it.each([
+    ["middle", "latest", "ready"],
+    ["middle", "middle", "ready"],
+    ["middle", "cancel", "idle"],
+    ["cancel", "pending", "loading"]
+  ])("ignores the earlier %s after %s takes over", (earlier, latest, status) =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const { loader, run, blocked, release, calls, changes } =
+          yield* startCleanup(earlier)
+        yield* run(latest)
+        const current = yield* loader.get
+        const emitted = changes.slice()
+        yield* Deferred.succeed(release, undefined)
+        yield* Fiber.join(blocked)
+
+        expect(yield* loader.get).toEqual(current)
+        expect(changes).toEqual(emitted)
+        expect(changes.at(-1)).toEqual(current)
+        expect(current).toMatchObject({
+          query: latest === "cancel" ? earlier : latest,
+          status,
+          items: status === "ready" ? [latest] : []
+        })
+        expect(calls).toEqual(
+          latest === "cancel" ? ["first"] : ["first", latest]
+        )
+        yield* loader.cancel
+      })
+    )
+  )
+
+  it.each(["middle", "pending"])(
+    "interrupting the middle caller cancels only its own request while %s loads",
+    (current) =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const { loader, blocked, release, calls, changes } =
+            yield* startCleanup("middle")
+          if (current === "pending") yield* loader.search("pending")
+          const before = yield* loader.get
+          yield* Fiber.interrupt(blocked)
+          yield* Deferred.succeed(release, undefined)
+          const after = yield* loader.get
+          expect(before).toMatchObject({ query: current, status: "loading" })
+          expect(changes.at(-1)).toEqual(after)
+          if (current === "pending") {
+            expect(after).toEqual(before)
+            expect(calls).toEqual(["first", "pending"])
+          } else {
+            expect(after).toMatchObject({
+              query: "middle",
+              status: "idle",
+              items: []
+            })
+            expect(calls).toEqual(["first"])
+          }
+          yield* loader.cancel
+        })
+      )
+  )
 })
 
 const PaginationHostMsg = UiSchema.TaggedEnum({
