@@ -1,8 +1,8 @@
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
-import * as Predicate from "effect/Predicate"
 import * as Ref from "effect/Ref"
+import * as Result from "effect/Result"
 
 export type AsyncOptionsStatus = "idle" | "loading" | "ready" | "error"
 
@@ -40,102 +40,93 @@ export const makeAsyncOptionsLoader = <A, E = never>(
     const debounceMs = Math.max(0, config.debounceMs ?? 150)
     const minQueryLength = Math.max(0, config.minQueryLength ?? 0)
 
-    const stateRef = yield* Ref.make<AsyncOptionsState<A, E>>({
-      query: "",
-      status: "idle",
-      items: [],
-      error: undefined,
-      requestId: 0
+    type State = AsyncOptionsState<A, E>
+    type Current = {
+      readonly state: State
+      readonly active?: Fiber.Fiber<unknown, unknown> | undefined
+    }
+    const currentRef = yield* Ref.make<Current>({
+      state: {
+        query: "",
+        status: "idle",
+        items: [],
+        error: undefined,
+        requestId: 0
+      }
     })
-    const activeFiberRef = yield* Ref.make<
-      Fiber.Fiber<void, never> | undefined
-    >(undefined)
 
-    const setState = (next: AsyncOptionsState<A, E>) =>
-      Ref.set(stateRef, next).pipe(
-        Effect.tap(() => Effect.sync(() => config.onChange?.(next)))
+    const setIfCurrent = (next: Current) =>
+      Ref.modify(currentRef, (current) =>
+        current.state.requestId === next.state.requestId
+          ? [true, next]
+          : [false, current]
       )
 
-    const interruptActive = Effect.gen(function* () {
-      const current = yield* Ref.getAndSet(activeFiberRef, undefined)
-      if (current !== undefined) {
-        yield* Fiber.interrupt(current)
-      }
+    const settle = Effect.fnUntraced(function* (state: State) {
+      if (yield* setIfCurrent({ state })) config.onChange?.(state)
     })
 
-    const search = (query: string): Effect.Effect<void> =>
-      Effect.gen(function* () {
-        yield* interruptActive
-        const prev = yield* Ref.get(stateRef)
-        const requestId = prev.requestId + 1
+    const load = Effect.fnUntraced(function* (state: State) {
+      const active = yield* Effect.fiber
+      if (!(yield* setIfCurrent({ state, active }))) return
 
-        if (query.trim().length < minQueryLength) {
-          yield* setState({
-            query,
-            status: "idle",
-            items: [],
-            error: undefined,
-            requestId
-          })
-          return
+      if (debounceMs > 0) {
+        yield* Effect.sleep(Duration.millis(debounceMs))
+        const current = yield* Ref.get(currentRef)
+        if (current.state.requestId !== state.requestId) return
+      }
+
+      const result = yield* Effect.result(config.load(state.query))
+      yield* settle(
+        Result.isSuccess(result)
+          ? { ...state, status: "ready", items: result.success }
+          : { ...state, status: "error", error: result.failure }
+      )
+    })
+
+    const reserve = (query?: string) =>
+      Ref.modify(currentRef, (current) => {
+        const prev = current.state
+        if (query === undefined && prev.status !== "loading") {
+          return [undefined, current]
         }
-
-        yield* setState({
-          query,
-          status: "loading",
-          items: prev.items,
+        const state: State = {
+          query: query ?? prev.query,
+          status:
+            query === undefined || query.trim().length < minQueryLength
+              ? "idle"
+              : "loading",
+          items: [],
           error: undefined,
-          requestId
-        })
-
-        const fiber = yield* Effect.forkDetach(
-          Effect.gen(function* () {
-            if (debounceMs > 0) {
-              yield* Effect.sleep(Duration.millis(debounceMs))
-            }
-            const result = yield* Effect.result(config.load(query))
-            const latest = yield* Ref.get(stateRef)
-            if (latest.requestId !== requestId) return
-
-            if (Predicate.isTagged(result, "Success")) {
-              yield* setState({
-                query,
-                status: "ready",
-                items: result.success,
-                error: undefined,
-                requestId
-              })
-            } else {
-              yield* setState({
-                query,
-                status: "error",
-                items: latest.items,
-                error: result.failure,
-                requestId
-              })
-            }
-          }),
-          { startImmediately: true }
-        )
-
-        yield* Ref.set(activeFiberRef, fiber)
+          requestId: prev.requestId + 1
+        }
+        return [{ state, previous: current.active }, { state }]
       })
 
-    const cancel: Effect.Effect<void> = Effect.gen(function* () {
-      yield* interruptActive
-      const prev = yield* Ref.get(stateRef)
-      if (prev.status === "loading") {
-        yield* setState({
-          ...prev,
-          status: prev.items.length > 0 ? "ready" : "idle",
-          requestId: prev.requestId + 1
+    const request = (query?: string) =>
+      Effect.uninterruptibleMask((restore) =>
+        Effect.gen(function* () {
+          const operation = yield* reserve(query)
+          if (operation === undefined) return
+
+          const { state, previous } = operation
+          config.onChange?.(state)
+          if (previous !== undefined) {
+            yield* Effect.onInterrupt(restore(Fiber.interrupt(previous)), () =>
+              state.status === "loading"
+                ? settle({ ...state, status: "idle" })
+                : Effect.void
+            )
+          }
+          if (state.status === "loading") {
+            yield* Effect.forkDetach(load(state), { startImmediately: true })
+          }
         })
-      }
-    })
+      )
 
     return {
-      get: Ref.get(stateRef),
-      search,
-      cancel
+      get: Effect.map(Ref.get(currentRef), ({ state }) => state),
+      search: request,
+      cancel: request()
     }
   })
