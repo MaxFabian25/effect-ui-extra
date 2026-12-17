@@ -383,6 +383,8 @@
     position: relative; max-width: min(32rem, calc(100dvw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto;
     padding: 1.25rem; border: 1px solid var(--eui-border); border-radius: var(--eui-radius-lg); background-color: var(--eui-surface); color: var(--eui-fg); box-shadow: var(--eui-shadow-md); overscroll-behavior: contain;
   }
+  [data-overlay-popup][role="dialog"] { scroll-snap-type: y proximity; }
+  [data-overlay-popup][role="dialog"] :focus { scroll-snap-align: center; }
   dialog:modal { overscroll-behavior: contain; }
   dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   [data-overlay-popup] form { display: flex; flex-direction: column; gap: 0.5rem; margin-block-start: 0.75rem; }

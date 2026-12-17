@@ -245,6 +245,12 @@ describe("Default OKLCH theme tokens and @layer effect-ui stylesheet", () => {
     expect(stylesheet).toContain('[data-highlighted=""]')
     expect(stylesheet).toContain("[data-overlay-viewport]")
     expect(stylesheet).toContain("[data-overlay-actions]")
+    expect(stylesheet).toMatch(
+      /\[data-overlay-popup\]\[role="dialog"\]\s*\{[^}]*scroll-snap-type:\s*y proximity;/
+    )
+    expect(stylesheet).toMatch(
+      /\[data-overlay-popup\]\[role="dialog"\] :focus\s*\{[^}]*scroll-snap-align:\s*center;/
+    )
     expect(stylesheet).toContain('[role="switch"] > span')
     expect(stylesheet).toContain("translateX(1rem)")
     expect(stylesheet).toContain("rotate(180deg)")
