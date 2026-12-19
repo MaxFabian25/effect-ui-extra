@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vite-plus/test"
 import { Html } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"

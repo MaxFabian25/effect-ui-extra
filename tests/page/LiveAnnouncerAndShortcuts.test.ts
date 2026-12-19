@@ -1,6 +1,6 @@
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it } from "vite-plus/test"
 import { Effect, Layer } from "effect"
 import { TestClock } from "effect/testing"
 import {

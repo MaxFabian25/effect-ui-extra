@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it } from "vite-plus/test"
 import { Schema } from "effect"
 import {
   existsSync,
@@ -34,7 +34,7 @@ import {
   themeContrastPairs
 } from "../../src/theme/index.js"
 
-const ROOT = resolve(import.meta.dir, "../..")
+const ROOT = resolve(import.meta.dirname, "../..")
 const CLI_ENTRY = join(ROOT, "src/cli/index.ts")
 // Each removed command starts a Bun process; 5 s is too short on a loaded machine.
 const SUBPROCESS_TEST_TIMEOUT_MS = 30_000
@@ -282,8 +282,8 @@ describe("effect-ui-extra theme CLI", () => {
   it("prints help that sends readers to shadcn-effect and lists only the kept commands", () => {
     const res = runCli(["--help"], tmpdir())
     expect(res.exitCode).toBe(0)
-    expect(res.stdout).toStartWith(
-      "effect-ui-extra — audited theme presets, agent setup prompt and MCP server for effect/ui\n"
+    expect(res.stdout).toMatch(
+      /^effect-ui-extra — audited theme presets, agent setup prompt and MCP server for effect\/ui\n/u
     )
     expect(res.stdout).toContain(`\n${SHADCN_EFFECT_LINE}\n`)
     const commands = res.stdout
@@ -306,7 +306,7 @@ describe("effect-ui-extra theme CLI", () => {
     [["icon-pack", "lucide"]],
     [["registry", "build"]]
   ])(
-    "the removed command %p exits 1, prints the usage and writes nothing",
+    "the removed command %j exits 1, prints the usage and writes nothing",
     (argv) => {
       withTmp((dir) => {
         writeFileSync(join(dir, "registry.json"), '{"name":"acme","items":[]}')
@@ -314,7 +314,9 @@ describe("effect-ui-extra theme CLI", () => {
         expect(proc.exitCode).toBe(1)
         expect(proc.stdout.toString()).toBe("")
         const stderr = proc.stderr.toString()
-        expect(stderr).toStartWith(`Unknown command: ${argv[0]}\n`)
+        expect(stderr).toSatisfy((text: string) =>
+          text.startsWith(`Unknown command: ${argv[0]}\n`)
+        )
         expect(stderr).toContain(`\n${SHADCN_EFFECT_LINE}\n`)
         expect(stderr).toContain("\nCommands:\n")
         expect(listFiles(dir)).toEqual(["registry.json"])
@@ -337,7 +339,7 @@ describe("effect-ui-extra theme CLI", () => {
       ["mcp"]
     ].flatMap((argv) => [[[...argv, "--help"]], [[...argv, "-h"]]])
   )(
-    "%p prints its usage, exits 0 and changes no file in an initialized app",
+    "%j prints its usage, exits 0 and changes no file in an initialized app",
     (argv) => {
       withTmp((dir) => {
         expect(
@@ -357,8 +359,8 @@ describe("effect-ui-extra theme CLI", () => {
           exitCode: proc.exitCode,
           stderr: proc.stderr.toString()
         }).toEqual({ exitCode: 0, stderr: "" })
-        expect(proc.stdout.toString()).toStartWith(
-          `Usage: effect-ui-extra ${argv[0]}`
+        expect(proc.stdout.toString()).toSatisfy((text: string) =>
+          text.startsWith(`Usage: effect-ui-extra ${argv[0]}`)
         )
         expect(snapshot()).toEqual(before)
       })

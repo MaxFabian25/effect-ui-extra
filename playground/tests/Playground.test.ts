@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it } from "vite-plus/test"
 import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { Deferred, Effect, Layer, Predicate } from "effect"
@@ -40,7 +40,7 @@ import {
   STYLES
 } from "../src/theme.ts"
 
-const ROOT = resolve(import.meta.dir, "..")
+const ROOT = resolve(import.meta.dirname, "..")
 const DIST_HTML = resolve(ROOT, "dist/index.html")
 
 const TestLayer = Layer.mergeAll(

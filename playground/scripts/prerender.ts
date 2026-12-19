@@ -5,7 +5,7 @@ import { HtmlServer } from "effect/ui/html"
 import { App } from "../src/App.ts"
 import { DEFAULT_SPEC } from "../src/theme.ts"
 
-const ROOT = resolve(import.meta.dir, "..")
+const ROOT = resolve(import.meta.dirname, "..")
 const DIST_HTML = resolve(ROOT, "dist/index.html")
 
 const rendered = await Effect.runPromise(

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it } from "vite-plus/test"
 import { Schema } from "effect"
 import {
   chmodSync,
@@ -16,7 +16,7 @@ import { join, resolve } from "node:path"
 import { readProjectUiConfig, runCli } from "../../src/presets/cli.js"
 import { generateShadcnCss } from "../../src/presets/index.js"
 
-const ROOT = resolve(import.meta.dir, "../..")
+const ROOT = resolve(import.meta.dirname, "../..")
 // Each printed command starts a Bun process; 5 s is too short on a loaded machine.
 const SHELL_TEST_TIMEOUT_MS = 30_000
 // zsh expands a leading `=word` to a command path, so it catches quoting that
@@ -149,7 +149,7 @@ describe("effect-ui-extra prompt", () => {
       ].map((uiDir) => [shell, uiDir])
     )
   )(
-    "in %s, quotes --dir %p so the printed commands write into that directory",
+    "in %s, quotes --dir %j so the printed commands write into that directory",
     (shell, uiDir) => {
       if (shell !== "sh" && shell !== "bash" && shell !== "zsh") {
         throw new Error(shell)
@@ -176,7 +176,7 @@ describe("effect-ui-extra prompt", () => {
     ["it's ui", "'it'\\''s ui'"],
     ["src/ui", "src/ui"]
   ])(
-    "prints --dir %p as %s, so shells without zsh's = expansion still check the quoting",
+    "prints --dir %j as %s, so shells without zsh's = expansion still check the quoting",
     (uiDir, printed) => {
       expect(prompt(["--dir", uiDir]).stdout).toContain(
         `init --preset nova --dir ${printed}\n`
@@ -202,8 +202,8 @@ describe("effect-ui-extra prompt", () => {
       line.startsWith("5. Add components from shadcn-effect.")
     )
     expect(shadcnSetup).toBeGreaterThan(-1)
-    expect(lines[shadcnSetup + 1]).toStartWith(
-      "6. Rewrite `app/ui/theme.css` in shadcn's variable names"
+    expect(lines[shadcnSetup + 1]).toMatch(
+      /^6\. Rewrite `app\/ui\/theme\.css` in shadcn's variable names/u
     )
     expect(lines[shadcnSetup + 2]).toBe(
       "   bunx effect-ui-extra preset apply v1-nova-slate-blue-md --format shadcn"
@@ -262,11 +262,11 @@ describe("effect-ui-extra prompt", () => {
   })
 
   it.each([[["--help"]], [["-h"]], [["v1-nova-slate-blue-md", "--help"]]])(
-    "prints help instead of a prompt for %p",
+    "prints help instead of a prompt for %j",
     (args) => {
       const res = prompt(args)
       expect(res.exitCode).toBe(0)
-      expect(res.stdout).toStartWith("Usage: effect-ui-extra prompt")
+      expect(res.stdout).toMatch(/^Usage: effect-ui-extra prompt/u)
       expect(res.stdout).not.toContain("Set up effect-ui-extra")
     }
   )
@@ -299,7 +299,7 @@ describe("effect-ui-extra prompt", () => {
     [["nova", "sera"], 'Unexpected argument "sera"'],
     [["--style", "sera", "--base", "slate"], 'Unknown option "--style"'],
     [["sera", "--accent", "emerald"], 'Unknown option "--accent"']
-  ])("rejects %p with a message naming the input", (args, message) => {
+  ])("rejects %j with a message naming the input", (args, message) => {
     const res = prompt(args)
     expect(res.exitCode).toBe(1)
     expect(res.stdout).toBe("")

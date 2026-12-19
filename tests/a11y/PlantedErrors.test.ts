@@ -2,7 +2,7 @@ import { UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it } from "vite-plus/test"
 import { Effect, Exit, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import {

@@ -2,7 +2,7 @@ import { UiSchema } from "effect/ui"
 import { Html, HtmlServer } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it } from "vite-plus/test"
 import { runInNewContext } from "node:vm"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
@@ -193,8 +193,8 @@ describe("Preferences, ColorScheme, and zero-FOUC SSR script", () => {
       )
 
       const tag = preferencesScript([ColorScheme], { nonce: 'abc"123' })
-      expect(tag).toStartWith('<script nonce="abc&quot;123">')
-      expect(tag).toEndWith("</script>")
+      expect(tag).toMatch(/^<script nonce="abc&quot;123">/u)
+      expect(tag).toMatch(/<\/script>$/u)
       expect(tag.slice(1, -9)).not.toContain("</script>")
     } finally {
       await win.happyDOM.close()

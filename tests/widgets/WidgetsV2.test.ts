@@ -2,7 +2,7 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it } from "vite-plus/test"
 import { Deferred, Duration, Effect, Fiber, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import {
@@ -632,7 +632,7 @@ describe("TriggerMenu and caret parser", () => {
           })
           yield* play.expect(selected).toHaveText("Cherry")
           const id = Locator.get(play.root.container, selected).attrs?.id
-          expect(id).toBeString()
+          expect(id).toBeTypeOf("string")
           yield* play.expect(box).toHaveAttribute("aria-activedescendant", id)
           yield* play.keydown(box, "Enter")
           expect(play.root.emitted).toEqual([
@@ -683,7 +683,7 @@ describe("TriggerMenu and caret parser", () => {
           yield* play.expect(HtmlLocator.role("option")).toHaveCount(2)
           yield* play.expect(selected).toHaveText("Apple")
           const id = Locator.get(play.root.container, selected).attrs?.id
-          expect(id).toBeString()
+          expect(id).toBeTypeOf("string")
           yield* play.expect(box).toHaveAttribute("aria-activedescendant", id)
           yield* play.keydown(box, "Enter")
           expect(play.root.emitted).toEqual([appliedApple])

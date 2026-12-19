@@ -1,5 +1,5 @@
 import { Html } from "effect/ui/html"
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it } from "vite-plus/test"
 import { Effect, Exit, Schema } from "effect"
 import { GlobalWindow } from "happy-dom"
 import { auditServer, checkServer } from "../../src/page/index.js"

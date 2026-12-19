@@ -5,6 +5,8 @@ minimumReleaseAge = 86400
 bun = true
 
 [fmt]
+# With vite-plus installed, Bun would otherwise switch to its style.
+flavor = "prettier"
 printWidth = 80
 semi = false
 trailingComma = "none"

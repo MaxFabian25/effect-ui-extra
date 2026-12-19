@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it } from "vite-plus/test"
 import { Schema } from "effect"
 import {
   mkdirSync,
@@ -12,7 +12,7 @@ import { join, resolve } from "node:path"
 import { checkTarball } from "../../scripts/check-tarball.js"
 import { publishedManifest } from "../../scripts/pack.js"
 
-const ROOT = resolve(import.meta.dir, "../..")
+const ROOT = resolve(import.meta.dirname, "../..")
 const repoManifest = Schema.decodeUnknownSync(
   Schema.Record(Schema.String, Schema.Unknown),
   { onExcessProperty: "error" }
