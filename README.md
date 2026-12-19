@@ -78,7 +78,7 @@ bun install
 bun run verify
 ```
 
-`bun run verify` runs `tsc --noEmit`, `tsc -p tsconfig.build.json`, `bun test`, `check:docs` (verifies `AGENTS.md` and `llms.txt` match `src/`), `pack` (writes `artifacts/effect-ui-extra-<version>.tgz` with the published manifest), `check:tarball` (fails when an `exports` or `bin` target is missing from the tarball), `check:consumer` (installs that tarball into a fresh project with `bun add`, and copies the source for the git-install mode, then type-checks and runs all 8 exports and the `effect-ui-extra` bin in each), and `check:size` (enforces per-subpath gzipped budgets in `size-budget.json`).
+`bun run verify` runs `tsc --noEmit`, `tsc -p tsconfig.build.json`, the Vitest tests (`bun run test`), `check:docs` (verifies `AGENTS.md` and `llms.txt` match `src/`), `pack` (writes `artifacts/effect-ui-extra-<version>.tgz` with the published manifest), `check:tarball` (fails when an `exports` or `bin` target is missing from the tarball), `check:consumer` (installs that tarball into a fresh project with `bun add`, and copies the source for the git-install mode, then type-checks and runs all 8 exports and the `effect-ui-extra` bin in each), and `check:size` (enforces per-subpath gzipped budgets in `size-budget.json`).
 
 `bun run pack` exists because `bun pm pack` 1.4.5 and `npm pack` 12.2.3 both keep the source-first `exports` and `bin` and ignore `publishConfig`. A plain `bun publish` would ship a package that fails to import. The pack step builds, writes the published manifest (`publishConfig`'s `exports` and `bin`, no `scripts`, `devDependencies` or `publishConfig`) into a staging folder and packs that folder with Bun.
 

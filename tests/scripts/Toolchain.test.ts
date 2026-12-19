@@ -1,12 +1,12 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it } from "vite-plus/test"
 import { Schema } from "effect"
 import { readFileSync, statSync } from "node:fs"
 import { basename, join, relative, resolve } from "node:path"
 import { runInNewContext } from "node:vm"
 import { createScanner, SyntaxKind } from "typescript/unstable/ast"
 
-const ROOT = resolve(import.meta.dir, "../..")
-const SELF = relative(ROOT, import.meta.path)
+const ROOT = resolve(import.meta.dirname, "../..")
+const SELF = relative(ROOT, import.meta.filename)
 
 const FIX =
   "use bun or bunx instead; only release.yml's stage job may set up Node, pin npm and stage a tarball because bun publish 1.4.5 lacks staging and provenance"

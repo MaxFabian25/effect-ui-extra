@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it } from "vite-plus/test"
 import { Schema } from "effect"
 import {
   existsSync,
@@ -34,7 +34,7 @@ import {
   parseColor
 } from "../../src/theme/index.js"
 
-const ROOT = resolve(import.meta.dir, "../..")
+const ROOT = resolve(import.meta.dirname, "../..")
 
 const ColorVars = Schema.Record(Schema.String, Schema.String)
 // Saved from shadcn-effect's registry/init.ts at the commit the fixture names.
@@ -49,7 +49,7 @@ const fixture = Schema.decodeUnknownSync(
 )(
   JSON.parse(
     readFileSync(
-      join(import.meta.dir, "fixtures/shadcn-effect-init.json"),
+      join(import.meta.dirname, "fixtures/shadcn-effect-init.json"),
       "utf8"
     )
   )
@@ -101,7 +101,7 @@ const withTmp = <A>(f: (dir: string) => A): A => {
 
 describe("shadcn variable adapter", () => {
   it("writes exactly the variables shadcn-effect's init defines, in light and dark", () => {
-    expect(fixture.commit).toStartWith("3fc495d")
+    expect(fixture.commit).toMatch(/^3fc495d/u)
     const sorted = (names: ReadonlyArray<string>) => [...names].sort()
     const light = sorted(Object.keys(fixture.cssVars.light))
     const dark = sorted(Object.keys(fixture.cssVars.dark))
@@ -540,7 +540,7 @@ describe("effect-ui-extra --format shadcn", () => {
     [["preset", "apply", "nova", "--format=garbage"]],
     [["preset", "apply", "nova", "--format", "eui", "--format", "garbage"]],
     [["preset", "apply", "nova", "--format=eui", "--format", "shadcn"]]
-  ])("rejects %p and writes nothing", (args) => {
+  ])("rejects %j and writes nothing", (args) => {
     withTmp((dir) => {
       const res = runCli(args, dir)
       expect(res.exitCode).toBe(1)

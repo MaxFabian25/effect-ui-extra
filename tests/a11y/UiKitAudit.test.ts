@@ -19,7 +19,7 @@ import {
 import { Html } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
-import { describe, it } from "bun:test"
+import { describe, it } from "vite-plus/test"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import {

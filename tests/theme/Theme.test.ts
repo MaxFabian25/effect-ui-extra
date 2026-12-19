@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vite-plus/test"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import {
@@ -30,7 +30,7 @@ import {
   wcagContrast
 } from "../../src/theme/index.js"
 
-const cssPath = resolve(import.meta.dir, "../../styles/effect-ui.css")
+const cssPath = resolve(import.meta.dirname, "../../styles/effect-ui.css")
 const stylesheet = readFileSync(cssPath, "utf8")
 
 describe("OKLCH / sRGB / Display-P3 color engine", () => {

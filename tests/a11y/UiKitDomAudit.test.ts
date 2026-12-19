@@ -16,7 +16,7 @@ import {
   Toolbar
 } from "effect/ui/kit"
 import { BrowserHost, Html } from "effect/ui/html"
-import { afterAll, beforeAll, describe, it } from "bun:test"
+import { afterAll, beforeAll, describe, it } from "vite-plus/test"
 import { Effect, Schema } from "effect"
 import { GlobalWindow } from "happy-dom"
 import { checkDirection, checkPattern } from "../../src/a11y/index.js"

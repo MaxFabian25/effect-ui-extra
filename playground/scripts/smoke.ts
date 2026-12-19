@@ -16,7 +16,7 @@ const { values } = parseArgs({
   }
 })
 
-const ROOT = resolve(import.meta.dir, "..")
+const ROOT = resolve(import.meta.dirname, "..")
 const DIST = resolve(ROOT, "dist")
 if (!existsSync(join(DIST, "index.html"))) {
   throw new Error(

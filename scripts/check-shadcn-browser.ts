@@ -17,7 +17,7 @@ import {
   shadcnTheme
 } from "../src/presets/shadcn.js"
 
-const ROOT = resolve(import.meta.dir, "..")
+const ROOT = resolve(import.meta.dirname, "..")
 const ColorVars = Schema.Record(Schema.String, Schema.String)
 const fixture = Schema.decodeUnknownSync(
   Schema.Struct({

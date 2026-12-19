@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { Schema } from "effect"
 
-const ROOT = resolve(import.meta.dir, "..")
+const ROOT = resolve(import.meta.dirname, "..")
 const BUDGET_PATH = resolve(ROOT, "size-budget.json")
 const SizeBudgetSchema = Schema.Record(Schema.String, Schema.Finite)
 

@@ -14,7 +14,7 @@ const { values } = parseArgs({
     "fixture-fault": { type: "string", default: "" }
   }
 })
-const ROOT = resolve(import.meta.dir, "..")
+const ROOT = resolve(import.meta.dirname, "..")
 const css = readFileSync(resolve(ROOT, values.css), "utf8")
 const fault = values["fixture-fault"]
 

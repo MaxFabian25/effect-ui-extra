@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it } from "vite-plus/test"
 import {
   existsSync,
   mkdtempSync,
@@ -61,7 +61,7 @@ import {
 import { App } from "../src/App.ts"
 import { DEFAULT_SPEC } from "../src/theme.ts"
 
-const PLAYGROUND_ROOT = resolve(import.meta.dir, "..")
+const PLAYGROUND_ROOT = resolve(import.meta.dirname, "..")
 const REPO_ROOT = resolve(PLAYGROUND_ROOT, "..")
 const DIST_DIR = resolve(PLAYGROUND_ROOT, "dist")
 const DIST_HTML = resolve(DIST_DIR, "index.html")

@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { basename, resolve } from "node:path"
 import { Schema } from "effect"
 
-const ROOT = resolve(import.meta.dir, "..")
+const ROOT = resolve(import.meta.dirname, "..")
 const PackageJsonSchema = Schema.Struct({
   name: Schema.String,
   version: Schema.String,
@@ -174,7 +174,7 @@ Version: \`${pkg.version}\` (generated from \`src/\` via \`bun run gen:docs\`; r
 
 1. **Import by subpath.** Prefer \`effect-ui-extra/widgets\`, \`effect-ui-extra/page\`, \`effect-ui-extra/a11y\`, \`effect-ui-extra/direct\`, \`effect-ui-extra/theme\`, \`effect-ui-extra/theme/effect-ui.css\`, \`effect-ui-extra/motion\`, and \`effect-ui-extra/presets\` over the root barrel so unused modules stay out of client bundles.
 2. **Pair zero-FOUC theme persistence with the layered stylesheet.** Inline \`preferencesScript()\` from \`effect-ui-extra/page\` in SSR \`<head>\` and import \`effect-ui-extra/theme/effect-ui.css\`; both coordinate on \`:root[data-color-scheme="light"|"dark"]\`.
-3. **Run these audit gates under \`bun test\`.** Provide \`TestHost.layer()\`, \`A11yFocus.layer\`, and \`TestClock.layer()\` for the \`HtmlPlay\` checks:
+3. **Run these audit gates in your tests.** Provide \`TestHost.layer()\`, \`A11yFocus.layer\`, and \`TestClock.layer()\` for the \`HtmlPlay\` checks:
    - \`checkPattern(play, pattern)\` and \`checkDirection(...)\` from \`effect-ui-extra/a11y\`
    - \`checkAccessibleNames(play)\` from \`effect-ui-extra/a11y\`
    - \`checkMarkup(html)\` from \`effect-ui-extra/a11y\` on rendered HTML

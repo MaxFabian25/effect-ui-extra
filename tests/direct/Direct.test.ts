@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it } from "vite-plus/test"
 import * as Data from "effect/Data"
 import type { SwipeReleaseOutcome } from "../../src/direct/index.js"
 import { Effect, Exit, Fiber, Stream } from "effect"
