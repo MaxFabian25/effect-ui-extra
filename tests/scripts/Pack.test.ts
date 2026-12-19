@@ -76,6 +76,7 @@ describe("published manifest", () => {
       "publishConfig",
       "scripts",
       "devDependencies",
+      "overrides",
       "packageManager",
       "workspaces"
     ]) {

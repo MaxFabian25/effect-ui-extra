@@ -8,5 +8,5 @@
     "types": ["bun"],
     "allowImportingTsExtensions": false
   },
-  "include": ["src", "tests", "scripts"]
+  "include": ["src", "tests", "scripts", "vite.config.ts"]
 }

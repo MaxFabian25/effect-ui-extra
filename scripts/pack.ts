@@ -42,6 +42,7 @@ const DROPPED_FIELDS = [
   "publishConfig",
   "scripts",
   "devDependencies",
+  "overrides",
   "packageManager",
   "workspaces"
 ] as const
