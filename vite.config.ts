@@ -10,6 +10,10 @@ const playground = `${normalizePath(import.meta.dirname)}/playground/`
 
 const callerMode = process.env["BUN_TEST_CALLER_MODE"]
 const options = process.env["BUN_TEST_OPTIONS"]
+// A one-shot preload can clear BUN_OPTIONS after Bun parses the file flags.
+const directChoice =
+  callerMode === undefined &&
+  process.execArgv.some((arg) => /^--(?:no-)?env-file(?:=|$)/.test(arg))
 const files = /(?:^|\s)["']?--(?:no-)?env-file(?:=|["']?(?:\s|$))/.test(
   options ?? ""
 )
@@ -18,6 +22,7 @@ const files = /(?:^|\s)["']?--(?:no-)?env-file(?:=|["']?(?:\s|$))/.test(
 
 export default defineConfig({
   envDir: false,
+  envPrefix: [],
   plugins: [
     {
       name: "playground-imports",
@@ -46,7 +51,7 @@ export default defineConfig({
         return new ForksPoolWorker({ ...worker, env })
       }
     },
-    execArgv: files,
+    execArgv: directChoice ? ["--no-env-file"] : files,
     include: [bunTests],
     exclude: ["**/node_modules/**", "**/.*/**"],
     testTimeout: 30_000,
