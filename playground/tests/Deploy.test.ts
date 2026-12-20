@@ -2069,6 +2069,7 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
     concurrency: Schema.optional(
       Schema.Struct({
         group: Schema.String,
+        queue: Schema.optional(Schema.String),
         "cancel-in-progress": Schema.Boolean
       })
     ),
@@ -2097,7 +2098,7 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
     Schema.Struct({
       name: Schema.String,
       on: Schema.Struct({
-        push: Schema.Struct({ branches: Schema.Array(Schema.String) }),
+        push: Schema.optional(Schema.Unknown),
         workflow_dispatch: Schema.Struct({
           inputs: Schema.Struct({
             mode: Schema.Struct({
@@ -2155,9 +2156,12 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
     expect(Object.hasOwn(deployWorkflow.on, "pull_request")).toBe(false)
     expect(Object.hasOwn(deployWorkflow.on, "pull_request_target")).toBe(false)
     expect(Object.hasOwn(deployWorkflow.jobs, "destroy-preview")).toBe(false)
+    expect(deployWorkflow.on.push).toBeUndefined()
     expect(deployWorkflow.on.workflow_run.workflows).toEqual([
+      "CI",
       "Playground Preview Build"
     ])
+    expect(deployWorkflow.on.workflow_run.types).toEqual(["completed"])
     expect(deployWorkflow.jobs["resolve-preview-pr"].outputs?.intent).toBe(
       "${{ steps.resolve.outputs.intent }}"
     )
@@ -2267,6 +2271,7 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
       expect(
         deployWorkflow.jobs[jobName].concurrency?.["cancel-in-progress"]
       ).toBe(false)
+      expect(deployWorkflow.jobs[jobName].concurrency?.queue).toBe("max")
     }
 
     // deploy-prod runs live git rev-parse HEAD check AFTER build and immediately BEFORE deploy (N2).
@@ -2280,6 +2285,12 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
     expect(guardIdx).toBeGreaterThan(buildIdx)
     expect(applyIdx).toBeGreaterThan(guardIdx)
     expect(prodSteps[guardIdx]?.run).toContain("git rev-parse HEAD")
+    expect(prodSteps[0]?.run).toContain("git/ref/heads/tested")
+    expect(prodSteps[1]?.with?.["ref"]).toBe("${{ github.sha }}")
+    expect(prodSteps[applyIdx - 1]?.uses).toMatch(
+      /^MaxFabian25\/effect-config\/\.github\/actions\/require-tested@[0-9a-f]{40}$/
+    )
+    expect(prodSteps[applyIdx - 1]?.if).toBe(prodSteps[applyIdx]?.if)
   })
 
   it("replays exact job if-guards across main, branch/tag dispatches, workflow_run, pull_request close, forks, and flag off (R2-1, B2)", () => {
@@ -2297,6 +2308,9 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
       readonly wfRunEvent?: string
       readonly wfRunConclusion?: string
       readonly wfRunHeadRepo?: string
+      readonly wfRunPath?: string
+      readonly wfRunHeadBranch?: string
+      readonly wfRunHeadSha?: string
       readonly repo: string
       readonly deployEnabled: string
     }
@@ -2304,11 +2318,15 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
     const evalJobIf = (expr: string, ctx: EventCtx): boolean => {
       const lookup: Readonly<Record<string, string>> = {
         "github.ref": ctx.ref,
+        "github.sha": "main-sha",
         "github.event_name": ctx.eventName,
         "github.event.action": ctx.action ?? "",
         "github.event.pull_request.head.repo.full_name": ctx.headRepo ?? "",
         "github.event.workflow_run.event": ctx.wfRunEvent ?? "",
         "github.event.workflow_run.conclusion": ctx.wfRunConclusion ?? "",
+        "github.event.workflow_run.path": ctx.wfRunPath ?? "",
+        "github.event.workflow_run.head_branch": ctx.wfRunHeadBranch ?? "",
+        "github.event.workflow_run.head_sha": ctx.wfRunHeadSha ?? "",
         "github.event.workflow_run.head_repository.full_name":
           ctx.wfRunHeadRepo ?? "",
         "github.repository": ctx.repo,
@@ -2377,6 +2395,52 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
 
     const repo = "MaxFabian25/effect-ui-extra"
 
+    const ci: EventCtx = {
+      ref: "refs/heads/main",
+      eventName: "workflow_run",
+      wfRunEvent: "push",
+      wfRunConclusion: "success",
+      wfRunPath: ".github/workflows/ci.yml",
+      wfRunHeadBranch: "main",
+      wfRunHeadSha: "main-sha",
+      wfRunHeadRepo: repo,
+      repo,
+      deployEnabled: "true"
+    }
+    const production = deployWorkflow.jobs["deploy-prod"].if
+    expect(evalJobIf(production, ci)).toBe(true)
+    expect(
+      evalJobIf(production, {
+        ...ci,
+        eventName: "workflow_dispatch",
+        inputMode: "deploy-prod"
+      })
+    ).toBe(true)
+    for (const change of [
+      { eventName: "push" },
+      { eventName: "workflow_dispatch", inputMode: "sweep-previews" },
+      { wfRunEvent: "pull_request" },
+      { wfRunEvent: "workflow_dispatch" },
+      { wfRunConclusion: "failure" },
+      { wfRunConclusion: "cancelled" },
+      { wfRunHeadRepo: "other/fork" },
+      { wfRunPath: PREVIEW_BUILD_WORKFLOW_PATH },
+      { wfRunHeadBranch: "other" },
+      { wfRunHeadSha: "old-sha" },
+      { deployEnabled: "false" }
+    ] as const) {
+      expect(
+        evalJobIf(production, { ...ci, ...change }),
+        JSON.stringify(change)
+      ).toBe(false)
+    }
+    expect(
+      evalJobIf(deployWorkflow.jobs["resolve-preview-pr"].if, {
+        ...ci,
+        wfRunEvent: "pull_request"
+      })
+    ).toBe(false)
+
     // Non-main workflow_dispatch MUST NOT trigger deploy-prod or discover-sweep-previews (B2).
     for (const badRef of ["refs/heads/feat/foo", "refs/tags/v0.7.0"] as const) {
       for (const mode of ["deploy-prod", "sweep-previews"] as const) {
@@ -2402,6 +2466,7 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
         ref: "refs/heads/main",
         eventName: "workflow_run",
         wfRunEvent: "pull_request",
+        wfRunPath: PREVIEW_BUILD_WORKFLOW_PATH,
         wfRunConclusion: "success",
         wfRunHeadRepo: "attacker/effect-ui-extra",
         repo,
@@ -2425,6 +2490,7 @@ describe("two-workflow zero-trust contract (R2-1, R2-2, R2-4, N2, N4)", () => {
         ref: "refs/heads/main",
         eventName: "workflow_run",
         wfRunEvent: "pull_request",
+        wfRunPath: PREVIEW_BUILD_WORKFLOW_PATH,
         wfRunConclusion: "success",
         wfRunHeadRepo: repo,
         repo,
