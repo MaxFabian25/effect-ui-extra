@@ -79,7 +79,7 @@ if (import.meta.main) {
   await $`bun run --cwd playground check`
   if (!tests || tests.checks.has("playground") || tests.checks.has("smoke")) {
     await $`bun run --cwd playground build`
-    if (tests) await $`bun run --cwd playground test`
+    await $`bun run --cwd playground test`
   }
   if (!tests || tests.checks.has("smoke") || tests.checks.has("shadcn")) {
     await $`bun run ./node_modules/.bin/playwright install --with-deps chromium webkit`
