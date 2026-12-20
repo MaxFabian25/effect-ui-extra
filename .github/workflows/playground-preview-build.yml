@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: preview-build-${{ github.run_attempt == 1 && github.event.action != 'closed' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.run_attempt == 1 && github.event.action != 'closed' }}
+
 jobs:
   build-preview:
     name: Build PR preview assets

@@ -1,0 +1,6 @@
+paths:
+  .github/workflows/release.yml:
+    ignore: &queue # actionlint 1.7.12 predates GitHub's queue: max.
+      - 'unexpected key "queue" for "concurrency" section'
+  .github/workflows/playground-deploy.yml:
+    ignore: *queue

@@ -1,8 +1,6 @@
 name: Playground Deploy
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       mode:
@@ -17,7 +15,7 @@ on:
     # while merge-conflicted or whose close event raced.
     - cron: "17 3 * * *"
   workflow_run:
-    workflows: ["Playground Preview Build"]
+    workflows: ["CI", "Playground Preview Build"]
     types: [completed]
 
 permissions:
@@ -26,18 +24,35 @@ permissions:
 jobs:
   deploy-prod:
     name: Deploy production playground
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'deploy-prod')) && vars.PLAYGROUND_DEPLOY_ENABLED == 'true'
+    if: >-
+      github.ref == 'refs/heads/main' && vars.PLAYGROUND_DEPLOY_ENABLED == 'true' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.mode == 'deploy-prod') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_sha == github.sha))
     environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
       group: playground-prod
+      queue: max
       cancel-in-progress: false
     permissions:
       contents: read
     steps:
+      - name: Require this main commit to have passed CI before checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          tested="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/tested" --jq '.object.sha')"
+          test -n "$tested" && test "$tested" = "$GITHUB_SHA"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Verify production Cloudflare credentials are configured
@@ -84,6 +99,10 @@ jobs:
           echo "$REASON"
           echo "action=${ACTION}" >> "$GITHUB_OUTPUT"
 
+      - name: Recheck main, tested and the checkout before deployment
+        if: steps.guard.outputs.action == 'deploy'
+        uses: MaxFabian25/effect-config/.github/actions/require-tested@0559f741fa2d4bee4261401ca39fd2b98fa763b6
+
       - name: Deploy production playground with Alchemy
         if: steps.guard.outputs.action == 'deploy'
         working-directory: playground
@@ -101,7 +120,12 @@ jobs:
 
   resolve-preview-pr:
     name: Resolve trusted preview PR metadata
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && vars.PLAYGROUND_DEPLOY_ENABLED == 'true'
+    if: >-
+      github.ref == 'refs/heads/main' && vars.PLAYGROUND_DEPLOY_ENABLED == 'true' &&
+      github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.path == '.github/workflows/playground-preview-build.yml' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -165,6 +189,7 @@ jobs:
     timeout-minutes: 15
     concurrency:
       group: playground-pr-${{ needs.resolve-preview-pr.outputs.pr_number }}
+      queue: max
       cancel-in-progress: false
     permissions:
       contents: read
@@ -331,6 +356,7 @@ jobs:
     timeout-minutes: 10
     concurrency:
       group: playground-preview-sweep
+      queue: max
       cancel-in-progress: false
     permissions:
       contents: read
@@ -411,6 +437,7 @@ jobs:
     timeout-minutes: 10
     concurrency:
       group: playground-pr-${{ matrix.pr_number }}
+      queue: max
       cancel-in-progress: false
     permissions:
       contents: read
