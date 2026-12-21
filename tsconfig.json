@@ -1,4 +1,5 @@
 {
+  "$schema": "./node_modules/effect-config/dist/effect-tsgo/schema.json",
   "extends": "effect-config/tsconfig/ui.json",
   "compilerOptions": {
     "target": "ES2022",

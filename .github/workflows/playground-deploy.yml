@@ -74,7 +74,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: "package.json"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -101,7 +101,7 @@ jobs:
 
       - name: Recheck main, tested and the checkout before deployment
         if: steps.guard.outputs.action == 'deploy'
-        uses: MaxFabian25/effect-config/.github/actions/require-tested@0559f741fa2d4bee4261401ca39fd2b98fa763b6
+        uses: MaxFabian25/effect-config/.github/actions/require-tested@942bcd40dfd8efa8300242b4b8bda2bcb65415e9
 
       - name: Deploy production playground with Alchemy
         if: steps.guard.outputs.action == 'deploy'
@@ -147,7 +147,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: "package.json"
 
       - name: Install trusted main dependencies
         run: bun install --frozen-lockfile
@@ -221,7 +221,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: "package.json"
 
       - name: Install trusted main dependencies
         run: bun install --frozen-lockfile
@@ -390,7 +390,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: "package.json"
 
       - name: Install trusted main dependencies
         run: bun install --frozen-lockfile
@@ -468,7 +468,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: "package.json"
 
       - name: Install trusted main dependencies
         run: bun install --frozen-lockfile

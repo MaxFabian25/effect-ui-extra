@@ -67,7 +67,20 @@ if (import.meta.main) {
   const tests = affectedTests(changedFiles(Bun.argv[2]))
   await $`bun run build`
   if (tests) {
-    await $`bun run test --related ${tests.related}`
+    const mode = process.env["NODE_ENV"] ?? "test"
+    const inheritedOptions =
+      process.env["BUN_TEST_OPTIONS"] || process.env["BUN_OPTIONS"]
+    const env: Record<string, string | undefined> = {
+      ...process.env,
+      BUN_TEST_CALLER_MODE: mode,
+      BUN_OPTIONS: "--no-env-file",
+      NODE_ENV: mode
+    }
+    if (inheritedOptions === undefined) delete env["BUN_TEST_OPTIONS"]
+    else env["BUN_TEST_OPTIONS"] = inheritedOptions
+    await $`bun --no-env-file --bun vp test related --run ${tests.related}`.env(
+      env
+    )
   } else {
     await $`bun run test`
   }
