@@ -140,7 +140,7 @@
   "devDependencies": {
     "@types/bun": "1.5.0",
     "effect": "4.2.1",
-    "effect-config": "github:MaxFabian25/effect-config#63dcd1cec7e0389fd7b323517c4a898d7492c295",
+    "effect-config": "github:MaxFabian25/effect-config#fcf8a9b4adba2245faeed99ae2ca9118aa0236b6",
     "happy-dom": "21.0.4",
     "playwright": "1.65.0",
     "typescript": "7.1.2",
