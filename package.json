@@ -140,15 +140,15 @@
   "devDependencies": {
     "@types/bun": "1.5.0",
     "effect": "4.2.1",
-    "effect-config": "github:MaxFabian25/effect-config#942bcd40dfd8efa8300242b4b8bda2bcb65415e9",
+    "effect-config": "github:MaxFabian25/effect-config#63dcd1cec7e0389fd7b323517c4a898d7492c295",
     "happy-dom": "21.0.4",
     "playwright": "1.65.0",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vite-plus": "1.11.1"
   },
   "overrides": {
-    "@oxlint/plugins": "1.97.0",
-    "oxlint": "1.97.0",
+    "@oxlint/plugins": "1.98.0",
+    "oxlint": "1.98.0",
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
     "vitest": "5.1.2"
   }

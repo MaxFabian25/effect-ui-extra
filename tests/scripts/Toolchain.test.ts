@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { readFileSync, statSync } from "node:fs"
 import { basename, join, relative, resolve } from "node:path"
 import { runInNewContext } from "node:vm"
-import { createScanner, SyntaxKind } from "typescript/unstable/ast"
+import { createScanner, SyntaxKind } from "typescript/ast"
 
 const ROOT = resolve(import.meta.dirname, "../..")
 const SELF = relative(ROOT, import.meta.filename)
