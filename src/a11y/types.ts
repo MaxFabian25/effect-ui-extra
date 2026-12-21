@@ -1,6 +1,24 @@
-import * as Data from "effect/Data"
+import * as Schema from "effect/Schema"
 import type * as Effect from "effect/Effect"
 import type { Locator, Play, TestHost } from "effect/ui/testing"
+
+const ApgPatternSchema = Schema.Literals([
+  "switch",
+  "checkbox",
+  "disclosure",
+  "accordion",
+  "tabs",
+  "radio-group",
+  "toolbar",
+  "slider",
+  "dialog",
+  "alertdialog",
+  "listbox",
+  "combobox",
+  "menu",
+  "menubar",
+  "tree"
+])
 
 /**
  * Supported WAI-ARIA Authoring Practices Guide (APG) widget patterns.
@@ -36,16 +54,25 @@ export interface PatternViolation {
   readonly element: string
 }
 
+const PatternViolationSchema = Schema.Struct({
+  pattern: ApgPatternSchema,
+  rule: Schema.String,
+  apg: Schema.String,
+  message: Schema.String,
+  element: Schema.String
+})
+
 /**
  * Raised by `checkPattern` and `checkDirection` with every violation collected
  * during the audit, rather than failing on the first defect.
  */
-export class PatternViolationError extends Data.TaggedError(
-  "PatternViolationError"
-)<{
-  readonly pattern: ApgPattern
-  readonly violations: ReadonlyArray<PatternViolation>
-}> {
+export class PatternViolationError extends Schema.TaggedError<
+  PatternViolationError,
+  { readonly brand: unique symbol }
+>()("PatternViolationError", {
+  pattern: ApgPatternSchema,
+  violations: Schema.Array(PatternViolationSchema)
+}) {
   override get message(): string {
     const header = `${this.pattern}: ${this.violations.length} APG violation${
       this.violations.length === 1 ? "" : "s"

@@ -1,5 +1,5 @@
 import { Html } from "effect/ui/html"
-import { describe, expect, it } from "vite-plus/test"
+import { describe, expect, it } from "@effect/vitest"
 import { Effect, Exit, Schema } from "effect"
 import { GlobalWindow } from "happy-dom"
 import { auditServer, checkServer } from "../../src/page/index.js"
@@ -86,8 +86,9 @@ const MultiImpure = Html.component({
 })
 
 describe("checkServer SSR purity guard (clean baseline + 6 planted SSR faults)", () => {
-  it("passes clean component and restores pre-existing happy-dom globals untouched", () =>
-    Effect.runPromise(
+  it.live(
+    "passes clean component and restores pre-existing happy-dom globals untouched",
+    () =>
       Effect.gen(function* () {
         const win = new GlobalWindow({ url: "http://localhost/" })
         const origWindowDesc = Object.getOwnPropertyDescriptor(
@@ -115,10 +116,11 @@ describe("checkServer SSR purity guard (clean baseline + 6 planted SSR faults)",
           }
         }
       })
-    ))
+  )
 
-  it("catches each planted SSR impurity by its exact kind and symbol", () =>
-    Effect.runPromise(
+  it.effect(
+    "catches each planted SSR impurity by its exact kind and symbol",
+    () =>
       Effect.gen(function* () {
         const cases = [
           [ReadsWindow, "browser-global", "window"],
@@ -138,10 +140,11 @@ describe("checkServer SSR purity guard (clean baseline + 6 planted SSR faults)",
           ).toBe(true)
         }
       })
-    ))
+  )
 
-  it("collects all simultaneous SSR purity violations into one ServerPurityError", () =>
-    Effect.runPromise(
+  it.effect(
+    "collects all simultaneous SSR purity violations into one ServerPurityError",
+    () =>
       Effect.gen(function* () {
         const exit = yield* Effect.exit(checkServer(MultiImpure, {}))
         expect(Exit.isFailure(exit)).toBe(true)
@@ -157,5 +160,5 @@ describe("checkServer SSR purity guard (clean baseline + 6 planted SSR faults)",
           }
         }
       })
-    ))
+  )
 })

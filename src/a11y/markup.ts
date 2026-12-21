@@ -1,5 +1,12 @@
-import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
+
+const MarkupViolationRuleSchema = Schema.Literals([
+  "duplicate-id",
+  "broken-aria-ref",
+  "broken-label-for",
+  "nested-interactive"
+])
 
 export type MarkupViolationRule =
   "duplicate-id" | "broken-aria-ref" | "broken-label-for" | "nested-interactive"
@@ -12,11 +19,20 @@ export interface MarkupViolation {
   readonly attr?: string | undefined
 }
 
-export class MarkupViolationError extends Data.TaggedError(
-  "MarkupViolationError"
-)<{
-  readonly violations: ReadonlyArray<MarkupViolation>
-}> {
+const MarkupViolationSchema = Schema.Struct({
+  rule: MarkupViolationRuleSchema,
+  message: Schema.String,
+  tag: Schema.optional(Schema.String),
+  id: Schema.optional(Schema.String),
+  attr: Schema.optional(Schema.String)
+})
+
+export class MarkupViolationError extends Schema.TaggedError<
+  MarkupViolationError,
+  { readonly brand: unique symbol }
+>()("MarkupViolationError", {
+  violations: Schema.Array(MarkupViolationSchema)
+}) {
   override get message(): string {
     return `Markup audit failed with ${this.violations.length} violation(s):\n${this.violations
       .map((v) => `  - [${v.rule}] ${v.message}`)

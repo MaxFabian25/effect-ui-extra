@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vite-plus/test"
+import { describe, expect, it } from "@effect/vitest"
 import { Html } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
@@ -62,57 +62,55 @@ const BrokenControls = Html.component({
 })
 
 describe("auditAccessibleNames / checkAccessibleNames", () => {
-  test("clean named controls pass with zero violations and ignore aria-hidden subtrees", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const play = yield* HtmlPlay.make(CleanToolbar, {})
-          const violations = yield* auditAccessibleNames(play)
-          expect(violations).toEqual([])
-          yield* checkAccessibleNames(play)
-        }).pipe(Effect.provide(TestHost.layer()))
-      )
-    ))
+  it.effect(
+    "clean named controls pass with zero violations and ignore aria-hidden subtrees",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(CleanToolbar, {})
+        const violations = yield* auditAccessibleNames(play)
+        expect(violations).toEqual([])
+        yield* checkAccessibleNames(play)
+      }).pipe(Effect.provide(TestHost.layer()))
+  )
 
-  test("planted-error check catches 4/4 unnamed or broken-ref interactive controls", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const play = yield* HtmlPlay.make(BrokenControls, {})
-          const violations = yield* auditAccessibleNames(play)
-          const byElement = violations.map((v) => `${v.rule}:${v.element}`)
+  it.effect(
+    "planted-error check catches 4/4 unnamed or broken-ref interactive controls",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(BrokenControls, {})
+        const violations = yield* auditAccessibleNames(play)
+        const byElement = violations.map((v) => `${v.rule}:${v.element}`)
 
-          expect(
-            byElement.some(
-              (s) =>
-                s.includes("missing-accessible-name") &&
-                s.includes('id="icon-btn"')
-            )
-          ).toBe(true)
-          expect(
-            byElement.some(
-              (s) =>
-                s.includes("missing-accessible-name") &&
-                s.includes('id="bare-input"')
-            )
-          ).toBe(true)
-          expect(
-            byElement.some(
-              (s) =>
-                s.includes("missing-accessible-name") &&
-                s.includes('id="bare-switch"')
-            )
-          ).toBe(true)
-          expect(
-            byElement.some(
-              (s) =>
-                s.includes("aria-labelledby-ref") && s.includes('id="bad-ref"')
-            )
-          ).toBe(true)
+        expect(
+          byElement.some(
+            (s) =>
+              s.includes("missing-accessible-name") &&
+              s.includes('id="icon-btn"')
+          )
+        ).toBe(true)
+        expect(
+          byElement.some(
+            (s) =>
+              s.includes("missing-accessible-name") &&
+              s.includes('id="bare-input"')
+          )
+        ).toBe(true)
+        expect(
+          byElement.some(
+            (s) =>
+              s.includes("missing-accessible-name") &&
+              s.includes('id="bare-switch"')
+          )
+        ).toBe(true)
+        expect(
+          byElement.some(
+            (s) =>
+              s.includes("aria-labelledby-ref") && s.includes('id="bad-ref"')
+          )
+        ).toBe(true)
 
-          const exit = yield* Effect.exit(checkAccessibleNames(play))
-          expect(Exit.isFailure(exit)).toBe(true)
-        }).pipe(Effect.provide(TestHost.layer()))
-      )
-    ))
+        const exit = yield* Effect.exit(checkAccessibleNames(play))
+        expect(Exit.isFailure(exit)).toBe(true)
+      }).pipe(Effect.provide(TestHost.layer()))
+  )
 })

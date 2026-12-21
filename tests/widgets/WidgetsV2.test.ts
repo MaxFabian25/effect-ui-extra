@@ -2,7 +2,7 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { describe, expect, it } from "vite-plus/test"
+import { describe, expect, it } from "@effect/vitest"
 import { Deferred, Duration, Effect, Fiber, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import {
@@ -34,6 +34,11 @@ import {
   TriggerMenuEvents
 } from "../../src/widgets/index.js"
 import type { AsyncOptionsState, TreeNode } from "../../src/widgets/index.js"
+
+class TestAssertionError extends Schema.TaggedError<
+  TestAssertionError,
+  { readonly brand: unique symbol }
+>()("TestAssertionError", { message: Schema.String }) {}
 
 const playLayer = Layer.mergeAll(
   TestHost.layer(),
@@ -122,8 +127,9 @@ describe("TreeChecked tri-state cascade", () => {
 })
 
 describe("AsyncOptionsLoader (debounced & fiber-interruptible under TestClock)", () => {
-  it("cancels stale queries during debounce and resolves only the latest query", () =>
-    Effect.runPromise(
+  it.effect(
+    "cancels stale queries during debounce and resolves only the latest query",
+    () =>
       Effect.gen(function* () {
         const calls: Array<string> = []
         const loader = yield* makeAsyncOptionsLoader<string>({
@@ -145,11 +151,12 @@ describe("AsyncOptionsLoader (debounced & fiber-interruptible under TestClock)",
         expect(calls).toEqual(["ab"])
         expect(state.status).toBe("ready")
         expect(state.items).toEqual(["match:ab"])
-      }).pipe(Effect.provide(TestClock.layer()))
-    ))
+      })
+  )
 
-  it("clears matches when filters change and distinguishes a failed read from an empty retry", () =>
-    Effect.runPromise(
+  it.effect(
+    "clears matches when filters change and distinguishes a failed read from an empty retry",
+    () =>
       Effect.gen(function* () {
         let scope = "all"
         const calls: Array<string> = []
@@ -202,11 +209,12 @@ describe("AsyncOptionsLoader (debounced & fiber-interruptible under TestClock)",
         })
         expect(retry).toMatchObject(pending)
         expect(empty).toMatchObject({ ...pending, status: "ready" })
-      }).pipe(Effect.provide(TestClock.layer()))
-    ))
+      })
+  )
 
-  it("cancels a pending query to idle and skips short trimmed queries", () =>
-    Effect.runPromise(
+  it.effect(
+    "cancels a pending query to idle and skips short trimmed queries",
+    () =>
       Effect.gen(function* () {
         const calls: Array<string> = []
         const changes: Array<AsyncOptionsState<string>> = []
@@ -249,8 +257,8 @@ describe("AsyncOptionsLoader (debounced & fiber-interruptible under TestClock)",
           items: []
         })
         expect(calls).toEqual(["alpha"])
-      }).pipe(Effect.provide(TestClock.layer()))
-    ))
+      })
+  )
 
   const startCleanup = Effect.fnUntraced(function* (earlier: string) {
     const cleaning = yield* Deferred.make<void>()
@@ -283,13 +291,14 @@ describe("AsyncOptionsLoader (debounced & fiber-interruptible under TestClock)",
     return { loader, run, blocked, release, calls, changes }
   })
 
-  it.each([
+  it.effect.each([
     ["middle", "latest", "ready"],
     ["middle", "middle", "ready"],
     ["middle", "cancel", "idle"],
     ["cancel", "pending", "loading"]
-  ])("ignores the earlier %s after %s takes over", (earlier, latest, status) =>
-    Effect.runPromise(
+  ] as const)(
+    "ignores the earlier $0 after $1 takes over",
+    ([earlier, latest, status]) =>
       Effect.gen(function* () {
         const { loader, run, blocked, release, calls, changes } =
           yield* startCleanup(earlier)
@@ -312,37 +321,34 @@ describe("AsyncOptionsLoader (debounced & fiber-interruptible under TestClock)",
         )
         yield* loader.cancel
       })
-    )
   )
 
-  it.each(["middle", "pending"])(
+  it.effect.each(["middle", "pending"])(
     "interrupting the middle caller cancels only its own request while %s loads",
     (current) =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          const { loader, blocked, release, calls, changes } =
-            yield* startCleanup("middle")
-          if (current === "pending") yield* loader.search("pending")
-          const before = yield* loader.get
-          yield* Fiber.interrupt(blocked)
-          yield* Deferred.succeed(release, undefined)
-          const after = yield* loader.get
-          expect(before).toMatchObject({ query: current, status: "loading" })
-          expect(changes.at(-1)).toEqual(after)
-          if (current === "pending") {
-            expect(after).toEqual(before)
-            expect(calls).toEqual(["first", "pending"])
-          } else {
-            expect(after).toMatchObject({
-              query: "middle",
-              status: "idle",
-              items: []
-            })
-            expect(calls).toEqual(["first"])
-          }
-          yield* loader.cancel
-        })
-      )
+      Effect.gen(function* () {
+        const { loader, blocked, release, calls, changes } =
+          yield* startCleanup("middle")
+        if (current === "pending") yield* loader.search("pending")
+        const before = yield* loader.get
+        yield* Fiber.interrupt(blocked)
+        yield* Deferred.succeed(release, undefined)
+        const after = yield* loader.get
+        expect(before).toMatchObject({ query: current, status: "loading" })
+        expect(changes.at(-1)).toEqual(after)
+        if (current === "pending") {
+          expect(after).toEqual(before)
+          expect(calls).toEqual(["first", "pending"])
+        } else {
+          expect(after).toMatchObject({
+            query: "middle",
+            status: "idle",
+            items: []
+          })
+          expect(calls).toEqual(["first"])
+        }
+        yield* loader.cancel
+      })
   )
 })
 
@@ -703,7 +709,11 @@ describe("TriggerMenu and caret parser", () => {
             rangeStart: 6,
             rangeEnd: 10
           })
-          if (match === undefined) throw new Error("expected trigger match")
+          if (match === undefined) {
+            return yield* new TestAssertionError({
+              message: "expected trigger match"
+            })
+          }
           expect(applyTriggerSelection("hello @ali!", match, "@alice")).toEqual(
             {
               text: "hello @alice !",

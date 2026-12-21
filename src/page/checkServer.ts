@@ -2,9 +2,9 @@ import type { Component, View } from "effect/ui"
 import type { BrowserHost, Html } from "effect/ui/html"
 import { HtmlServer } from "effect/ui/html"
 import * as Clock from "effect/Clock"
-import * as Data from "effect/Data"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
 
 export interface ServerPurityViolation {
   readonly kind: "browser-global" | "clock" | "random" | "serialization"
@@ -12,10 +12,19 @@ export interface ServerPurityViolation {
   readonly message: string
 }
 
-export class ServerPurityError extends Data.TaggedError("ServerPurityError")<{
-  readonly componentName: string
-  readonly violations: ReadonlyArray<ServerPurityViolation>
-}> {
+const ServerPurityViolationSchema = Schema.Struct({
+  kind: Schema.Literals(["browser-global", "clock", "random", "serialization"]),
+  symbol: Schema.String,
+  message: Schema.String
+})
+
+export class ServerPurityError extends Schema.TaggedError<
+  ServerPurityError,
+  { readonly brand: unique symbol }
+>()("ServerPurityError", {
+  componentName: Schema.String,
+  violations: Schema.Array(ServerPurityViolationSchema)
+}) {
   override get message(): string {
     const lines = this.violations.map(
       (v, i) => `  ${i + 1}. [${v.kind}] ${v.symbol}: ${v.message}`

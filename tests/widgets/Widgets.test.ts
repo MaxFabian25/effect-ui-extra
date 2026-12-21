@@ -21,6 +21,11 @@ import {
 } from "../../src/widgets/index.js"
 import type { TreeNode } from "../../src/widgets/index.js"
 
+class TestAssertionError extends Schema.TaggedError<
+  TestAssertionError,
+  { readonly brand: unique symbol }
+>()("TestAssertionError", { message: Schema.String }) {}
+
 const playLayer = Layer.mergeAll(
   TestHost.layer(),
   A11yFocus.layer,
@@ -164,8 +169,11 @@ describe("PasswordInput", () => {
 
             yield* play.type(input, "new-secret-99")
             const pwModel = play.root.model()
-            if (pwModel === undefined)
-              throw new Error("expected PasswordHost model")
+            if (pwModel === undefined) {
+              return yield* new TestAssertionError({
+                message: "expected PasswordHost model"
+              })
+            }
             expect(Redacted.value(pwModel.secret)).toBe("new-secret-99")
           })
         )

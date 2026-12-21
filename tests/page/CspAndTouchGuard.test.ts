@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vite-plus/test"
+import { describe, expect, it, test } from "@effect/vitest"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import { GlobalWindow } from "happy-dom"
@@ -20,43 +20,35 @@ import type { IosTouchGuardEvent } from "../../src/page/index.js"
 const TouchEv = Data.taggedEnum<IosTouchGuardEvent>()
 
 describe("CspContext and CSP tag helpers", () => {
-  test("reads nonce from Effect context and escapes closing tags", async () => {
-    const out = await Effect.runPromise(
-      Effect.gen(function* () {
-        const cfg = yield* getCspConfig
-        const nonce = yield* getCspNonce
-        const prefScript = yield* preferencesScriptWithCsp([ColorScheme])
-        return { cfg, nonce, prefScript }
-      }).pipe(
-        Effect.provide(
-          cspLayer({ nonce: 'abc"123', disableStyleElements: true })
-        )
+  it.effect("reads nonce from Effect context and escapes closing tags", () =>
+    Effect.gen(function* () {
+      const cfg = yield* getCspConfig
+      const nonce = yield* getCspNonce
+      const prefScript = yield* preferencesScriptWithCsp([ColorScheme])
+
+      expect(nonce).toBe('abc"123')
+      expect(cfg.disableStyleElements).toBe(true)
+      expect(prefScript).toContain('<script nonce="abc&quot;123">')
+      expect(cspStyleTag("body{color:red}", cfg)).toBe("")
+      expect(cspStyleTag("body{color:red}</style>", { nonce: "n1" })).toBe(
+        '<style nonce="n1">body{color:red}<\\/style></style>'
       )
+      expect(cspScriptTag("alert('</script>')", { nonce: "n1" })).toBe(
+        "<script nonce=\"n1\">alert('<\\/script>')</script>"
+      )
+    }).pipe(
+      Effect.provide(cspLayer({ nonce: 'abc"123', disableStyleElements: true }))
     )
+  )
 
-    expect(out.nonce).toBe('abc"123')
-    expect(out.cfg.disableStyleElements).toBe(true)
-    expect(out.prefScript).toContain('<script nonce="abc&quot;123">')
-    expect(cspStyleTag("body{color:red}", out.cfg)).toBe("")
-    expect(cspStyleTag("body{color:red}</style>", { nonce: "n1" })).toBe(
-      '<style nonce="n1">body{color:red}<\\/style></style>'
-    )
-    expect(cspScriptTag("alert('</script>')", { nonce: "n1" })).toBe(
-      "<script nonce=\"n1\">alert('<\\/script>')</script>"
-    )
-  })
-
-  test("works without CspContext layer provided", async () => {
-    const out = await Effect.runPromise(
-      Effect.gen(function* () {
-        const nonce = yield* getCspNonce
-        const script = yield* preferencesScriptWithCsp([ColorScheme])
-        return { nonce, script }
-      })
-    )
-    expect(out.nonce).toBeUndefined()
-    expect(out.script.startsWith("<script>")).toBe(true)
-  })
+  it.effect("works without CspContext layer provided", () =>
+    Effect.gen(function* () {
+      const nonce = yield* getCspNonce
+      const script = yield* preferencesScriptWithCsp([ColorScheme])
+      expect(nonce).toBeUndefined()
+      expect(script.startsWith("<script>")).toBe(true)
+    })
+  )
 })
 
 describe("iOS modal touch jitter guard", () => {
