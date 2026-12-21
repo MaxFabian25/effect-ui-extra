@@ -6,7 +6,7 @@
     "dev": "vp dev",
     "check": "tsc --noEmit",
     "build": "vp build && bun scripts/prerender.ts",
-    "test": "export BUN_TEST_OPTIONS=\"$BUN_OPTIONS\"; [ -z \"$BUN_OPTIONS\" ] || export BUN_OPTIONS=; env bun --no-env-file ../scripts/run-tests.ts",
+    "test": "export BUN_TEST_OPTIONS=\"$BUN_OPTIONS\"; [ -z \"$BUN_OPTIONS\" ] || export BUN_OPTIONS=; env bun --no-env-file ../node_modules/.bin/effect-test",
     "smoke": "bun scripts/smoke.ts",
     "check:deploy": "bun scripts/check-deploy.ts"
   },
