@@ -1,5 +1,5 @@
-import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
 import {
   allElements,
   describeNode,
@@ -48,11 +48,23 @@ export interface AccessibleNameViolation {
   readonly message: string
 }
 
-export class AccessibleNameError extends Data.TaggedError(
-  "AccessibleNameError"
-)<{
-  readonly violations: ReadonlyArray<AccessibleNameViolation>
-}> {
+const AccessibleNameViolationSchema = Schema.Struct({
+  rule: Schema.Literals([
+    "missing-accessible-name",
+    "aria-labelledby-ref",
+    "aria-labelledby-empty"
+  ]),
+  role: Schema.String,
+  element: Schema.String,
+  message: Schema.String
+})
+
+export class AccessibleNameError extends Schema.TaggedError<
+  AccessibleNameError,
+  { readonly brand: unique symbol }
+>()("AccessibleNameError", {
+  violations: Schema.Array(AccessibleNameViolationSchema)
+}) {
   override get message(): string {
     const summary = this.violations
       .map((v) => `  - [${v.rule}] ${v.element}: ${v.message}`)

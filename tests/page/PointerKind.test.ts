@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vite-plus/test"
+import { describe, expect, it, test } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import {
   InputModalityTracker,
@@ -31,8 +31,9 @@ describe("PointerKind and InputModalityTracker", () => {
     ).toBe("virtual")
   })
 
-  test("InputModalityTracker updates modality and pointerKind across key and pointer events", () =>
-    Effect.runPromise(
+  it.effect(
+    "InputModalityTracker updates modality and pointerKind across key and pointer events",
+    () =>
       Effect.gen(function* () {
         const tracker = yield* InputModalityTracker
         expect(yield* tracker.get).toEqual({
@@ -78,5 +79,5 @@ describe("PointerKind and InputModalityTracker", () => {
           modality: "virtual"
         })
       }).pipe(Effect.provide(inputModalityLayer()))
-    ))
+  )
 })

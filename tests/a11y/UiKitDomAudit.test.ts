@@ -16,7 +16,7 @@ import {
   Toolbar
 } from "effect/ui/kit"
 import { BrowserHost, Html } from "effect/ui/html"
-import { afterAll, beforeAll, describe, it } from "vite-plus/test"
+import { afterAll, beforeAll, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { GlobalWindow } from "happy-dom"
 import { checkDirection, checkPattern } from "../../src/a11y/index.js"
@@ -705,103 +705,82 @@ const AccordionDomDemo = Html.component({
 })
 
 describe("effect/ui/kit APG audit on BrowserHost (happy-dom, full onMount + activeElement)", () => {
-  it("Dialog passes APG dialog pattern including Escape dismissal", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const target = yield* mountDom(DialogDomDemo, {})
-          yield* checkPattern(target, "dialog")
-        })
-      )
-    ))
+  it.live("Dialog passes APG dialog pattern including Escape dismissal", () =>
+    Effect.gen(function* () {
+      const target = yield* mountDom(DialogDomDemo, {})
+      yield* checkPattern(target, "dialog")
+    })
+  )
 
-  it("AlertDialog passes APG alertdialog pattern including Escape dismissal", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const target = yield* mountDom(AlertDialogDomDemo, {})
-          yield* checkPattern(target, "alertdialog")
-        })
-      )
-    ))
+  it.live(
+    "AlertDialog passes APG alertdialog pattern including Escape dismissal",
+    () =>
+      Effect.gen(function* () {
+        const target = yield* mountDom(AlertDialogDomDemo, {})
+        yield* checkPattern(target, "alertdialog")
+      })
+  )
 
-  it("Tabs passes checkDirection in real DOM", () =>
-    Effect.runPromise(
-      checkDirection(
-        (direction: Direction) => mountDom(TabsDomDemo, { direction }),
-        "tabs"
-      )
-    ))
+  it.live("Tabs passes checkDirection in real DOM", () =>
+    checkDirection(
+      (direction: Direction) => mountDom(TabsDomDemo, { direction }),
+      "tabs"
+    )
+  )
 
-  it("RadioGroup passes checkDirection in real DOM", () =>
-    Effect.runPromise(
-      checkDirection(
-        (direction: Direction) => mountDom(RadioDomDemo, { direction }),
-        "radio-group"
-      )
-    ))
+  it.live("RadioGroup passes checkDirection in real DOM", () =>
+    checkDirection(
+      (direction: Direction) => mountDom(RadioDomDemo, { direction }),
+      "radio-group"
+    )
+  )
 
-  it("Toolbar passes checkDirection in real DOM", () =>
-    Effect.runPromise(
-      checkDirection(
-        (direction: Direction) => mountDom(ToolbarDomDemo, { direction }),
-        "toolbar"
-      )
-    ))
+  it.live("Toolbar passes checkDirection in real DOM", () =>
+    checkDirection(
+      (direction: Direction) => mountDom(ToolbarDomDemo, { direction }),
+      "toolbar"
+    )
+  )
 
-  it("Slider passes checkDirection in real DOM", () =>
-    Effect.runPromise(
-      checkDirection(
-        (direction: Direction) => mountDom(SliderDomDemo, { direction }),
-        "slider"
-      )
-    ))
+  it.live("Slider passes checkDirection in real DOM", () =>
+    checkDirection(
+      (direction: Direction) => mountDom(SliderDomDemo, { direction }),
+      "slider"
+    )
+  )
 
-  it("Menubar passes checkDirection in real DOM", () =>
-    Effect.runPromise(
-      checkDirection(
-        (direction: Direction) => mountDom(MenubarDomDemo, { direction }),
-        "menubar"
-      )
-    ))
+  it.live("Menubar passes checkDirection in real DOM", () =>
+    checkDirection(
+      (direction: Direction) => mountDom(MenubarDomDemo, { direction }),
+      "menubar"
+    )
+  )
 
-  it("Select passes APG combobox pattern in real DOM", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const target = yield* mountDom(SelectDomDemo, {})
-          yield* checkPattern(target, "combobox")
-        })
-      )
-    ))
+  it.live("Select passes APG combobox pattern in real DOM", () =>
+    Effect.gen(function* () {
+      const target = yield* mountDom(SelectDomDemo, {})
+      yield* checkPattern(target, "combobox")
+    })
+  )
 
-  it("Combobox passes APG combobox pattern in real DOM", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const target = yield* mountDom(ComboboxDomDemo, {})
-          yield* checkPattern(target, "combobox")
-        })
-      )
-    ))
+  it.live("Combobox passes APG combobox pattern in real DOM", () =>
+    Effect.gen(function* () {
+      const target = yield* mountDom(ComboboxDomDemo, {})
+      yield* checkPattern(target, "combobox")
+    })
+  )
 
-  it("Menu passes APG menu pattern in real DOM", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const target = yield* mountDom(MenuDomDemo, {})
-          yield* checkPattern(target, "menu")
-        })
-      )
-    ))
+  it.live("Menu passes APG menu pattern in real DOM", () =>
+    Effect.gen(function* () {
+      const target = yield* mountDom(MenuDomDemo, {})
+      yield* checkPattern(target, "menu")
+    })
+  )
 
-  it("Accordion passes APG accordion pattern in real DOM", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const target = yield* mountDom(AccordionDomDemo, {})
-          yield* checkPattern(target, "accordion")
-        })
-      )
-    ))
+  it.live("Accordion passes APG accordion pattern in real DOM", () =>
+    Effect.gen(function* () {
+      const target = yield* mountDom(AccordionDomDemo, {})
+      yield* checkPattern(target, "accordion")
+    })
+  )
 })

@@ -24,9 +24,9 @@ const matchesPrerender =
 
 if (matchesPrerender && stateEl.textContent !== null) {
   // oxlint-disable-next-line anti-slop/require-excess-property-error -- Effect UI serialized hydration state carries dynamic per-component keys
-  const state: Renderer.State = Schema.decodeUnknownSync(StateRecordSchema)(
-    JSON.parse(stateEl.textContent)
-  )
+  const state: Renderer.State = Schema.decodeSync(
+    Schema.fromJsonString(StateRecordSchema)
+  )(stateEl.textContent)
   Effect.runFork(
     Layer.launch(HtmlHydrate.hydrate(App, props, container, state))
   )

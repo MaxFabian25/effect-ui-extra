@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
+import * as Schema from "effect/Schema"
 import {
   decodePresetCode,
   encodePresetCode,
@@ -36,10 +37,15 @@ const LEGACY_CONFIG_KEYS: ReadonlySet<string> = new Set([
   "registries"
 ])
 
+const decodeJsonUnknown = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Unknown),
+  { onExcessProperty: "error" }
+)
+
 export const readProjectUiConfig = (cwd: string): ProjectUiConfig => {
   const configPath = resolve(cwd, CONFIG_FILENAME)
   if (!existsSync(configPath)) return DEFAULT_UI_CONFIG
-  const raw: unknown = JSON.parse(readFileSync(configPath, "utf8"))
+  const raw: unknown = decodeJsonUnknown(readFileSync(configPath, "utf8"))
   return decodeProjectUiConfig(
     typeof raw === "object" && raw !== null && !Array.isArray(raw)
       ? Object.fromEntries(

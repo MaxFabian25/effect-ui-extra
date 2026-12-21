@@ -2,10 +2,9 @@ import { UiSchema } from "effect/ui"
 import { Html, HtmlServer } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { describe, expect, it } from "vite-plus/test"
+import { describe, expect, it } from "@effect/vitest"
 import { runInNewContext } from "node:vm"
-import { Effect, Layer, Schema } from "effect"
-import { TestClock } from "effect/testing"
+import { Effect, Schema } from "effect"
 import { GlobalWindow } from "happy-dom"
 import {
   ColorScheme,
@@ -66,59 +65,56 @@ describe("Preferences, ColorScheme, and zero-FOUC SSR script", () => {
     ).toThrow(/defaultValue/)
   })
 
-  it("restores saved preference, ignores disallowed values, and syncs cross-tab changes in HtmlPlay", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const storage = yield* makeMemoryStorage({ "ui-density": "compact" })
-          const Msg = UiSchema.TaggedEnum({
-            Changed: { density: Schema.Literals(["comfortable", "compact"]) }
-          })
-          const App = Html.component({
-            name: "PrefApp",
-            model: Schema.Literals(["comfortable", "compact"]),
-            message: Msg
-          }).make({
-            init: () => "comfortable" as const,
-            subscriptions: () => [
-              Density.subscription((density) => Msg.Changed({ density }))
-            ],
-            head: ({ model }) => [Density.headEntry(model)],
-            update: { Changed: (_, { density }) => density },
-            view: (h, model) =>
-              h.div.attr("data-current", model).children(model)
-          })
-
-          const play = yield* HtmlPlay.make(App, {}).pipe(
-            Effect.provideService(PreferenceStorage, storage)
-          )
-          yield* play.expect(Locator.text("compact")).toExist()
-
-          // Simulate another tab switching back to comfortable
-          yield* storage.simulateExternalChange("ui-density", "comfortable")
-          yield* TestHost.settle
-          yield* play.expect(Locator.text("comfortable")).toExist()
-
-          // Corrupted external value falls back to defaultValue
-          yield* storage.simulateExternalChange("ui-density", "malicious-value")
-          yield* TestHost.settle
-          yield* play.expect(Locator.text("comfortable")).toExist()
-
-          // Direct write updates storage and component
-          yield* Density.write("compact").pipe(
-            Effect.provideService(PreferenceStorage, storage)
-          )
-          yield* TestHost.settle
-          yield* play.expect(Locator.text("compact")).toExist()
-          expect(storage.snapshot()["ui-density"]).toBe("compact")
+  it.effect(
+    "restores saved preference, ignores disallowed values, and syncs cross-tab changes in HtmlPlay",
+    () =>
+      Effect.gen(function* () {
+        const storage = yield* makeMemoryStorage({ "ui-density": "compact" })
+        const Msg = UiSchema.TaggedEnum({
+          Changed: { density: Schema.Literals(["comfortable", "compact"]) }
         })
-      ).pipe(
-        Effect.provide(Layer.mergeAll(TestHost.layer(), TestClock.layer()))
-      )
-    ))
+        const App = Html.component({
+          name: "PrefApp",
+          model: Schema.Literals(["comfortable", "compact"]),
+          message: Msg
+        }).make({
+          init: () => "comfortable" as const,
+          subscriptions: () => [
+            Density.subscription((density) => Msg.Changed({ density }))
+          ],
+          head: ({ model }) => [Density.headEntry(model)],
+          update: { Changed: (_, { density }) => density },
+          view: (h, model) => h.div.attr("data-current", model).children(model)
+        })
 
-  it("reads cookie preferences during SSR and emits htmlData attributes", () =>
-    Effect.runPromise(
+        const play = yield* HtmlPlay.make(App, {}).pipe(
+          Effect.provideService(PreferenceStorage, storage)
+        )
+        yield* play.expect(Locator.text("compact")).toExist()
+
+        // Simulate another tab switching back to comfortable
+        yield* storage.simulateExternalChange("ui-density", "comfortable")
+        yield* TestHost.settle
+        yield* play.expect(Locator.text("comfortable")).toExist()
+
+        // Corrupted external value falls back to defaultValue
+        yield* storage.simulateExternalChange("ui-density", "malicious-value")
+        yield* TestHost.settle
+        yield* play.expect(Locator.text("comfortable")).toExist()
+
+        // Direct write updates storage and component
+        yield* Density.write("compact").pipe(
+          Effect.provideService(PreferenceStorage, storage)
+        )
+        yield* TestHost.settle
+        yield* play.expect(Locator.text("compact")).toExist()
+        expect(storage.snapshot()["ui-density"]).toBe("compact")
+      }).pipe(Effect.provide(TestHost.layer()))
+  )
+
+  it.effect(
+    "reads cookie preferences during SSR and emits htmlData attributes",
+    () =>
       Effect.gen(function* () {
         const saved = yield* CookieTheme.read.pipe(
           Effect.provide(cookieStorageLayer("other=1; theme=dark"))
@@ -147,7 +143,7 @@ describe("Preferences, ColorScheme, and zero-FOUC SSR script", () => {
         })
         expect(rendered.htmlAttributes).toContain('data-theme="dark"')
       }).pipe(Effect.provide(memoryStorageLayer()))
-    ))
+  )
 
   it("reads Sec-CH-Prefers-Color-Scheme header and resolves system color scheme", () => {
     expect(

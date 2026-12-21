@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test"
+import { describe, expect, it } from "@effect/vitest"
 import { Effect } from "effect"
 import {
   computeSafePolygon,
@@ -12,83 +12,76 @@ import {
 } from "../../src/page/index.js"
 
 describe("Transactional PageHistory staging and Observe marks", () => {
-  it("stages mutations in isolation, discards cleanly, or commits as a batch tracked by marks", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const observer = yield* makePageObserver
-          const history = yield* makePageHistory(observer, { coalesce: false })
-          const stage = createHistoryStage()
-          const marks = createMarkRegistry()
+  it.effect(
+    "stages mutations in isolation, discards cleanly, or commits as a batch tracked by marks",
+    () =>
+      Effect.gen(function* () {
+        const observer = yield* makePageObserver
+        const history = yield* makePageHistory(observer, { coalesce: false })
+        const stage = createHistoryStage()
+        const marks = createMarkRegistry()
 
-          const initialSnap = yield* history.snapshot
-          marks.mark(
-            "before-wizard",
-            initialSnap,
-            "Start of setup wizard",
-            1000
-          )
+        const initialSnap = yield* history.snapshot
+        marks.mark("before-wizard", initialSnap, "Start of setup wizard", 1000)
 
-          // Stage and discard without touching history
-          const reverted: Array<string> = []
-          stage.stage({
-            id: 1,
-            ref: "field-a",
-            label: "Field A",
-            key: "value",
-            previous: "old",
-            value: "draft",
-            source: "pointer",
-            reason: "input",
-            committed: true,
-            redacted: false
-          })
-          expect(stage.pending().length).toBe(1)
-          expect(stage.discard((c) => reverted.push(c.ref))).toBe(1)
-          expect(reverted).toEqual(["field-a"])
-          expect((yield* history.snapshot).entries.length).toBe(0)
-
-          // Stage two changes and commit atomically
-          stage.stage({
-            id: 2,
-            ref: "title",
-            label: "Title",
-            key: "value",
-            previous: "Untitled",
-            value: "Q4 Plan",
-            source: "agent",
-            reason: "agent-edit",
-            committed: true,
-            redacted: false
-          })
-          stage.stage({
-            id: 3,
-            ref: "owner",
-            label: "Owner",
-            key: "value",
-            previous: "None",
-            value: "Max",
-            source: "agent",
-            reason: "agent-edit",
-            committed: true,
-            redacted: false
-          })
-          const committed = yield* stage.commit(history, "wizard-save")
-          expect(committed).toBe(2)
-
-          const afterSnap = yield* history.snapshot
-          expect(afterSnap.entries.length).toBe(2)
-          expect(
-            afterSnap.entries.every((e) => e.transactionKey === "wizard-save")
-          ).toBe(true)
-
-          const since = marks.changesSince("before-wizard", afterSnap)
-          expect(since.map((e) => e.ref)).toEqual(["title", "owner"])
-          expect(marks.listMarks().length).toBe(1)
+        // Stage and discard without touching history
+        const reverted: Array<string> = []
+        stage.stage({
+          id: 1,
+          ref: "field-a",
+          label: "Field A",
+          key: "value",
+          previous: "old",
+          value: "draft",
+          source: "pointer",
+          reason: "input",
+          committed: true,
+          redacted: false
         })
-      )
-    )
-  })
+        expect(stage.pending().length).toBe(1)
+        expect(stage.discard((c) => reverted.push(c.ref))).toBe(1)
+        expect(reverted).toEqual(["field-a"])
+        expect((yield* history.snapshot).entries.length).toBe(0)
+
+        // Stage two changes and commit atomically
+        stage.stage({
+          id: 2,
+          ref: "title",
+          label: "Title",
+          key: "value",
+          previous: "Untitled",
+          value: "Q4 Plan",
+          source: "agent",
+          reason: "agent-edit",
+          committed: true,
+          redacted: false
+        })
+        stage.stage({
+          id: 3,
+          ref: "owner",
+          label: "Owner",
+          key: "value",
+          previous: "None",
+          value: "Max",
+          source: "agent",
+          reason: "agent-edit",
+          committed: true,
+          redacted: false
+        })
+        const committed = yield* stage.commit(history, "wizard-save")
+        expect(committed).toBe(2)
+
+        const afterSnap = yield* history.snapshot
+        expect(afterSnap.entries.length).toBe(2)
+        expect(
+          afterSnap.entries.every((e) => e.transactionKey === "wizard-save")
+        ).toBe(true)
+
+        const since = marks.changesSince("before-wizard", afterSnap)
+        expect(since.map((e) => e.ref)).toEqual(["title", "owner"])
+        expect(marks.listMarks().length).toBe(1)
+      })
+  )
 })
 
 describe("Popup safePolygon diagonal travel corridor", () => {

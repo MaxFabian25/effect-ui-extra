@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test"
+import { describe, expect, it } from "@effect/vitest"
 import * as Data from "effect/Data"
 import type { SwipeReleaseOutcome } from "../../src/direct/index.js"
 import { Effect, Exit, Fiber, Stream } from "effect"
@@ -167,8 +167,9 @@ describe("SwipeActions", () => {
 })
 
 describe("holdEffect and repeatStream (deterministic under TestClock)", () => {
-  it("holdEffect fires after delay and cancels cleanly on interruption before delay", () =>
-    Effect.runPromise(
+  it.effect(
+    "holdEffect fires after delay and cancels cleanly on interruption before delay",
+    () =>
       Effect.gen(function* () {
         let fired = 0
         const f1 = yield* Effect.forkChild(
@@ -197,11 +198,12 @@ describe("holdEffect and repeatStream (deterministic under TestClock)", () => {
         const exit = yield* Fiber.await(f2)
         expect(Exit.isSuccess(exit)).toBe(true)
         expect(fired).toBe(1)
-      }).pipe(Effect.provide(TestClock.layer()))
-    ))
+      })
+  )
 
-  it("repeatStream emits immediate tick 0 then accelerates on TestClock", () =>
-    Effect.runPromise(
+  it.effect(
+    "repeatStream emits immediate tick 0 then accelerates on TestClock",
+    () =>
       Effect.gen(function* () {
         const fiber = yield* repeatStream({
           initialDelay: "300 millis",
@@ -214,8 +216,8 @@ describe("holdEffect and repeatStream (deterministic under TestClock)", () => {
         yield* TestClock.adjust("500 millis")
         const ticks = yield* Fiber.join(fiber)
         expect(ticks).toEqual([0, 1, 2, 3])
-      }).pipe(Effect.provide(TestClock.layer()))
-    ))
+      })
+  )
 })
 
 describe("TreeReorder", () => {

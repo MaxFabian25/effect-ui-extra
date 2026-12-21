@@ -1,4 +1,5 @@
 import { createInterface } from "node:readline"
+import * as Schema from "effect/Schema"
 import { encodePresetCode, listVisualPresets } from "./presets.js"
 import { decodePresetSpec } from "./schema.js"
 import { PACKAGE_VERSION } from "./version.js"
@@ -227,13 +228,18 @@ export const handleMcpRequest = (raw: unknown): JsonRpcResponse | null => {
   }
 }
 
+const decodeJsonUnknown = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Unknown),
+  { onExcessProperty: "error" }
+)
+
 /** Parses one JSON-RPC line and serializes the response line (or `null` for notifications). */
 export const handleMcpLine = (line: string): string | null => {
   const trimmed = line.trim()
   if (trimmed.length === 0) return null
   let parsed: unknown
   try {
-    parsed = JSON.parse(trimmed)
+    parsed = decodeJsonUnknown(trimmed)
   } catch {
     return JSON.stringify({
       jsonrpc: "2.0",

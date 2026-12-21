@@ -1,8 +1,7 @@
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { describe, expect, it } from "vite-plus/test"
+import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
-import { TestClock } from "effect/testing"
 import {
   ariaKeyshortcuts,
   createShortcutTable,
@@ -15,69 +14,60 @@ import {
 } from "../../src/page/index.js"
 
 describe("LiveAnnouncer and LiveRegion", () => {
-  it("announces polite and assertive messages, swaps slots on repeated identical text, and records history", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const play = yield* HtmlPlay.make(LiveRegion, {})
-          const announcer = yield* LiveAnnouncer
+  it.effect(
+    "announces polite and assertive messages, swaps slots on repeated identical text, and records history",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(LiveRegion, {})
+        const announcer = yield* LiveAnnouncer
 
-          yield* announcer.announce("Saved draft")
-          yield* TestHost.settle
-          const statusNodes1 = play.root.all(HtmlLocator.role("status"))
-          expect(statusNodes1.length).toBe(2)
-          const texts1 = statusNodes1.map((n) => Locator.textOf(n))
-          expect(texts1).toEqual(["", "Saved draft"])
+        yield* announcer.announce("Saved draft")
+        yield* TestHost.settle
+        const statusNodes1 = play.root.all(HtmlLocator.role("status"))
+        expect(statusNodes1.length).toBe(2)
+        const texts1 = statusNodes1.map((n) => Locator.textOf(n))
+        expect(texts1).toEqual(["", "Saved draft"])
 
-          // Repeating the exact same message moves it to the alternate slot so SR re-announces it
-          yield* announcer.announce("Saved draft")
-          yield* TestHost.settle
-          const texts2 = play.root
+        // Repeating the exact same message moves it to the alternate slot so SR re-announces it
+        yield* announcer.announce("Saved draft")
+        yield* TestHost.settle
+        const texts2 = play.root
+          .all(HtmlLocator.role("status"))
+          .map((n) => Locator.textOf(n))
+        expect(texts2).toEqual(["Saved draft", ""])
+
+        // Assertive message goes to role="alert"
+        yield* announcer.announce("Connection lost", "assertive")
+        yield* TestHost.settle
+        const alertTexts = play.root
+          .all(HtmlLocator.role("alert"))
+          .map((n) => Locator.textOf(n))
+        expect(alertTexts).toEqual(["", "Connection lost"])
+
+        // Whitespace-only message is ignored
+        yield* announcer.announce("   ")
+        const history = yield* announcer.history
+        expect(history.map((a) => [a.politeness, a.message])).toEqual([
+          ["polite", "Saved draft"],
+          ["polite", "Saved draft"],
+          ["assertive", "Connection lost"]
+        ])
+
+        // Clear empties all live slots
+        yield* announcer.clear
+        yield* TestHost.settle
+        expect(
+          play.root
             .all(HtmlLocator.role("status"))
             .map((n) => Locator.textOf(n))
-          expect(texts2).toEqual(["Saved draft", ""])
-
-          // Assertive message goes to role="alert"
-          yield* announcer.announce("Connection lost", "assertive")
-          yield* TestHost.settle
-          const alertTexts = play.root
-            .all(HtmlLocator.role("alert"))
-            .map((n) => Locator.textOf(n))
-          expect(alertTexts).toEqual(["", "Connection lost"])
-
-          // Whitespace-only message is ignored
-          yield* announcer.announce("   ")
-          const history = yield* announcer.history
-          expect(history.map((a) => [a.politeness, a.message])).toEqual([
-            ["polite", "Saved draft"],
-            ["polite", "Saved draft"],
-            ["assertive", "Connection lost"]
-          ])
-
-          // Clear empties all live slots
-          yield* announcer.clear
-          yield* TestHost.settle
-          expect(
-            play.root
-              .all(HtmlLocator.role("status"))
-              .map((n) => Locator.textOf(n))
-          ).toEqual(["", ""])
-          expect(
-            play.root
-              .all(HtmlLocator.role("alert"))
-              .map((n) => Locator.textOf(n))
-          ).toEqual(["", ""])
-        })
-      ).pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            TestHost.layer(),
-            TestClock.layer(),
-            liveAnnouncerLayer
-          )
-        )
+        ).toEqual(["", ""])
+        expect(
+          play.root.all(HtmlLocator.role("alert")).map((n) => Locator.textOf(n))
+        ).toEqual(["", ""])
+      }).pipe(
+        Effect.provide(Layer.mergeAll(TestHost.layer(), liveAnnouncerLayer))
       )
-    ))
+  )
 })
 
 describe("Shortcut discovery, formatting, aria-keyshortcuts, and conflict detection", () => {
@@ -102,8 +92,9 @@ describe("Shortcut discovery, formatting, aria-keyshortcuts, and conflict detect
     expect(ariaKeyshortcuts({ ctrl: true, key: " " })).toBe("Control+Space")
   })
 
-  it("registers shortcuts per Scope, detects same-scope conflicts, and shares one source of truth with HtmlKeyboard", () =>
-    Effect.runPromise(
+  it.effect(
+    "registers shortcuts per Scope, detects same-scope conflicts, and shares one source of truth with HtmlKeyboard",
+    () =>
       Effect.gen(function* () {
         const registry = yield* ShortcutRegistry
         const table = createShortcutTable([
@@ -164,5 +155,5 @@ describe("Shortcut discovery, formatting, aria-keyshortcuts, and conflict detect
         // Closing the Scope unregisters every shortcut automatically
         expect(yield* registry.list).toEqual([])
       }).pipe(Effect.provide(shortcutRegistryLayer))
-    ))
+  )
 })

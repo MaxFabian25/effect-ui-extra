@@ -138,6 +138,7 @@
     "effect": "^4.2.0"
   },
   "devDependencies": {
+    "@effect/vitest": "4.2.1",
     "@types/bun": "1.5.0",
     "effect": "4.2.1",
     "effect-config": "github:MaxFabian25/effect-config#fcf8a9b4adba2245faeed99ae2ca9118aa0236b6",
