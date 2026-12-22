@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.1 — 2026-12-22
+
+### Fixed
+
+- **`makeAsyncOptionsLoader` (`#58`):** results always belong to the latest search. Before, the matches of the previous search stayed in `items` while a new one was loading or after it had failed. Now `items` is empty until the new results arrive.
+- **`TriggerMenu` (`#57`):** the choice made with the keyboard stays when the suggestions are loaded again in another order. If the chosen suggestion disappears, nothing is chosen until the user chooses again.
+- **`Timeline` (`#57`):** the live step keeps its `aria-current` marker while the reader looks at other steps.
+- **Theme (`#59`):** the focused field in a dialog stays visible when the dialog gets smaller, for example when a phone's keyboard opens.
+
+### Changed
+
+- **Error classes (`#71`):** `MarkupViolationError`, `AccessibleNameError`, `PatternViolationError` and `ServerPurityError` are `Schema.TaggedError` classes now. Their tags and fields are the same.
+
 ## 0.6.0 — 2026-12-07
 
 First public npm release of `effect-ui-extra` as the theme, accessibility, motion, and agent layer for Effect UI kits.
