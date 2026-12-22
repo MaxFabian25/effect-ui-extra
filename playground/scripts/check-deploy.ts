@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs"
 import { setTimeout as delay } from "node:timers/promises"
 
 export const DEFAULT_DEPLOY_MARKERS = [
@@ -71,14 +70,6 @@ export interface DeployCheckResult {
   readonly attempts: number
   readonly error?: string
 }
-
-// Strip ANSI SGR sequences without embedding a raw control character in source.
-const ANSI_ESCAPE = new RegExp(
-  `${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`,
-  "g"
-)
-
-export const stripAnsi = (text: string): string => text.replace(ANSI_ESCAPE, "")
 
 /**
  * Normalizes the media type from a Content-Type header by taking the token
@@ -362,29 +353,6 @@ export const validateImmutableAssetCacheControl = (
 export const hasImmutableAssetCacheControl = (
   cacheControl: string | null
 ): boolean => validateImmutableAssetCacheControl(cacheControl).ok
-
-/**
- * Extracts the deployed HTTPS URL from `alchemy deploy --no-input` default text
- * stdout (`node:util.inspect` of `{ stage, url }`). Picks the last `url:` entry
- * so earlier log lines cannot shadow the final stack output.
- */
-export const extractDeployedUrl = (output: string): string => {
-  const clean = stripAnsi(output)
-  const matches = [
-    ...clean.matchAll(/\burl\s*:\s*['"](https:\/\/[^'"\s]+)['"]/g)
-  ]
-  const last = matches.at(-1)?.[1]
-  if (last === undefined) {
-    throw new Error(
-      "Could not find a deployed HTTPS `url` in Alchemy deploy output."
-    )
-  }
-  const parsed = new URL(last)
-  if (parsed.protocol !== "https:") {
-    throw new Error(`Expected an https:// URL, received: ${last}`)
-  }
-  return parsed.toString().replace(/\/$/, "")
-}
 
 interface SingleAttemptOutcome {
   readonly result: Omit<DeployCheckResult, "attempts">
@@ -806,7 +774,6 @@ export const checkDeployedPlayground = async (
 }
 
 interface ParsedCliArgs {
-  readonly mode: "check" | "extract-url"
   readonly target: string
   readonly markers?: ReadonlyArray<string>
   readonly requireAsset: boolean
@@ -830,7 +797,6 @@ const parseNonNegativeIntFlag = (
 
 export const parseArgs = (argv: ReadonlyArray<string>): ParsedCliArgs => {
   const markers: Array<string> = []
-  let extractLogPath: string | undefined
   let requireAsset = false
   let retryTimeoutMs: number | undefined
   let retryIntervalMs: number | undefined
@@ -839,15 +805,6 @@ export const parseArgs = (argv: ReadonlyArray<string>): ParsedCliArgs => {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (arg === undefined) continue
-    if (arg === "--extract-url") {
-      const next = argv[i + 1]
-      if (next === undefined || next.startsWith("--")) {
-        throw new Error("--extract-url requires a log file path")
-      }
-      extractLogPath = next
-      i++
-      continue
-    }
     if (arg === "--marker") {
       const next = argv[i + 1]
       if (next === undefined || next.startsWith("--")) {
@@ -889,30 +846,9 @@ export const parseArgs = (argv: ReadonlyArray<string>): ParsedCliArgs => {
     url = arg
   }
 
-  if (extractLogPath !== undefined) {
-    if (
-      url !== undefined ||
-      markers.length > 0 ||
-      requireAsset ||
-      retryTimeoutMs !== undefined ||
-      retryIntervalMs !== undefined
-    ) {
-      throw new Error(
-        "--extract-url cannot be combined with a URL, --marker, --require-asset, --retry-timeout-ms, or --retry-interval-ms"
-      )
-    }
-    return {
-      mode: "extract-url",
-      target: extractLogPath,
-      requireAsset: false,
-      retryTimeoutMs: 0,
-      retryIntervalMs: DEFAULT_RETRY_INTERVAL_MS
-    }
-  }
-
   if (url === undefined) {
     throw new Error(
-      "Usage: bun scripts/check-deploy.ts <url> [--marker <text>] [--require-asset] [--retry-timeout-ms <ms>] [--retry-interval-ms <ms>] | --extract-url <log-file>"
+      "Usage: bun scripts/check-deploy.ts <url> [--marker <text>] [--require-asset] [--retry-timeout-ms <ms>] [--retry-interval-ms <ms>]"
     )
   }
 
@@ -921,7 +857,6 @@ export const parseArgs = (argv: ReadonlyArray<string>): ParsedCliArgs => {
 
   return markers.length > 0
     ? {
-        mode: "check",
         target: url,
         markers,
         requireAsset,
@@ -929,7 +864,6 @@ export const parseArgs = (argv: ReadonlyArray<string>): ParsedCliArgs => {
         retryIntervalMs: resolvedRetryIntervalMs
       }
     : {
-        mode: "check",
         target: url,
         requireAsset,
         retryTimeoutMs: resolvedRetryTimeoutMs,
@@ -940,40 +874,35 @@ export const parseArgs = (argv: ReadonlyArray<string>): ParsedCliArgs => {
 if (import.meta.main) {
   try {
     const parsed = parseArgs(process.argv.slice(2))
-    if (parsed.mode === "extract-url") {
-      const logText = readFileSync(parsed.target, "utf8")
-      console.log(extractDeployedUrl(logText))
-    } else {
-      const result = await checkDeployedPlayground(
-        parsed.markers !== undefined
-          ? {
-              url: parsed.target,
-              markers: parsed.markers,
-              requireAsset: parsed.requireAsset,
-              retryTimeoutMs: parsed.retryTimeoutMs,
-              retryIntervalMs: parsed.retryIntervalMs
-            }
-          : {
-              url: parsed.target,
-              requireAsset: parsed.requireAsset,
-              retryTimeoutMs: parsed.retryTimeoutMs,
-              retryIntervalMs: parsed.retryIntervalMs
-            }
+    const result = await checkDeployedPlayground(
+      parsed.markers !== undefined
+        ? {
+            url: parsed.target,
+            markers: parsed.markers,
+            requireAsset: parsed.requireAsset,
+            retryTimeoutMs: parsed.retryTimeoutMs,
+            retryIntervalMs: parsed.retryIntervalMs
+          }
+        : {
+            url: parsed.target,
+            requireAsset: parsed.requireAsset,
+            retryTimeoutMs: parsed.retryTimeoutMs,
+            retryIntervalMs: parsed.retryIntervalMs
+          }
+    )
+    if (!result.ok) {
+      console.error(
+        `DEPLOY_CHECK_FAILED (attempts=${result.attempts}): ${result.error ?? "unknown error"}`
       )
-      if (!result.ok) {
-        console.error(
-          `DEPLOY_CHECK_FAILED (attempts=${result.attempts}): ${result.error ?? "unknown error"}`
-        )
-        process.exit(1)
-      }
-      const assetSummary =
-        result.assetPath !== null
-          ? ` asset=${result.assetPath} assetStatus=${result.assetStatus}`
-          : ""
-      console.log(
-        `DEPLOY_CHECK_OK url=${result.url} head=${result.headStatus} status=${result.status}${assetSummary} attempts=${result.attempts}`
-      )
+      process.exit(1)
     }
+    const assetSummary =
+      result.assetPath !== null
+        ? ` asset=${result.assetPath} assetStatus=${result.assetStatus}`
+        : ""
+    console.log(
+      `DEPLOY_CHECK_OK url=${result.url} head=${result.headStatus} status=${result.status}${assetSummary} attempts=${result.attempts}`
+    )
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     console.error(`DEPLOY_CHECK_FAILED: ${message}`)
