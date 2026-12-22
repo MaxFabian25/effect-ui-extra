@@ -3,59 +3,53 @@ import * as Alchemy from "alchemy"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 
-export const STACK_NAME = "EffectUiExtraPlayground"
+const STACK_NAME = "EffectUiExtraPlayground"
 export const PRODUCTION_STAGE = "prod"
-export const PRODUCTION_WORKER_NAME = "effect-ui-extra-playground"
+const PRODUCTION_WORKER_NAME = "effect-ui-extra-playground"
 export const PRODUCTION_DOMAIN = "effect-ui-extra.maximilianfabian.dev"
-export const PRODUCTION_ZONE = "maximilianfabian.dev"
+const PRODUCTION_ZONE = "maximilianfabian.dev"
 export const PRODUCTION_STATE_STORE_WORKER_NAME =
   "effect-ui-extra-playground-state"
-export const PREVIEW_STATE_STORE_WORKER_NAME =
-  "effect-ui-extra-playground-preview-state"
-
-export const stateStoreWorkerNameForStage = (stage: string): string =>
-  stage === PRODUCTION_STAGE
-    ? PRODUCTION_STATE_STORE_WORKER_NAME
-    : PREVIEW_STATE_STORE_WORKER_NAME
 
 export default Alchemy.Stack(
   STACK_NAME,
   {
     providers: Cloudflare.providers(),
+    // The Worker's name and domain are fixed, so another stage would replace
+    // production. Every Alchemy command opens the state store, so refuse here.
     state: Layer.unwrap(
-      Effect.map(Alchemy.Stage, (stage) =>
-        Cloudflare.state({
-          workerName: stateStoreWorkerNameForStage(stage)
-        })
+      Effect.flatMap(Alchemy.Stage, (stage) =>
+        stage === PRODUCTION_STAGE
+          ? Effect.succeed(
+              Cloudflare.state({
+                workerName: PRODUCTION_STATE_STORE_WORKER_NAME
+              })
+            )
+          : Effect.die(
+              new Error(
+                `The playground has only the '${PRODUCTION_STAGE}' stage, not '${stage}'.`
+              )
+            )
       )
     )
   },
   Effect.gen(function* () {
-    const stage = yield* Alchemy.Stage
-    const isProd = stage === PRODUCTION_STAGE
-
     const worker = yield* Cloudflare.Worker("Playground", {
-      ...(isProd
-        ? {
-            name: PRODUCTION_WORKER_NAME,
-            domain: {
-              name: PRODUCTION_DOMAIN,
-              zoneName: PRODUCTION_ZONE
-            },
-            workersDev: false
-          }
-        : {
-            workersDev: true
-          }),
+      name: PRODUCTION_WORKER_NAME,
+      domain: {
+        name: PRODUCTION_DOMAIN,
+        zoneName: PRODUCTION_ZONE
+      },
+      workersDev: false,
       assets: {
         directory: "./dist",
         htmlHandling: "auto-trailing-slash",
         notFoundHandling: "none"
       }
-    }).pipe(Alchemy.RemovalPolicy.protect(isProd))
+    }).pipe(Alchemy.RemovalPolicy.protect())
 
     return {
-      stage,
+      stage: PRODUCTION_STAGE,
       url: worker.url
     }
   })
