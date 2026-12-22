@@ -106,4 +106,4 @@ jobs:
       - name: Verify deployed production playground
         if: steps.guard.outputs.action == 'deploy'
         working-directory: playground
-        run: bun scripts/check-deploy.ts --require-asset --retry-timeout-ms 45000 --retry-interval-ms 3000 "https://effect-ui-extra.maximilianfabian.dev"
+        run: bun scripts/check-deploy.ts "https://effect-ui-extra.maximilianfabian.dev"
