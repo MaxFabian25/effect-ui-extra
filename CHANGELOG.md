@@ -6,7 +6,7 @@
 
 - **`makeAsyncOptionsLoader` (`#58`):** results always belong to the latest search. Before, the matches of the previous search stayed in `items` while a new one was loading or after it had failed. Now `items` is empty until the new results arrive, and `cancel` ends a running search as `idle` with an empty list.
 - **`TriggerMenu` (`#57`):** the choice made with the keyboard stays when the suggestions are loaded again in another order. If the chosen suggestion disappears, nothing is chosen until the user chooses again.
-- **`Timeline` (`#57`):** only the live step has the `aria-current` marker. Before, the step that the reader had selected was marked as well.
+- **`Timeline` (`#57`):** only the live step has the `aria-current` marker. Before, the step that the reader had selected was marked as well. If no step is live, a selected step without a status still gets the marker.
 - **Theme (`#59`):** the focused field in a dialog stays visible when the dialog gets smaller, for example when the window gets shorter.
 
 ### Changed
