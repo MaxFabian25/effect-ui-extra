@@ -116,6 +116,7 @@
   ],
   "scripts": {
     "prepare": "effect-tsgo patch --typescript --oxlint",
+    "ratchet": "effect-config ratchet",
     "check": "effect-tsgo tsc --noEmit",
     "lint": "effect-tsgo oxlint --type-aware",
     "format": "bun fmt",
@@ -138,10 +139,10 @@
     "effect": "^4.2.0"
   },
   "devDependencies": {
-    "@effect/vitest": "4.2.1",
+    "@effect/vitest": "4.2.2",
     "@types/bun": "1.5.0",
-    "effect": "4.2.1",
-    "effect-config": "github:MaxFabian25/effect-config#780536a40544131dabc8b9bac48bc36f295e71a8",
+    "effect": "4.2.2",
+    "effect-config": "github:MaxFabian25/effect-config#e0dca31eb44467ae6f8caaaf3961374c6d322614",
     "happy-dom": "21.0.4",
     "playwright": "1.66.1",
     "typescript": "7.1.2",
