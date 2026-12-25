@@ -100,7 +100,11 @@ export interface CheckPatternOptions {
   readonly loop?: boolean | undefined
   /** Check ARIA structure, names, IDREFs, and tab stops only without driving keyboard/click interactions. */
   readonly staticOnly?: boolean | undefined
-  /** Use "always-visible" when a command list stays open and its containing dialog owns Escape. */
+  /**
+   * Whether the list of a combobox can close. Defaults to `"popup"`, where Escape must close it.
+   * With `"always-visible"`, as in a command palette, the combobox must start with
+   * `aria-expanded="true"`, and Escape isn't checked, because it belongs to the surrounding dialog.
+   */
   readonly comboboxList?: "popup" | "always-visible" | undefined
   /** Accessible name of a trigger button to click first when auditing a closed popup pattern. */
   readonly openTrigger?: string | undefined

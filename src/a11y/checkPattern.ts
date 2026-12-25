@@ -1403,12 +1403,12 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
       "combobox-always-visible",
       apg,
       combobox,
-      "An always-visible list must start expanded."
+      `Combobox with an always-visible list must start with aria-expanded="true", found ${initialExpanded ?? "(missing)"}.`
     )
     return
   }
 
-  if (ctx.options.staticOnly) {
+  if (ctx.options.staticOnly && !fixed) {
     if (initialExpanded === "true") {
       ctx.violations.push(
         ...validateIdRefs(root, combobox, "aria-controls", ctx.pattern, apg),
@@ -1493,6 +1493,11 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
       )
     )
   }
+
+  if (ctx.options.staticOnly) return
+
+  // Opening a popup has focused the combobox already
+  if (fixed) yield* ctx.driver.focus(combobox)
 
   // Navigate inside popup (either on combobox input via aria-activedescendant or on popup via roving tabindex)
   const navTarget = getTag(combobox) === "input" ? combobox : popup

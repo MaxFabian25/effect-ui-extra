@@ -362,6 +362,66 @@ const DanglingActiveDescendantListbox = Html.component({
       )
 })
 
+const FixedListMsg = UiSchema.TaggedEnum({ Focus: {}, Next: {} })
+
+/** A combobox whose list never closes and whose keys work only while it has focus. */
+const makeFixedList = (
+  fault: "clean" | "missing" | "hidden" | "empty" | "unnamed" | "broken-keys"
+) =>
+  Html.component({
+    name: `FixedList_${fault}`,
+    model: Schema.Struct({ focused: Schema.Boolean, active: Schema.Finite }),
+    message: FixedListMsg
+  }).make({
+    init: () => ({ focused: false, active: 0 }),
+    update: {
+      Focus: ($) => $.evolve({ focused: true }),
+      Next: ($) =>
+        $.evolve({ active: $.model.focused ? 1 - $.model.active : 0 })
+    },
+    view: (h, { active }) => {
+      const labels = fault === "empty" ? [] : ["Open", "Close"]
+      const input = h.input
+        .attrs({
+          role: "combobox",
+          "aria-label": "Commands",
+          "aria-expanded": "true",
+          ...(fault === "missing" ? {} : { "aria-controls": "fixed-list" }),
+          ...(fault === "missing" || fault === "empty"
+            ? {}
+            : { "aria-activedescendant": `fixed-${active}` })
+        })
+        .on("focus", FixedListMsg.Focus())
+        .on("keydown", ({ key }) =>
+          key === "ArrowDown" && fault !== "broken-keys"
+            ? FixedListMsg.Next()
+            : undefined
+        )
+      if (fault === "missing") return h.div(input)
+      return h.div(
+        input,
+        h.div
+          .attrs({
+            id: "fixed-list",
+            role: "listbox",
+            "aria-label": "Commands",
+            ...(fault === "hidden" ? { "aria-hidden": "true" } : {})
+          })
+          .children(
+            ...labels.map((label, i) =>
+              h.div
+                .attrs({
+                  id: `fixed-${i}`,
+                  role: "option",
+                  "aria-selected": i === active ? "true" : "false"
+                })
+                .children(fault === "unnamed" ? "" : label)
+            )
+          )
+      )
+    }
+  })
+
 const TreeMsg = UiSchema.TaggedEnum({
   Focus: { index: Schema.Finite },
   Focused: {}
@@ -590,6 +650,57 @@ describe("Planted-error verification (clean baselines pass, every planted APG fa
         )
         expect(rtlBroken.ltr).toEqual([])
         expect(rulesOf(rtlBroken.rtl)).toContain("keyboard-arrow-forward")
+      })
+    ))
+
+  it("Combobox with an always-visible list: clean baseline passes; a missing, hidden, empty or unnamed list is caught with and without keys, and broken keys only with them", () =>
+    runPlay(
+      Effect.gen(function* () {
+        const audit = (
+          fault: Parameters<typeof makeFixedList>[0],
+          staticOnly: boolean
+        ) =>
+          Effect.scoped(
+            Effect.flatMap(HtmlPlay.make(makeFixedList(fault), {}), (p) =>
+              Effect.map(
+                auditPattern(p, "combobox", {
+                  comboboxList: "always-visible",
+                  staticOnly
+                }),
+                (found) => ({
+                  rules: [...new Set(rulesOf(found))],
+                  model: p.root.model()
+                })
+              )
+            )
+          )
+
+        const live = yield* audit("clean", false)
+        expect(live).toEqual({
+          rules: [],
+          model: { focused: true, active: 1 }
+        })
+        const still = yield* audit("clean", true)
+        expect(still).toEqual({
+          rules: [],
+          model: { focused: false, active: 0 }
+        })
+
+        for (const staticOnly of [false, true]) {
+          const missing = yield* audit("missing", staticOnly)
+          expect(missing.rules).toEqual(["combobox-popup-missing"])
+          const hidden = yield* audit("hidden", staticOnly)
+          expect(hidden.rules).toContain("combobox-popup-visible")
+          const empty = yield* audit("empty", staticOnly)
+          expect(empty.rules).toEqual(["combobox-options-missing"])
+          const unnamed = yield* audit("unnamed", staticOnly)
+          expect(unnamed.rules).toEqual(["option-accessible-name"])
+        }
+
+        const brokenKeys = yield* audit("broken-keys", false)
+        expect(brokenKeys.rules).toEqual(["combobox-arrow-down"])
+        const unpressed = yield* audit("broken-keys", true)
+        expect(unpressed.rules).toEqual([])
       })
     ))
 
