@@ -1397,7 +1397,18 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
     )
   }
 
-  if (ctx.options.staticOnly) {
+  const fixed = ctx.options.comboboxList === "always-visible"
+  if (fixed && initialExpanded !== "true") {
+    ctx.add(
+      "combobox-always-visible",
+      apg,
+      combobox,
+      `Combobox with an always-visible list must start with aria-expanded="true", found ${initialExpanded ?? "(missing)"}.`
+    )
+    return
+  }
+
+  if (ctx.options.staticOnly && !fixed) {
     if (initialExpanded === "true") {
       ctx.violations.push(
         ...validateIdRefs(root, combobox, "aria-controls", ctx.pattern, apg),
@@ -1483,6 +1494,11 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
     )
   }
 
+  if (ctx.options.staticOnly) return
+
+  // Opening a popup has focused the combobox already
+  if (fixed) yield* ctx.driver.focus(combobox)
+
   // Navigate inside popup (either on combobox input via aria-activedescendant or on popup via roving tabindex)
   const navTarget = getTag(combobox) === "input" ? combobox : popup
   const readActiveOption = (): NodeLike | undefined => {
@@ -1510,6 +1526,8 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
       "Pressing ArrowDown did not move highlighted option in open combobox."
     )
   }
+
+  if (fixed) return
 
   // Escape closes popup
   yield* ctx.driver.keydown(navTarget, "Escape")

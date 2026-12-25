@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **`checkPattern` and `auditPattern`:** `comboboxList: "always-visible"` audits a combobox whose list never closes, such as a command palette in a dialog. The combobox must start with `aria-expanded="true"`, and the audit doesn't check Escape, because that key belongs to the dialog. With `staticOnly`, the audit checks the list and its options too. The default stays `"popup"`, where Escape must close the list.
+
 ## 0.6.1 — 2026-12-22
 
 ### Fixed
