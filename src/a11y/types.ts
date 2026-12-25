@@ -100,6 +100,8 @@ export interface CheckPatternOptions {
   readonly loop?: boolean | undefined
   /** Check ARIA structure, names, IDREFs, and tab stops only without driving keyboard/click interactions. */
   readonly staticOnly?: boolean | undefined
+  /** Use "always-visible" when a command list stays open and its containing dialog owns Escape. */
+  readonly comboboxList?: "popup" | "always-visible" | undefined
   /** Accessible name of a trigger button to click first when auditing a closed popup pattern. */
   readonly openTrigger?: string | undefined
   /** Effect run after each DOM interaction to let `BrowserHost` flush and settle. */

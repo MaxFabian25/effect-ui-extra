@@ -1397,6 +1397,17 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
     )
   }
 
+  const fixed = ctx.options.comboboxList === "always-visible"
+  if (fixed && initialExpanded !== "true") {
+    ctx.add(
+      "combobox-always-visible",
+      apg,
+      combobox,
+      "An always-visible list must start expanded."
+    )
+    return
+  }
+
   if (ctx.options.staticOnly) {
     if (initialExpanded === "true") {
       ctx.violations.push(
@@ -1510,6 +1521,8 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
       "Pressing ArrowDown did not move highlighted option in open combobox."
     )
   }
+
+  if (fixed) return
 
   // Escape closes popup
   yield* ctx.driver.keydown(navTarget, "Escape")

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **`checkPattern` and `auditPattern`:** `comboboxList: "always-visible"` audits a combobox whose list never closes, such as a command palette in a dialog. The list must start expanded, and Escape is left to the dialog. The default stays `"popup"`, where Escape must close the list.
+
 ## 0.6.1 — 2026-12-22
 
 ### Fixed

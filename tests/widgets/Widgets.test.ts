@@ -5,7 +5,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { Effect, Layer, Redacted, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import { A11yFocus, checkPattern } from "../../src/a11y/index.js"
+import { A11yFocus, auditPattern, checkPattern } from "../../src/a11y/index.js"
 import { checkServer } from "../../src/page/index.js"
 import {
   Command,
@@ -540,6 +540,42 @@ const CommandHost = Html.component({
 })
 
 describe("Command", () => {
+  it("checks movement in a fixed command list and still requires Escape for popups", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const props = {
+            label: "Commands",
+            open: true,
+            items: [
+              { value: "one", label: "First" },
+              { value: "two", label: "Second" }
+            ]
+          }
+          const fixed = yield* HtmlPlay.make(Command, props)
+          yield* checkPattern(fixed, "combobox", {
+            comboboxList: "always-visible"
+          })
+          expect(fixed.root.model()?.activeValue).toBe("two")
+
+          const popup = yield* HtmlPlay.make(Command, props)
+          const faults = yield* auditPattern(popup, "combobox")
+          expect(faults.map((fault) => fault.rule)).toEqual([
+            "combobox-escape-close"
+          ])
+
+          const closed = yield* HtmlPlay.make(CommandHost, {})
+          const initial = yield* auditPattern(closed, "combobox", {
+            comboboxList: "always-visible"
+          })
+          expect(initial.map((fault) => fault.rule)).toEqual([
+            "combobox-always-visible"
+          ])
+          expect(closed.root.model()?.open).toBe(false)
+        })
+      )
+    ))
+
   it("passes effect-ui-a11y combobox check, fuzzy filters with <mark> highlights, executes on Enter, and passes checkServer", () =>
     runPlay(
       Effect.gen(function* () {
