@@ -57,13 +57,7 @@ export const commitDraftMove = <Value>(
   const changed = !equals(state.committed, state.draft)
   const source = state.source
   return {
-    state: {
-      active: false,
-      itemKey: null,
-      source: null,
-      committed: state.draft,
-      draft: state.draft
-    },
+    state: initialDraftMove(state.draft),
     changed,
     value: state.draft,
     source
@@ -73,13 +67,7 @@ export const commitDraftMove = <Value>(
 /** Cancels an active drag preview and restores `draft` back to `committed`. */
 export const cancelDraftMove = <Value>(
   state: DraftMoveState<Value>
-): DraftMoveState<Value> => ({
-  active: false,
-  itemKey: null,
-  source: null,
-  committed: state.committed,
-  draft: state.committed
-})
+): DraftMoveState<Value> => initialDraftMove(state.committed)
 
 /** Syncs external prop updates into `committed` (and `draft` when no move is active). */
 export const syncDraftMoveCommitted = <Value>(

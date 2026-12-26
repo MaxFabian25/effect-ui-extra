@@ -16,7 +16,7 @@ export interface TimeSpanConstraints {
 }
 
 export const snapTimeValue = (value: number, step?: number): number => {
-  if (step === undefined || step <= 0) return value
+  if (step === undefined || !(step > 0)) return value
   return Math.round(value / step) * step
 }
 

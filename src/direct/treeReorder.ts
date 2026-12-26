@@ -6,12 +6,6 @@ export interface ReorderTreeNode<A = unknown> {
 
 export type DropPlacement = "before" | "inside" | "after"
 
-const containsId = <A>(node: ReorderTreeNode<A>, targetId: string): boolean => {
-  if (node.id === targetId) return true
-  if (node.children === undefined) return false
-  return node.children.some((c) => containsId(c, targetId))
-}
-
 const findNode = <A>(
   nodes: ReadonlyArray<ReorderTreeNode<A>>,
   id: string
@@ -40,7 +34,7 @@ export const canMoveTreeNode = <A>(
   const dragged = findNode(nodes, dragId)
   if (dragged === undefined) return false
   if (findNode(nodes, targetId) === undefined) return false
-  return !containsId(dragged, targetId)
+  return findNode([dragged], targetId) === undefined
 }
 
 const removeNode = <A>(

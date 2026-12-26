@@ -1,4 +1,5 @@
 import type { Point } from "./selection.js"
+import { snapTimeValue } from "./spans.js"
 
 export interface Box2D {
   readonly x: number
@@ -18,9 +19,6 @@ export interface Move2DOptions {
   readonly bounds?: Box2D | undefined
 }
 
-const snap = (value: number, grid: number | undefined): number =>
-  grid !== undefined && grid > 0 ? Math.round(value / grid) * grid : value
-
 /**
  * Pure 2D free-move step supporting grid snapping, dominant-axis locking
  * (`Shift`), and container bounds clamping.
@@ -33,8 +31,10 @@ export const stepMove2D = (
 ): Box2D => {
   const locked = options.lockAxis === true
   const horizontal = Math.abs(dx) >= Math.abs(dy)
-  let x = locked && !horizontal ? start.x : snap(start.x + dx, options.grid)
-  let y = locked && horizontal ? start.y : snap(start.y + dy, options.grid)
+  let x =
+    locked && !horizontal ? start.x : snapTimeValue(start.x + dx, options.grid)
+  let y =
+    locked && horizontal ? start.y : snapTimeValue(start.y + dy, options.grid)
 
   if (options.bounds !== undefined) {
     const b = options.bounds
@@ -117,9 +117,9 @@ export const stepResizeBox = (
   let width = start.width
   let height = start.height
   if (hasE || hasW)
-    width = snap(width + (hasE ? dx : -dx) * scale, options.grid)
+    width = snapTimeValue(width + (hasE ? dx : -dx) * scale, options.grid)
   if (hasN || hasS)
-    height = snap(height + (hasS ? dy : -dy) * scale, options.grid)
+    height = snapTimeValue(height + (hasS ? dy : -dy) * scale, options.grid)
 
   width = Math.max(minW, Math.min(maxW, width))
   height = Math.max(minH, Math.min(maxH, height))
@@ -132,22 +132,16 @@ export const stepResizeBox = (
         ? start.width / start.height
         : 1)
   if (ratio > 0) {
-    if ((hasE || hasW) && !(hasN || hasS)) {
+    const widthLeads =
+      (hasE || hasW) &&
+      (!(hasN || hasS) ||
+        Math.abs(width - start.width) >= Math.abs(height - start.height))
+    if (widthLeads) {
       height = Math.max(minH, Math.min(maxH, width / ratio))
       width = height * ratio
-    } else if ((hasN || hasS) && !(hasE || hasW)) {
+    } else {
       width = Math.max(minW, Math.min(maxW, height * ratio))
       height = width / ratio
-    } else {
-      const wDelta = Math.abs(width - start.width)
-      const hDelta = Math.abs(height - start.height)
-      if (wDelta >= hDelta) {
-        height = Math.max(minH, Math.min(maxH, width / ratio))
-        width = height * ratio
-      } else {
-        width = Math.max(minW, Math.min(maxW, height * ratio))
-        height = width / ratio
-      }
     }
   }
 

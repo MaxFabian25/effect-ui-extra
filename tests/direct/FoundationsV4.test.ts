@@ -142,6 +142,7 @@ describe("DraftMove optimistic drag-over state machine", () => {
     expect(committed.changed).toBe(true)
     expect(committed.value).toEqual(["b", "a", "c"])
     expect(committed.source).toBe("pointer")
+    expect(committed.state).toEqual(initialDraftMove(["b", "a", "c"]))
 
     const synced = syncDraftMoveCommitted(committed.state, ["x", "y"])
     expect(synced.draft).toEqual(["x", "y"])

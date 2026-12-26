@@ -15,8 +15,7 @@ export interface HoldOptions {
 export const holdEffect = <A, E, R>(
   onHold: Effect.Effect<A, E, R>,
   options: HoldOptions = {}
-): Effect.Effect<A, E, R> =>
-  Effect.sleep(options.delay ?? "400 millis").pipe(Effect.andThen(onHold))
+): Effect.Effect<A, E, R> => Effect.delay(onHold, options.delay ?? "400 millis")
 
 export interface RepeatOptions {
   /** Initial pause after the first tick before repeating starts. Defaults to `"400 millis"`. */
