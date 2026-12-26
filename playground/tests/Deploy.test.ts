@@ -192,6 +192,7 @@ describe("production deploy workflow", () => {
   })
 
   // Runs a step's own shell text the way GitHub does, with gh and git replaced.
+  // The gh here answers only for a branch of this repository.
   const runStep = async (
     script: string,
     github: { readonly ref?: string; readonly main?: string }
@@ -200,11 +201,14 @@ describe("production deploy workflow", () => {
     try {
       const output = join(dir, "output")
       writeFileSync(output, "")
-      for (const [name, text] of [
-        ["git", "sha-built"],
-        ["gh", github.main ?? "sha-built"]
+      for (const [name, body] of [
+        ["git", 'echo "sha-built"'],
+        [
+          "gh",
+          `case "$2" in repos/owner/repo/git/ref/heads/main|repos/owner/repo/git/ref/heads/tested) echo "${github.main ?? "sha-built"}" ;; *) exit 1 ;; esac`
+        ]
       ] as const) {
-        writeFileSync(join(dir, name), `#!/bin/sh\necho "${text}"\n`, {
+        writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, {
           mode: 0o755
         })
       }

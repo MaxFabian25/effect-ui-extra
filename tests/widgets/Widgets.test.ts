@@ -617,6 +617,14 @@ describe("Resizable", () => {
     ["the neighbour's minimum", [30, 30, 40], {}, "5", "55", 55],
     ["the neighbour's maximum", [30, 30, 40], { maxSize: 40 }, "20", "55", 55],
     ["a collapsed neighbour", [60, 0, 40], collapsible, "5", "60", 60],
+    [
+      "a neighbour collapsed above its minimum",
+      [54, 6, 40],
+      { collapsible: true, collapsedSize: 6 },
+      "5",
+      "54",
+      54
+    ],
     ["a size under the minimum", [0, 30, 70], {}, "0", "25", 25],
     ["a size over the maximum", [60, 3, 37], {}, "5", "60", 58]
   ])("announces the range that %s leaves", (_, sizes, spec, min, max, end) =>

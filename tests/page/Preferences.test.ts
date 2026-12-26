@@ -112,6 +112,12 @@ describe("Preferences, ColorScheme, and zero-FOUC SSR script", () => {
         yield* TestHost.settle
         yield* play.expect(Locator.text("compact")).toExist()
         expect(storage.snapshot()["ui-density"]).toBe("compact")
+
+        // Another tab removing the key brings the defaultValue back
+        yield* storage.simulateExternalChange("ui-density", undefined)
+        yield* TestHost.settle
+        yield* play.expect(Locator.text("comfortable")).toExist()
+        expect(storage.snapshot()).toEqual({})
       }).pipe(Effect.provide(TestHost.layer()))
   )
 

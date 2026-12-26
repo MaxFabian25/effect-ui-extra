@@ -234,6 +234,9 @@ describe("TreeReorder", () => {
     expect(canMoveTreeNode(tree, "a", "a1")).toBe(false)
     expect(canMoveTreeNode(tree, "a", "a")).toBe(false)
     expect(canMoveTreeNode(tree, "a2", "b")).toBe(true)
+    expect(
+      canMoveTreeNode([{ id: "root", children: tree }], "root", "a1")
+    ).toBe(false)
 
     // Cycle attempt returns tree untouched
     expect(moveTreeNode(tree, "a", "a1", "inside")).toBe(tree)

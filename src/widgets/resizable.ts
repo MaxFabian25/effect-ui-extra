@@ -297,7 +297,13 @@ export const Resizable = Html.component({
               "aria-orientation": separatorOrientation,
               "aria-valuenow": String(round2(size)),
               "aria-valuemin": String(round2(Math.min(min, size))),
-              "aria-valuemax": String(round2(Math.max(range.max, size))),
+              "aria-valuemax": String(
+                round2(
+                  isCollapsed(nextPane, nextSize)
+                    ? size
+                    : Math.max(range.max, size)
+                )
+              ),
               "aria-controls": paneId,
               "data-resize-handle": String(i),
               "data-resizable-handle": String(i),

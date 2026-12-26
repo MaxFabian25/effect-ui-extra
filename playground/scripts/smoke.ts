@@ -373,7 +373,7 @@ try {
     })
   }
 
-  // Delete button contrast inVega Light
+  // Delete button contrast in Vega Light
   await measureDeleteContrast("vega-light")
 
   // Both Input specimens accept typing and retain values across a preset switch
@@ -458,7 +458,7 @@ try {
     throw new Error(`Expected 0 failures in dark mode, got ${darkFailures}`)
   }
 
-  // Delete button contrast inSera Dark and Vega Dark
+  // Delete button contrast in Sera Dark and Vega Dark
   await measureDeleteContrast("sera-dark")
   await page.getByRole("button", { name: "vega", exact: true }).click()
   await page.getByRole("button", { name: "default", exact: true }).click()

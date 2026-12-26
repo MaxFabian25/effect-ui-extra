@@ -340,6 +340,8 @@ describe("Default OKLCH theme tokens and @layer effect-ui stylesheet", () => {
 
     // Zero ::before/::after icon-content hacks (universal box-sizing selector is allowed).
     expect(stylesheet).not.toMatch(/(?<![\w-])content\s*:/)
+    // It would stop browsers from drawing a bold or italic that a font lacks.
+    expect(stylesheet).not.toMatch(/font-synthesis[\w-]*\s*:\s*none/)
 
     for (const key of Struct.keys(TOKEN_CSS_NAMES)) {
       expect(stylesheet).toContain(

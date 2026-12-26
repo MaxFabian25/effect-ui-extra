@@ -181,7 +181,7 @@ export const themeContrastPairs = (
   }
 ]
 
-const THEME_TOKEN_KEYS = Struct.keys(TOKEN_CSS_NAMES)
+const THEME_TOKEN_KEYS = /* @__PURE__ */ Struct.keys(TOKEN_CSS_NAMES)
 
 /**
  * Generates an `@layer effect-ui` CSS token block with concrete light/dark
