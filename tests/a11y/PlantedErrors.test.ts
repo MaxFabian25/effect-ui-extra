@@ -150,7 +150,7 @@ const CleanCheckbox = Html.component({
 })
 
 const makeDisclosure = (
-  fault: "clean" | "dangling-controls" | "stays-hidden"
+  fault: "clean" | "own-keys" | "dangling-controls" | "stays-hidden"
 ) =>
   Html.component({
     name: `Disclosure_${fault}`,
@@ -173,6 +173,14 @@ const makeDisclosure = (
               : {})
           })
           .on("click", BoolMsg.Toggle())
+          .on(
+            "keydown",
+            ({ key }) =>
+              fault === "own-keys" && (key === "Enter" || key === " ")
+                ? BoolMsg.Toggle()
+                : undefined,
+            { preventDefault: fault === "own-keys" ? "always" : false }
+          )
           .children("More details"),
         open
           ? h.div
@@ -614,6 +622,13 @@ describe("Planted-error verification (clean baselines pass, every planted APG fa
           )
         )
         expect(clean).toEqual([])
+
+        const ownKeys = yield* Effect.scoped(
+          Effect.flatMap(HtmlPlay.make(makeDisclosure("own-keys"), {}), (p) =>
+            auditPattern(p, "disclosure")
+          )
+        )
+        expect(ownKeys).toEqual([])
 
         const dangling = yield* Effect.scoped(
           Effect.flatMap(

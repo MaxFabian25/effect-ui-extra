@@ -190,7 +190,7 @@ const checkTriggerFocusable = (
   apg: string,
   trigger: NodeLike
 ): void => {
-  if (isHardDisabled(trigger) || isFocusable(trigger)) return
+  if (isDisabled(trigger) || isFocusable(trigger)) return
   ctx.add(
     "focusable",
     apg,

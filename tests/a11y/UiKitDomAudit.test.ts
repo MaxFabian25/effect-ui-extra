@@ -980,6 +980,53 @@ const plainCases: ReadonlyArray<{
     rules: []
   },
   {
+    name: "a disclosure whose trigger is a link",
+    pattern: "disclosure",
+    html: `<a href="#p" role="button" aria-expanded="false">T</a>`,
+    wire: toggles("aria-expanded", "click", "keydown: "),
+    rules: []
+  },
+  {
+    name: "a disclosure whose trigger is a summary",
+    pattern: "disclosure",
+    html: `<details><summary role="button" aria-expanded="false">T</summary></details>`,
+    wire: toggles("aria-expanded", "click"),
+    rules: []
+  },
+  {
+    name: "a disclosure trigger that reads the code of the key",
+    pattern: "disclosure",
+    html: trigger(`tabindex="0"`),
+    wire: (root) => {
+      toggles("aria-expanded", "click")(root)
+      const el = root.children[0]
+      el?.addEventListener("keydown", (event) => {
+        const code: unknown = Reflect.get(event, "code")
+        if (code === "Enter" || code === "Space") flip(el, "aria-expanded")
+      })
+    },
+    rules: []
+  },
+  {
+    name: "a disclosure that moves the focus to its panel when Enter is pressed",
+    pattern: "disclosure",
+    html: `<button aria-expanded="false">T</button><div tabindex="-1">P</div>`,
+    wire: (root) => {
+      const [button, panel] = root.querySelectorAll<HTMLElement>("button, div")
+      toggles("aria-expanded", "click", "keydown:Enter")(root)
+      button?.addEventListener("keydown", (event) => {
+        if (Reflect.get(event, "key") === "Enter") panel?.focus()
+      })
+    },
+    rules: []
+  },
+  {
+    name: "a disabled disclosure trigger that takes no focus",
+    pattern: "disclosure",
+    html: trigger(`aria-disabled="true"`),
+    rules: []
+  },
+  {
     name: "an accordion that always shows one panel",
     pattern: "accordion",
     html: `<button aria-expanded="true" aria-controls="p">A</button><div id="p">P</div><button aria-expanded="false" aria-controls="q">B</button><div id="q">Q</div>`,

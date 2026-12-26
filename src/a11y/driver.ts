@@ -54,7 +54,8 @@ const preventsDefault = (
   ) {
     if (!isTestElement(at)) continue
     if (Object.hasOwn(at.handlers, event)) {
-      return at.eventOptions[event]?.preventDefault === true
+      const how = at.eventOptions[event]?.preventDefault
+      return how === true || how === "always"
     }
   }
   return false
@@ -72,6 +73,20 @@ const isNativeButton = (node: NodeLike): boolean => {
   }
   return false
 }
+
+/** Elements that a browser clicks for Enter. */
+const isEnterClicked = (node: NodeLike): boolean => {
+  const tag = getTag(node)
+  return (
+    isNativeButton(node) ||
+    tag === "summary" ||
+    ((tag === "a" || tag === "area") && getAttr(node, "href") !== undefined)
+  )
+}
+
+/** Elements that a browser clicks when Space is released. */
+const isSpaceClicked = (node: NodeLike): boolean =>
+  isNativeButton(node) || getTag(node) === "summary"
 
 const isNativeCheckbox = (node: NodeLike): boolean =>
   getTag(node) === "input" &&
@@ -150,6 +165,7 @@ const makePlayDriver = (
     Effect.gen(function* () {
       const loc = exactLocator(play.root.container, node)
       const willPrevent = preventsDefault(node, "keydown")
+      const before = activeElement()
       const details =
         modifiers === undefined
           ? undefined
@@ -162,7 +178,13 @@ const makePlayDriver = (
       const res = yield* runStep(play.keydown(loc, key, details))
       const prevented = res.handled && willPrevent
       spaceDown = key === " " && !prevented ? node : undefined
-      if (key === "Enter" && !prevented && isNativeButton(node)) {
+      // Enter clicks what has the focus after the press
+      if (
+        key === "Enter" &&
+        !prevented &&
+        activeElement() === before &&
+        isEnterClicked(node)
+      ) {
         const clicked = yield* keyboardClick(node)
         if (clicked) return true
       }
@@ -194,7 +216,7 @@ const makePlayDriver = (
         })
       )
       if (pressed && !(res.handled && willPrevent)) {
-        if (isNativeButton(node)) yield* keyboardClick(node)
+        if (isSpaceClicked(node)) yield* keyboardClick(node)
         else if (isNativeCheckbox(node)) yield* click(node)
       }
       return res.handled
@@ -302,8 +324,10 @@ const makeDomDriver = (
   ): Effect.Effect<boolean> =>
     Effect.gen(function* () {
       if (!isDomElement(node)) return false
+      const before = doc.activeElement
       const event = new KeyboardEvent("keydown", {
         key,
+        code: key === " " ? "Space" : key,
         bubbles: true,
         cancelable: true,
         composed: true,
@@ -313,9 +337,16 @@ const makeDomDriver = (
         metaKey: modifiers?.meta ?? false
       })
       node.dispatchEvent(event)
+      const focusMoved = doc.activeElement !== before
       yield* settle
       spaceDown = key === " " && !event.defaultPrevented ? node : undefined
-      if (key === "Enter" && !event.defaultPrevented && isNativeButton(node)) {
+      // Enter clicks what has the focus after the press
+      if (
+        key === "Enter" &&
+        !event.defaultPrevented &&
+        !focusMoved &&
+        isEnterClicked(node)
+      ) {
         yield* keyboardClick(node)
         return true
       }
@@ -333,6 +364,7 @@ const makeDomDriver = (
       spaceDown = undefined
       const event = new KeyboardEvent("keyup", {
         key,
+        code: key === " " ? "Space" : key,
         bubbles: true,
         cancelable: true,
         composed: true,
@@ -346,7 +378,7 @@ const makeDomDriver = (
       if (
         pressed &&
         !event.defaultPrevented &&
-        (isNativeButton(node) || isNativeCheckbox(node))
+        (isSpaceClicked(node) || isNativeCheckbox(node))
       ) {
         yield* keyboardClick(node)
         return true
