@@ -797,7 +797,7 @@ describe("ScrollPicker", () => {
     )
   )
 
-  it("still takes a screen reader's click after a drag", () =>
+  it("still takes a click after a drag, from a screen reader and a mouse", () =>
     runPlay(
       Effect.scoped(
         Effect.gen(function* () {
@@ -807,7 +807,8 @@ describe("ScrollPicker", () => {
             ...press,
             clickCount: 0
           })
-          expect(values()).toBe("bc")
+          yield* play.click(HtmlLocator.role("option", { name: "a" }))
+          expect(values()).toBe("bca")
         })
       )
     ))
