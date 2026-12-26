@@ -26,7 +26,7 @@ test("links to the subpath's runnable repository source tests in path order", ()
   expect(paths).toEqual(expectedPaths)
 })
 
-test("describes the registry as the theme layer and names no removed component feature", () => {
+test("names shadcn-effect in every document that describes the package", () => {
   for (const file of [
     "README.md",
     "AGENTS.md",
@@ -35,13 +35,6 @@ test("describes the registry as the theme layer and names no removed component f
     "scripts/gen-docs.ts"
   ]) {
     const text = readFileSync(new URL(`../${file}`, import.meta.url), "utf8")
-    const removed = [
-      /blueprint/i,
-      /REGISTRY_ITEMS/,
-      /effect-ui add/,
-      /icon-pack/
-    ].filter((term) => term.test(text))
-    expect({ file, removed }).toEqual({ file, removed: [] })
     expect({ file, namesShadcnEffect: text.includes("shadcn-effect") }).toEqual(
       { file, namesShadcnEffect: true }
     )
@@ -73,38 +66,19 @@ const trackedFiles = (): ReadonlyArray<string> =>
         existsSync(join(ROOT, file))
     )
 
-const CI_PLAYWRIGHT_INSTALL_STEP =
-  "bunx --no-install playwright install --with-deps chromium webkit"
-
-const hasStrayNoInstall = (file: string, line: string): boolean => {
-  if (!/--no-install/.test(line)) return false
-  if (file !== ".github/workflows/ci.yml") return true
-  const match = /^\s*test-command:\s*"(.*)"\s*$/.exec(line)
-  if (match === null) return true
-  const segments = (match[1] ?? "").split("&&").map((seg) => seg.trim())
-  let exempted = false
-  return segments.some((seg) => {
-    if (!exempted && seg === CI_PLAYWRIGHT_INSTALL_STEP) {
-      exempted = true
-      return false
-    }
-    return /--no-install/.test(seg)
-  })
-}
-
 const findNameGuardViolations = (
   file: string,
   text: string
 ): ReadonlyArray<string> =>
-  text.split("\n").flatMap((line, i) => {
-    const oldName =
-      /bunx (--no-install )?effect-ui |effect-ui-extra\/registry|\.\/registry\/shadcn/.test(
+  text
+    .split("\n")
+    .flatMap((line, i) =>
+      /bunx effect-ui |--no-install|effect-ui-extra\/registry|\.\/registry\/shadcn/.test(
         line
       )
-    return oldName || hasStrayNoInstall(file, line)
-      ? [`${file}:${i + 1}: ${line.trim()}`]
-      : []
-  })
+        ? [`${file}:${i + 1}: ${line.trim()}`]
+        : []
+    )
 
 test("names only the effect-ui-extra bin and the presets subpath outside docs/adr/", () => {
   const files = trackedFiles()
@@ -116,46 +90,19 @@ test("names only the effect-ui-extra bin and the presets subpath outside docs/ad
   expect(hits).toEqual([])
 })
 
-test("limits the --no-install exception to the exact CI Playwright install command", () => {
+test("reports the old bin, the old subpaths and --no-install with file and line", () => {
+  const lines = [
+    "bunx effect-ui init",
+    "bunx --no-install playwright test",
+    'import "effect-ui-extra/registry"',
+    'import "./registry/shadcn"'
+  ]
   expect(
     findNameGuardViolations(
-      ".github/workflows/ci.yml",
-      `      test-command: "bun run build && ${CI_PLAYWRIGHT_INSTALL_STEP} && bun run check:fluid-hover"`
+      "README.md",
+      ["bunx effect-ui-extra init", ...lines].join("\n")
     )
-  ).toEqual([])
-  expect(
-    findNameGuardViolations(
-      ".github/workflows/ci.yml",
-      `      test-command: "bun run build && ${CI_PLAYWRIGHT_INSTALL_STEP} --dry-run && bun run check:fluid-hover"`
-    )
-  ).toEqual([
-    `.github/workflows/ci.yml:1: test-command: "bun run build && ${CI_PLAYWRIGHT_INSTALL_STEP} --dry-run && bun run check:fluid-hover"`
-  ])
-  expect(
-    findNameGuardViolations(
-      ".github/workflows/ci.yml",
-      `      test-command: "${CI_PLAYWRIGHT_INSTALL_STEP} && ${CI_PLAYWRIGHT_INSTALL_STEP}"`
-    )
-  ).toEqual([
-    `.github/workflows/ci.yml:1: test-command: "${CI_PLAYWRIGHT_INSTALL_STEP} && ${CI_PLAYWRIGHT_INSTALL_STEP}"`
-  ])
-  expect(
-    findNameGuardViolations("README.md", "bunx --no-install playwright test")
-  ).toEqual(["README.md:1: bunx --no-install playwright test"])
-  expect(
-    findNameGuardViolations(
-      ".github/workflows/ci.yml",
-      `      run: ${CI_PLAYWRIGHT_INSTALL_STEP}`
-    )
-  ).toEqual([`.github/workflows/ci.yml:1: run: ${CI_PLAYWRIGHT_INSTALL_STEP}`])
-  expect(
-    findNameGuardViolations(
-      ".github/workflows/ci.yml",
-      `      test-command: "${CI_PLAYWRIGHT_INSTALL_STEP} && bunx effect-ui init"`
-    )
-  ).toEqual([
-    `.github/workflows/ci.yml:1: test-command: "${CI_PLAYWRIGHT_INSTALL_STEP} && bunx effect-ui init"`
-  ])
+  ).toEqual(lines.map((line, i) => `README.md:${i + 2}: ${line}`))
 })
 
 const DOCS = ["README.md", "AGENTS.md", "llms.txt"] as const

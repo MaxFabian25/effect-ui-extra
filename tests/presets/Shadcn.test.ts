@@ -12,13 +12,10 @@ import {
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import {
-  AccentColorSchema,
-  BaseColorSchema,
   composeVisualPreset,
   decodePresetCode,
   generateShadcnCss,
   PresetNameSchema,
-  RadiusScaleSchema,
   SHADCN_COLOR_VARIABLES,
   shadcnContrastPairs,
   shadcnTheme,
@@ -33,6 +30,7 @@ import {
   isInSrgbGamut,
   parseColor
 } from "../../src/theme/index.js"
+import { ALL_CODES } from "./allCodes.js"
 
 const ROOT = resolve(import.meta.dirname, "../..")
 
@@ -56,16 +54,6 @@ const fixture = Schema.decodeUnknownSync(
 )
 
 const STYLES = PresetNameSchema.literals
-const BASES = BaseColorSchema.literals
-const ACCENTS = AccentColorSchema.literals
-const RADII = RadiusScaleSchema.literals
-const ALL_CODES = STYLES.flatMap((style) =>
-  BASES.flatMap((base) =>
-    ACCENTS.flatMap((accent) =>
-      RADII.map((radius) => `v1-${style}-${base}-${accent}-${radius}`)
-    )
-  )
-)
 
 const audit = (styleOrCode: string) => {
   const theme = shadcnTheme(styleOrCode)

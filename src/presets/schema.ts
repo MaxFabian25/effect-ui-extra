@@ -73,6 +73,10 @@ export const decodeProjectUiConfig = Schema.decodeUnknownSync(
 )
 export const encodeProjectUiConfig = Schema.encodeSync(ProjectUiConfigSchema)
 const strict = { onExcessProperty: "error" } as const
+export const decodeJsonUnknown = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Unknown),
+  strict
+)
 export const decodePresetName = Schema.decodeUnknownSync(
   PresetNameSchema,
   strict

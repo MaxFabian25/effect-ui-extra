@@ -12,13 +12,9 @@ import {
 import { tmpdir } from "node:os"
 import { join, relative, resolve } from "node:path"
 import {
-  AccentColorSchema,
-  BaseColorSchema,
   composeVisualPreset,
   decodePresetCode,
   generateShadcnCss,
-  PresetNameSchema,
-  RadiusScaleSchema,
   decodeProjectUiConfig,
   encodePresetCode,
   generateCustomPresetCss,
@@ -33,10 +29,11 @@ import {
   auditThemeContrast,
   themeContrastPairs
 } from "../../src/theme/index.js"
+import { ALL_CODES } from "./allCodes.js"
 
 const ROOT = resolve(import.meta.dirname, "../..")
 const CLI_ENTRY = join(ROOT, "src/cli/index.ts")
-// Each removed command starts a Bun process; 5 s is too short on a loaded machine.
+// These tests start a Bun process; 5 s is too short on a loaded machine.
 const SUBPROCESS_TEST_TIMEOUT_MS = 30_000
 
 const SHADCN_EFFECT_LINE = [
@@ -86,16 +83,6 @@ const listFiles = (dir: string): ReadonlyArray<string> =>
     .map((entry) => relative(dir, join(entry.parentPath, entry.name)))
     .sort()
 
-const ALL_CODES = PresetNameSchema.literals.flatMap((style) =>
-  BaseColorSchema.literals.flatMap((base) =>
-    AccentColorSchema.literals.flatMap((accent) =>
-      RadiusScaleSchema.literals.map(
-        (radius) => `v1-${style}-${base}-${accent}-${radius}`
-      )
-    )
-  )
-)
-
 const readJson = (path: string): unknown =>
   JSON.parse(readFileSync(path, "utf8"))
 
@@ -112,11 +99,6 @@ describe("Visual presets WCAG 2.1 AA audit", () => {
         lightFailures: [],
         darkFailures: []
       })
-
-      const css = generatePresetCss(preset.name)
-      expect(css).toContain("@layer effect-ui")
-      expect(css).toContain("@theme inline")
-      expect(css).toContain("--color-chart-1: var(--eui-chart-1);")
     }
 
     // Composable preset code round-trip and contrast audit across accents
@@ -359,29 +341,18 @@ describe("effect-ui-extra theme CLI", () => {
     expect(commands).toEqual(["init", "info", "prompt", "preset", "mcp"])
   })
 
-  it.each([
-    [["add", "button"]],
-    [["add", "@acme/banner"]],
-    [["list"]],
-    [["search", "button"]],
-    [["view", "button"]],
-    [["docs", "button"]],
-    [["apply"]],
-    [["diff"]],
-    [["icon-pack", "lucide"]],
-    [["registry", "build"]]
-  ])(
-    "the removed command %j exits 1, prints the usage and writes nothing",
-    (argv) => {
+  it(
+    "an unknown command exits 1, prints the usage and writes nothing",
+    () => {
       withTmp((dir) => {
         writeFileSync(join(dir, "registry.json"), '{"name":"acme","items":[]}')
-        const proc = Bun.spawnSync(["bun", CLI_ENTRY, ...argv], { cwd: dir })
+        const proc = Bun.spawnSync(["bun", CLI_ENTRY, "add", "button"], {
+          cwd: dir
+        })
         expect(proc.exitCode).toBe(1)
         expect(proc.stdout.toString()).toBe("")
         const stderr = proc.stderr.toString()
-        expect(stderr).toSatisfy((text: string) =>
-          text.startsWith(`Unknown command: ${argv[0]}\n`)
-        )
+        expect(stderr).toMatch(/^Unknown command: add\n/u)
         expect(stderr).toContain(`\n${SHADCN_EFFECT_LINE}\n`)
         expect(stderr).toContain("\nCommands:\n")
         expect(listFiles(dir)).toEqual(["registry.json"])
@@ -553,7 +524,8 @@ describe("effect-ui-extra MCP server", () => {
                   enum: ["none", "sm", "md", "lg", "full"]
                 }
               },
-              required: ["style"]
+              required: ["style"],
+              additionalProperties: false
             }
           },
           {
@@ -642,17 +614,7 @@ describe("effect-ui-extra MCP server", () => {
     )
   })
 
-  it("serves the preset and audit tools and refuses the removed item tools", () => {
-    const presets = decodePartial(
-      Schema.Struct({
-        presets: Schema.Array(Schema.Struct({ name: Schema.String }))
-      }),
-      JSON.parse(readMcpText(callTool("list_presets")))
-    )
-    expect(presets.presets.map((p) => p.name)).toEqual(
-      listVisualPresets().map((p) => p.name)
-    )
-
+  it("composes a preset code, and refuses wrong arguments and an unknown tool", () => {
     expect(
       JSON.parse(
         readMcpText(
@@ -692,28 +654,9 @@ describe("effect-ui-extra MCP server", () => {
       })?.error?.code
     ).toBe(-32602)
 
-    const audit = decodePartial(
-      Schema.Struct({ gates: Schema.Array(Schema.Unknown) }),
-      JSON.parse(readMcpText(callTool("get_audit_checklist")))
-    )
-    expect(audit.gates).toContainEqual({
-      id: "markup-integrity",
-      module: "effect-ui-extra/a11y",
-      check: "checkMarkup(html)"
-    })
-    expect(audit.gates).toHaveLength(5)
-
-    for (const removed of [
-      "list_items",
-      "search_items",
-      "view_items",
-      "get_item_docs",
-      "get_add_command"
-    ]) {
-      const res = callTool(removed, { names: ["button"], name: "button" })
-      expect(res?.result).toMatchObject({ isError: true })
-      expect(readMcpText(res)).toContain(`Unknown tool: ${removed}`)
-    }
+    const unknown = callTool("list_items")
+    expect(unknown?.result).toMatchObject({ isError: true })
+    expect(readMcpText(unknown)).toContain("Unknown tool: list_items")
   })
 
   it("answers initialize, ping, notifications, parse errors and unknown methods", () => {

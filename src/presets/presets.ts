@@ -1,4 +1,5 @@
 import { clampToGamut, formatOklch, parseColor } from "../theme/color.js"
+import type { OklchColor } from "../theme/color.js"
 import {
   DEFAULT_DARK_TOKENS,
   DEFAULT_LIGHT_TOKENS,
@@ -515,9 +516,15 @@ const BASE_COLOR_HUES: Readonly<
   gray: { chroma: 0.006, hue: 245 }
 }
 
+/** `parseColor` for the colours of a preset, where one that can't be read is a typing error. */
+export const parsePresetColor = (color: string): OklchColor => {
+  const parsed = parseColor(color)
+  if (parsed === undefined) throw new Error(`Invalid color string: "${color}"`)
+  return parsed
+}
+
 const tintNeutralToken = (raw: string, chroma: number, hue: number): string => {
-  const parsed = parseColor(raw)
-  if (parsed === undefined) return raw
+  const parsed = parsePresetColor(raw)
   const clamped = clampToGamut(
     { l: parsed.l, c: chroma, h: hue, alpha: parsed.alpha },
     "srgb"

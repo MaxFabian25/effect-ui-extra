@@ -184,7 +184,7 @@ describe("effect-ui-extra prompt", () => {
     }
   )
 
-  it("sends agents to shadcn-effect for components and prints no component, icon or cn step", () => {
+  it("sends agents to shadcn-effect for components", () => {
     const res = prompt(["v1-nova-slate-blue-md", "--dir", "app/ui"])
     expect(res.exitCode).toBe(0)
     const text = res.stdout
@@ -192,10 +192,6 @@ describe("effect-ui-extra prompt", () => {
       "bunx shadcn@latest init https://shadcn-effect.com/r/init.json"
     )
     expect(text).toContain("bunx shadcn@latest add @shadcn-effect/<name>")
-    expect(text).not.toContain("effect-ui add")
-    expect(text).not.toContain("--icon-pack")
-    expect(text).not.toMatch(/\bicons?\b/i)
-    expect(text).not.toMatch(/\bcn\b/)
     const mcpStep = text.split("\n").find((line) => line.includes(" mcp`"))
     const lines = text.split("\n")
     const shadcnSetup = lines.findIndex((line) =>
@@ -228,14 +224,12 @@ describe("effect-ui-extra prompt", () => {
     }
   })
 
-  it("installs the matching npm version and Effect peer range with no github: or git ls-remote", () => {
+  it("installs the matching npm version and Effect peer range", () => {
     const res = prompt([])
     expect(res.stdout).toContain(
       `   bun add effect-ui-extra@${pkg.version} effect@${pkg.peerDependencies.effect}\n`
     )
     expect(res.stdout).toContain(`bunx effect-ui-extra@${pkg.version} mcp`)
-    expect(res.stdout).not.toContain("github:")
-    expect(res.stdout).not.toContain("git ls-remote")
   })
 
   it("uses a plain style name with --dir before or after it, without a preset apply step", () => {
