@@ -34,16 +34,13 @@ const edgeDelta = (
 ): number => {
   if (edgePx <= 0 || maxSpeedPx <= 0) return 0
   const distStart = coord - start
-  if (distStart < edgePx && canNeg) {
-    const ratio = Math.min(1, Math.max(0, (edgePx - distStart) / edgePx))
-    return -Math.round(ratio * ratio * maxSpeedPx * 100) / 100
-  }
   const distEnd = end - coord
-  if (distEnd < edgePx && canPos) {
-    const ratio = Math.min(1, Math.max(0, (edgePx - distEnd) / edgePx))
-    return Math.round(ratio * ratio * maxSpeedPx * 100) / 100
-  }
-  return 0
+  const towardStart = distStart <= distEnd
+  const dist = towardStart ? distStart : distEnd
+  if (dist >= edgePx || !(towardStart ? canNeg : canPos)) return 0
+  const ratio = Math.min(1, (edgePx - dist) / edgePx)
+  const speed = Math.round(ratio * ratio * maxSpeedPx * 100) / 100
+  return towardStart ? -speed : speed
 }
 
 /**
