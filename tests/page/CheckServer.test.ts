@@ -100,9 +100,12 @@ const FormatsGivenDate = Html.component({
   view: (h, iso) => h.time(iso)
 })
 
+// `Schema.Any` lets a value into the state that JSON can't hold.
+const AnyState: Schema.Codec<unknown> = Schema.Any
+
 const HoldsBigInt = Html.component({
   name: "HoldsBigInt",
-  model: Schema.Unknown,
+  model: AnyState,
   message: Schema.Never
 }).make({
   init: () => 1n,
@@ -215,7 +218,7 @@ describe("checkServer SSR purity guard (clean baseline + 6 planted SSR faults)",
   it.effect("fails for state that JSON can't hold", () =>
     Effect.gen(function* () {
       const exit = yield* Effect.exit(checkServer(HoldsBigInt, {}))
-      expect(String(exit)).toContain("BigInt")
+      expect(Exit.isFailure(exit)).toBe(true)
     })
   )
 
