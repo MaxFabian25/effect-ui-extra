@@ -403,8 +403,7 @@ export const Carousel = Html.component({
                     type: "button",
                     "aria-label": model.pausedByUser
                       ? "Play slide show"
-                      : "Pause slide show",
-                    "aria-pressed": model.pausedByUser ? "true" : "false"
+                      : "Pause slide show"
                   })
                   .on("click", () => CarouselMsg.TogglePause())
                   .children(model.pausedByUser ? "Play" : "Pause")
@@ -421,7 +420,9 @@ export const Carousel = Html.component({
           })
           .style(
             model.dragOffsetPx !== 0
-              ? { transform: `translate3d(${model.dragOffsetPx}px, 0, 0)` }
+              ? {
+                  transform: `translate3d(${resolveDir(p.dir) === "rtl" ? -model.dragOffsetPx : model.dragOffsetPx}px, 0, 0)`
+                }
               : {}
           )
           .on(
