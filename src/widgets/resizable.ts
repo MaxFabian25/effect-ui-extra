@@ -98,6 +98,7 @@ export const resizePanes = (
   const pairTotal = leftCurr + rightCurr
 
   const { max, min } = primaryPaneRange(leftSpec, rightSpec, pairTotal)
+  if (min > pairTotal) return sizes
   const targetLeft = Math.max(min, Math.min(max, leftCurr + deltaPercent))
   const nextLeft = round2(targetLeft)
   const nextRight = round2(pairTotal - nextLeft)
@@ -283,7 +284,6 @@ export const Resizable = Html.component({
         const nextSize = p.sizes[i + 1] ?? 50
         const range = primaryPaneRange(pane, nextPane, size + nextSize)
         const min = pane.collapsible ? (pane.collapsedSize ?? 0) : range.min
-        const max = isCollapsed(nextPane, nextSize) ? size : range.max
         const isDragging = model.drag?.handleIndex === i
 
         children.push(
@@ -295,8 +295,8 @@ export const Resizable = Html.component({
               "aria-label": `Resize ${pane.label}`,
               "aria-orientation": separatorOrientation,
               "aria-valuenow": String(round2(size)),
-              "aria-valuemin": String(round2(min)),
-              "aria-valuemax": String(round2(max)),
+              "aria-valuemin": String(round2(Math.min(min, size))),
+              "aria-valuemax": String(round2(Math.max(range.max, size))),
               "aria-controls": paneId,
               "data-resize-handle": String(i),
               "data-resizable-handle": String(i),

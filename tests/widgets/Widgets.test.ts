@@ -575,10 +575,12 @@ describe("Resizable", () => {
     ))
 
   it.each([
-    ["the neighbour's minimum", [30, 30, 40], {}, "5", "55"],
-    ["the neighbour's maximum", [30, 30, 40], { maxSize: 40 }, "20", "55"],
-    ["a collapsed neighbour", [60, 0, 40], collapsible, "5", "60"]
-  ])("announces the range that %s leaves", (_, sizes, spec, min, max) =>
+    ["the neighbour's minimum", [30, 30, 40], {}, "5", "55", 55],
+    ["the neighbour's maximum", [30, 30, 40], { maxSize: 40 }, "20", "55", 55],
+    ["a collapsed neighbour", [60, 0, 40], collapsible, "5", "60", 60],
+    ["a size under the minimum", [0, 30, 70], {}, "0", "25", 25],
+    ["a size over the maximum", [60, 3, 37], {}, "5", "60", 58]
+  ])("announces the range that %s leaves", (_, sizes, spec, min, max, end) =>
     runPlay(
       Effect.scoped(
         Effect.gen(function* () {
@@ -590,10 +592,39 @@ describe("Resizable", () => {
           yield* play.expect(sep).toHaveAttribute("aria-valuemin", min)
           yield* play.expect(sep).toHaveAttribute("aria-valuemax", max)
           yield* play.keydown(sep, "End")
-          expect(play.root.emitted[0]?.sizes[0]).toBe(Number(max))
+          expect(play.root.emitted[0]?.sizes[0]).toBe(end)
         })
       )
     )
+  )
+
+  it.each([
+    ["Enter", [0, 0, 100], true],
+    ["ArrowRight", [0, 10, 90], false]
+  ])(
+    "leaves a pane closed when %s finds no room for its minimum in %j",
+    (key, sizes, neighbourCollapses) =>
+      runPlay(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const play = yield* HtmlPlay.make(Resizable, {
+              panes: [
+                collapsible,
+                pane("next", { collapsible: neighbourCollapses }),
+                pane("main")
+              ],
+              sizes
+            })
+            yield* play.keydown(
+              HtmlLocator.role("separator", { name: "Resize side" }),
+              key
+            )
+            expect(play.root.emitted.map((event) => event.sizes)).toEqual([
+              sizes
+            ])
+          })
+        )
+      )
   )
 })
 
