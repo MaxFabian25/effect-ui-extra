@@ -130,8 +130,8 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
-  h1, h2, h3, h4, h5, h6 { font-weight: 600; text-wrap: balance; }
-  p, li, blockquote, dd, figcaption { text-wrap: pretty; }
+  h1, h2, h3, h4, h5, h6 { font-weight: 600; text-wrap-style: balance; }
+  p, li, blockquote, dd, figcaption { text-wrap-style: pretty; }
   a { text-underline-offset: 0.15em; }
   :lang(ar), :lang(fa), :lang(ur) { letter-spacing: 0; line-height: 1.65; }
   svg { flex-shrink: 0; }

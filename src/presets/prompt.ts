@@ -1,4 +1,4 @@
-import { decodePresetCode, encodePresetCode } from "./presets.js"
+import { decodePresetCode, encodePresetCode, isPresetCode } from "./presets.js"
 import { decodePresetName, DEFAULT_UI_CONFIG } from "./schema.js"
 import type { PresetName, PresetSpec } from "./schema.js"
 import { PACKAGE_VERSION } from "./version.js"
@@ -38,7 +38,7 @@ const errorDetail = (err: unknown): string =>
 
 const decodePresetChoice = (raw: string): PresetChoice => {
   try {
-    if (raw.trim().toLowerCase().startsWith("v1-")) {
+    if (isPresetCode(raw)) {
       const spec = decodePresetCode(raw)
       return { kind: "code", code: encodePresetCode(spec), spec }
     }

@@ -77,10 +77,6 @@ export const decodePresetName = Schema.decodeUnknownSync(
   PresetNameSchema,
   strict
 )
-export const decodeThemeFormat = Schema.decodeUnknownSync(
-  ThemeFormatSchema,
-  strict
-)
 export const decodePresetSpec = Schema.decodeUnknownSync(
   PresetSpecSchema,
   strict

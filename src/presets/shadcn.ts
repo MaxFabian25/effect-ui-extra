@@ -6,6 +6,7 @@ import {
   composeVisualPreset,
   decodePresetCode,
   encodePresetCode,
+  isPresetCode,
   VISUAL_PRESETS
 } from "./presets.js"
 import type { VisualPreset } from "./presets.js"
@@ -218,7 +219,7 @@ const toShadcnColors = (
 const resolvePreset = (
   styleOrCode: string
 ): { readonly label: string; readonly preset: VisualPreset } => {
-  if (styleOrCode.trim().toLowerCase().startsWith("v1-")) {
+  if (isPresetCode(styleOrCode)) {
     const spec = decodePresetCode(styleOrCode)
     return { label: encodePresetCode(spec), preset: composeVisualPreset(spec) }
   }
@@ -358,8 +359,9 @@ const declarations = (colors: ShadcnColors, indent: string): string =>
  * `:root:root` and `.dark.dark`, one step more specific than the `:root` and
  * `.dark` rules shadcn's `init` writes, so this file wins in either import
  * order whether `.dark` sits on `<html>`, `<body>`, or a subtree.
- * `:root[data-color-scheme="dark"]` matches effect-ui-extra/page's
- * `preferencesScript()`.
+ * `:root[data-color-scheme="dark"]` and `"system"` match effect-ui-extra/page's
+ * `preferencesScript()`. Without that attribute only `.dark` turns the theme
+ * dark, because an app that uses the class alone may be light on a dark system.
  */
 export const generateShadcnCss = (styleOrCode: string): string => {
   const theme = shadcnTheme(styleOrCode)
@@ -372,6 +374,12 @@ ${declarations(theme.light, "  ")}
 .dark.dark,
 :root[data-color-scheme="dark"] {
 ${declarations(theme.dark, "  ")}
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-color-scheme="system"] {
+${declarations(theme.dark, "    ")}
+  }
 }
 `
 }

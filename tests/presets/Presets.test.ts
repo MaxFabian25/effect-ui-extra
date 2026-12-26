@@ -142,9 +142,9 @@ describe("Visual presets WCAG 2.1 AA audit", () => {
     }
   })
 
-  it("keeps VISUAL_PRESETS and every style's theme CSS byte-identical to 0.5.1", () => {
-    // SHA-256 of each output at b80a1a7 (0.5.1). effect-visual imports
-    // VISUAL_PRESETS, so change a hash only with a deliberate preset change.
+  it("keeps VISUAL_PRESETS and every style's theme CSS byte-identical", () => {
+    // SHA-256 of each output. effect-visual imports VISUAL_PRESETS, so change
+    // a hash only with a deliberate preset change.
     const sha256 = (text: string) =>
       new Bun.CryptoHasher("sha256").update(text).digest("hex")
     const actual: Record<string, string> = {
@@ -159,7 +159,7 @@ describe("Visual presets WCAG 2.1 AA audit", () => {
         generateCustomPresetCss(decodePresetCode("v1-rhea-stone-violet-lg"))
       ),
       // One hash over every code's stylesheet, so a change to any accent,
-      // base colour or radius shows up. The eui value equals 86ad77c's output.
+      // base colour or radius shows up.
       "all 1,200 codes (eui)": sha256(
         ALL_CODES.map((code) => generateCustomPresetCss(code)).join("\n")
       ),
@@ -170,22 +170,31 @@ describe("Visual presets WCAG 2.1 AA audit", () => {
     expect(actual).toEqual({
       VISUAL_PRESETS:
         "b6e4a6c4b98591dc25367202f8cc674e98b6f9c897151be65c0a853cf56a9829",
-      nova: "2eea230a933eda4c4a4b9e78ae426cde6ec4d3de3102117bad4088525301d291",
-      vega: "e563d99c99e9658d191f9acab552f51e11ca785d7787af591ff4f25cd1e61486",
-      maia: "b2994d0b8d100eced573bdae7b53f8be14d7bf768348d4e121c882230f6a1287",
-      lyra: "58c0c77a3d0b35fe96f7900e9245a70974fae0035bb0d7f8f8dc47315efe7bb5",
-      mira: "e5cb9639b7184b7ba0803e91e76f9b240bba56fa24b97b1ed41aae740dd321fe",
-      luma: "4a985209020f98081c45ef25dd82aba962acf40299ba58aedfb756ca1041c7ad",
-      rhea: "3c847379d918c1ff92be945fd4913be34933b46ba95dd082320e830132b4464d",
-      sera: "486521daa001f7ecf1dee266adc917b4a332ebf12605908e651b6fd9a3b02869",
+      nova: "55259750df77bd98f0e7b57cb748ce610a32cebe6b19716adf575430435a9c01",
+      vega: "a883a25c1c524c537bb1acbbc01cfeca79493d32b261440217dfacec8d5bb1b8",
+      maia: "600bbbeec569c49f5ba380f83f65fe555631bcbac62a33867ea1044c9804f158",
+      lyra: "d020f8415f84b12574efc0b7eda06b9a9479d38abecdda66f500e664cd8cf9b1",
+      mira: "2a5b1bf65f7e0229d8453f18d8933a938ad202682649f5bc0c4c5894b10ef166",
+      luma: "65bb27cb819aa47c87066555000ceda41494b020fc2f994c7365228a1e2709fd",
+      rhea: "ed6e0b08e8259c9028d19f3ac55321fa982837a2765ca37b2c95c27f62604b5e",
+      sera: "b78750b231acc73481a83b75db7d21b17311b8311abc1dff83d29513070cca13",
       "v1-rhea-stone-violet-lg":
-        "cd54b9136dc4da104442c4688ed5df1a4b44806af195a4d014b994e81679e04f",
+        "797d45fabea33d28249f2cd4c1d3ec824caedcf784793b803556e454e9737fe5",
       "all 1,200 codes (eui)":
-        "bbc90eb05acf39da37f468e0a093173eadda6b07f51470b59becf67f248c386e",
+        "e438e63ebb2120480ff884551cfabbd3e2786f99ad98dcda0a431e6352fee8b0",
       "all 1,200 codes (shadcn)":
-        "e58e05cb651731fb21fd9ba5586b3eb5eb6ab1a5711749b40a39eee7e231b26b"
+        "39f9da748984ad2a5449408a0b4baa5bcda2b9c612303fc97a1ea77bbe517394"
     })
     expect(ALL_CODES).toHaveLength(1200)
+  })
+
+  it("balances lines without the text-wrap shorthand, which would undo truncate and text-nowrap", () => {
+    const stylesheet = readFileSync(join(ROOT, "styles/effect-ui.css"), "utf8")
+    for (const css of [stylesheet, generatePresetCss("nova")]) {
+      expect(css).toContain("text-wrap-style: balance;")
+      expect(css).toContain("text-wrap-style: pretty;")
+      expect(css).not.toContain("text-wrap:")
+    }
   })
 })
 
@@ -275,7 +284,63 @@ describe("effect-ui-extra theme CLI", () => {
 
       const list = runCli(["preset", "list"], dir)
       expect(list.stdout.trimEnd().split("\n")).toHaveLength(8)
-      expect(runCli(["preset", "apply", "neon"], dir).exitCode).toBe(1)
+    })
+  })
+
+  it.each([
+    [["init", "vega"], 'Unexpected argument "vega"'],
+    [["init", "--preset"], "Missing value for --preset"],
+    [["init", "--preset="], "Missing value for --preset"],
+    [["init", "--presett", "vega"], 'Unknown option "--presett"'],
+    [["init", "--preset", "vega", "--preset", "mira"], "Duplicate --preset"],
+    [["init", "--dir", "--format", "shadcn"], "Missing value for --dir"],
+    [["init", "--dir", ""], "Missing value for --dir"],
+    [["init", "--style", "vega"], 'Unknown option "--style"'],
+    [["info", "nova"], 'Unexpected argument "nova"'],
+    [["preset", "list", "nova"], 'Unexpected argument "nova"'],
+    [["preset", "apply", "neon"], 'Expected "vega" | "nova"'],
+    [["preset", "apply", "v1-nova-slate-purple-md"], 'at ["accent"]'],
+    [["preset", "apply", "nova", "extra"], 'Unexpected argument "extra"'],
+    [
+      ["preset", "apply", "--format", "shadcn"],
+      "Usage: effect-ui-extra preset"
+    ],
+    [["preset", "encode", "vega"], 'Unexpected argument "vega"'],
+    [["preset", "encode", "--style"], "Missing value for --style"],
+    [["preset", "encode", "--preset", "vega"], 'Unknown option "--preset"'],
+    [
+      ["preset", "decode", "v1-nova-slate-blue-md", "extra"],
+      'Unexpected argument "extra"'
+    ]
+  ])("rejects %j and leaves the folder empty", (argv, message) => {
+    withTmp((dir) => {
+      const res = runCli(argv, dir)
+      expect({ exitCode: res.exitCode, stdout: res.stdout }).toEqual({
+        exitCode: 1,
+        stdout: ""
+      })
+      expect(res.stderr).toContain(message)
+      expect(readdirSync(dir)).toEqual([])
+    })
+  })
+
+  it.each([
+    [["init", "--preset=vega", "--dir=app/ui"], "(vega) -> app/ui/theme.css"],
+    [["preset", "apply", "--format", "shadcn", "nova"], '"nova" in shadcn'],
+    [["preset", "apply", "V1-NOVA-slate-blue-md"], '"v1-nova-slate-blue-md"'],
+    [["preset", "apply", " v1-nova-slate-blue-md "], '"v1-nova-slate-blue-md"'],
+    [
+      ["preset", "encode", "--style=vega", "--base", "slate", "--radius=lg"],
+      "v1-vega-slate-default-lg\n"
+    ]
+  ])("accepts %j", (argv, printed) => {
+    withTmp((dir) => {
+      const res = runCli(argv, dir)
+      expect({ exitCode: res.exitCode, stderr: res.stderr }).toEqual({
+        exitCode: 0,
+        stderr: ""
+      })
+      expect(res.stdout).toContain(printed)
     })
   })
 
@@ -609,8 +674,23 @@ describe("effect-ui-extra MCP server", () => {
       },
       applyCommand: "bunx effect-ui-extra preset apply v1-rhea-stone-violet-lg"
     })
-    const badCompose = callTool("compose_preset", { style: "neon" })
-    expect(badCompose?.result).toMatchObject({ isError: true })
+    for (const [args, named] of [
+      [{ style: "neon" }, "style"],
+      [{ style: 5 }, "style"],
+      [{ style: "vega", base: "slate" }, "base"]
+    ] as const) {
+      const res = callTool("compose_preset", args)
+      expect(res?.result).toMatchObject({ isError: true })
+      expect(readMcpText(res)).toContain(`at [\\"${named}\\"]`)
+    }
+    expect(
+      handleMcpRequest({
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: { name: "compose_preset", arguments: "vega" }
+      })?.error?.code
+    ).toBe(-32602)
 
     const audit = decodePartial(
       Schema.Struct({ gates: Schema.Array(Schema.Unknown) }),
@@ -654,9 +734,20 @@ describe("effect-ui-extra MCP server", () => {
       name: "effect-ui-extra",
       version: pkg.version
     })
+    for (const method of [
+      "notifications/initialized",
+      "notifications/cancelled",
+      "ping"
+    ]) {
+      expect(handleMcpRequest({ jsonrpc: "2.0", method })).toBeNull()
+    }
     expect(
-      handleMcpRequest({ jsonrpc: "2.0", method: "notifications/initialized" })
-    ).toBeNull()
+      handleMcpRequest({ jsonrpc: "2.0", id: null, method: "ping" })
+    ).toEqual({
+      jsonrpc: "2.0",
+      id: null,
+      result: {}
+    })
     expect(
       handleMcpRequest({ jsonrpc: "2.0", id: 2, method: "ping" })?.result
     ).toEqual({})
