@@ -24,7 +24,7 @@ These audits are stricter, so a widget that passed before can now get new violat
 
 These functions are stricter or return something else for the same input:
 
-- **`checkServer` and `auditServer`, `new Date()`:** a component that calls `new Date()` without arguments while it renders on the server gives a `clock` violation, as the documentation of `forbidClock` said already. `new Date(value)` still passes, and so does `Date()` without `new`, although it reads the clock too.
+- **`checkServer` and `auditServer`, `new Date()`:** a component that calls `new Date()` without arguments while it renders on the server gives a `clock` violation, as the documentation of `forbidClock` said already. `new Date(value)` still passes, and so does `Date()` without `new`, although it reads the clock too. While the check runs, the global `Date` is a stand-in: `date.constructor === Date` stays true, but a `Date` that a module saved when it loaded no longer equals `date.constructor`.
 - **`checkServer` and `auditServer`, components that throw:** a component that throws while it renders gives a violation of the new kind `render`, with the path of the component and the message of the error. Before, `checkServer` could pass, or name only a call of `Date.now()` that came from the logger.
 - **`checkServer`:** `ServerPurityError` names the component as it was defined, such as `UserMenu`. Before, every component was called `component`.
 - **`preferencesScript`, `preferencesScriptBody` and `preferencesScriptWithCsp`:** the text of the script changed, so a Content Security Policy that pins its hash needs the new one. When the browser blocks `localStorage`, the script now still applies the preferences from cookies and the default values.

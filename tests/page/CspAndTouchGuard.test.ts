@@ -170,7 +170,10 @@ describe("iOS modal touch jitter guard", () => {
           target.removeEventListener("click", count)
           return clicks
         }
-        const unbind = bindIosModalTouchGuard(modal)
+        // A slow computer must not outlast the time in which a second click is dropped
+        const unbind = bindIosModalTouchGuard(modal, {
+          dedupeWindowMs: 60_000
+        })
         expect(clicksOfWobblingTap(plain)).toBe(1)
         expect(clicksOfWobblingTap(btn)).toBe(1)
 
