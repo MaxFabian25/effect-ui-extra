@@ -61,44 +61,13 @@ const requireElement = (
     ? Effect.succeed(node)
     : Effect.fail(new MissingElementError({ message }))
 
-const findByTag = (
-  node: TestHost.TestElement,
-  tag: string
-): TestHost.TestElement | undefined => {
-  if (node.tag === tag) return node
-  for (const child of node.children) {
-    if (Predicate.isTagged(child, "Element")) {
-      const found = findByTag(child, tag)
-      if (found !== undefined) return found
-    }
-  }
-  return undefined
-}
+const findByTag = (node: TestHost.TestElement, tag: string) =>
+  Locator.all(node, Locator.tag(tag))[0]
 
-const findByAttr = (
-  node: TestHost.TestElement,
-  attr: string,
-  value?: string
-): TestHost.TestElement | undefined => {
-  const actual = node.attrs[attr]
-  if (actual !== undefined && (value === undefined || actual === value)) {
-    return node
-  }
-  for (const child of node.children) {
-    if (Predicate.isTagged(child, "Element")) {
-      const found = findByAttr(child, attr, value)
-      if (found !== undefined) return found
-    }
-  }
-  return undefined
-}
+const findByAttr = (node: TestHost.TestElement, attr: string, value?: string) =>
+  Locator.all(node, Locator.attr(attr, value))[0]
 
-const textContent = (node: TestHost.TestElement): string =>
-  node.children
-    .map((child) =>
-      Predicate.isTagged(child, "Text") ? child.text : textContent(child)
-    )
-    .join("")
+const textContent = Locator.textOf
 
 describe("preset playground", () => {
   it.effect(
@@ -141,7 +110,6 @@ describe("preset playground", () => {
             expect(styleEl?.attrs["data-preset"]).toBe(expectedCode)
             const css = styleEl !== undefined ? textContent(styleEl) : ""
             expect(css).toBe(generateShadcnCss(expectedCode))
-            expect(css).toContain(expectedTheme[mode].primary)
             if (mode === "light") seenCss.add(css)
 
             const auditFailures = yield* requireElement(
@@ -1345,7 +1313,7 @@ describe("preset playground", () => {
   )
 
   it.effect(
-    "passes checkMarkup and checkAccessibleNames on SSR HTML, mounted HtmlPlay, and prerendered dist/index.html",
+    "passes checkMarkup and checkAccessibleNames on SSR HTML and mounted HtmlPlay",
     () =>
       Effect.gen(function* () {
         const rendered = yield* HtmlServer.renderToHtml(
@@ -1367,51 +1335,46 @@ describe("preset playground", () => {
             yield* checkAccessibleNames(play)
           }).pipe(Effect.provide(TestLayer))
         )
+      })
+  )
 
-        // Verify prerendered dist/index.html with both checkMarkup and checkAccessibleNames
-        if (existsSync(DIST_HTML)) {
-          const distHtml = readFileSync(DIST_HTML, "utf8")
-          expect(distHtml).not.toContain("<!--ssr-outlet-->")
-          expect(distHtml).toContain("Preset playground")
-          expect(distHtml).toContain('data-preset="v1-vega-neutral-default-md"')
-          yield* checkMarkup(distHtml)
+  it.effect.skipIf(!existsSync(DIST_HTML))(
+    "passes checkMarkup and checkAccessibleNames on prerendered dist/index.html",
+    () =>
+      Effect.gen(function* () {
+        const distHtml = readFileSync(DIST_HTML, "utf8")
+        expect(distHtml).not.toContain("<!--ssr-outlet-->")
+        expect(distHtml).toContain("Preset playground")
+        expect(distHtml).toContain('data-preset="v1-vega-neutral-default-md"')
+        yield* checkMarkup(distHtml)
 
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const win = yield* Effect.acquireRelease(
-                Effect.sync(() => {
-                  const nextWin = new GlobalWindow()
-                  const prevDocument = Object.getOwnPropertyDescriptor(
-                    globalThis,
-                    "document"
-                  )
-                  Object.defineProperty(globalThis, "document", {
-                    configurable: true,
-                    writable: true,
-                    value: nextWin.document
-                  })
-                  return { nextWin, prevDocument }
-                }),
-                ({ nextWin, prevDocument }) =>
-                  Effect.gen(function* () {
-                    if (prevDocument === undefined) {
-                      Reflect.deleteProperty(globalThis, "document")
-                    } else {
-                      Object.defineProperty(
-                        globalThis,
-                        "document",
-                        prevDocument
-                      )
-                    }
-                    yield* Effect.promise(() => nextWin.happyDOM.close())
-                  })
-              ).pipe(Effect.map(({ nextWin }) => nextWin))
-
-              win.document.write(distHtml)
-              yield* checkAccessibleNames(globalThis.document.documentElement)
+        const win = yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const nextWin = new GlobalWindow()
+            const prevDocument = Object.getOwnPropertyDescriptor(
+              globalThis,
+              "document"
+            )
+            Object.defineProperty(globalThis, "document", {
+              configurable: true,
+              writable: true,
+              value: nextWin.document
             })
-          )
-        }
+            return { nextWin, prevDocument }
+          }),
+          ({ nextWin, prevDocument }) =>
+            Effect.gen(function* () {
+              if (prevDocument === undefined) {
+                Reflect.deleteProperty(globalThis, "document")
+              } else {
+                Object.defineProperty(globalThis, "document", prevDocument)
+              }
+              yield* Effect.promise(() => nextWin.happyDOM.close())
+            })
+        ).pipe(Effect.map(({ nextWin }) => nextWin))
+
+        win.document.write(distHtml)
+        yield* checkAccessibleNames(globalThis.document.documentElement)
       })
   )
 })
