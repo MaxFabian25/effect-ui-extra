@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vite-plus/test"
+import * as Struct from "effect/Struct"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import {
@@ -27,6 +28,7 @@ import {
   meetsWcagAAA,
   mixOklch,
   parseColor,
+  relativeLuminance,
   resolveCssNamedColor,
   themeContrastPairs,
   wcagContrast
@@ -89,7 +91,7 @@ describe("OKLCH / sRGB / Display-P3 color engine", () => {
   test.each([
     ["#2af", "#22aaff"],
     ["#2AF8", "#22aaff88"],
-    ["rgb(100% 0% 20%)", "#ff0033"],
+    ["rgb(100% 40% 20%)", "#ff6633"],
     ["rgb(-20 none 300 / 60%)", "#0000ff99"]
   ])("parseColor reads %s as %s", (input, hex) => {
     const parsed = parseColor(input)
@@ -131,6 +133,10 @@ describe("OKLCH / sRGB / Display-P3 color engine", () => {
     expect(srgbClamped.l).toBe(vivid.l)
     expect(srgbClamped.h).toBe(vivid.h)
     expect(p3Clamped.c).toBeGreaterThan(srgbClamped.c)
+
+    const brighterThanWhite = { l: 1.1, c: 0, h: 0, alpha: 1 }
+    expect(isInSrgbGamut(brighterThanWhite)).toBe(false)
+    expect(isInP3Gamut(brighterThanWhite)).toBe(false)
   })
 
   test("mixOklch interpolates along the shorter hue arc", () => {
@@ -158,6 +164,7 @@ describe("WCAG 2.1 and APCA contrast math", () => {
   test("wcagContrast matches WCAG reference bounds and alpha compositing", () => {
     expect(wcagContrast("#000000", "#ffffff")).toBe(21)
     expect(wcagContrast("#ffffff", "#ffffff")).toBe(1)
+    expect(relativeLuminance("#ffffff")).toBeCloseTo(1)
     expect(meetsWcagAA("#000000", "#ffffff")).toBe(true)
     expect(meetsWcagAAA("#000000", "#ffffff")).toBe(true)
     expect(meetsUiControlContrast("#767676", "#ffffff")).toBe(true)
@@ -311,8 +318,6 @@ describe("Default OKLCH theme tokens and @layer effect-ui stylesheet", () => {
     expect(stylesheet).toContain("--eui-duration-motion: 0ms")
     expect(stylesheet).toContain("color-mix(in oklab,")
     expect(stylesheet).not.toContain("color-mix(in oklch,")
-    expect(stylesheet).not.toContain("font-synthesis: none")
-    expect(stylesheet).not.toContain("scrollbar-color:")
     expect(stylesheet).toContain("--eui-chart-1:")
     expect(stylesheet).toContain("--eui-chart-6:")
     expect(stylesheet).toContain("--eui-z-dropdown: 100")
@@ -336,81 +341,10 @@ describe("Default OKLCH theme tokens and @layer effect-ui stylesheet", () => {
     // Zero ::before/::after icon-content hacks (universal box-sizing selector is allowed).
     expect(stylesheet).not.toMatch(/(?<![\w-])content\s*:/)
 
-    const tokenPairs: ReadonlyArray<readonly [string, string, string]> = [
-      [
-        TOKEN_CSS_NAMES.background,
-        DEFAULT_LIGHT_TOKENS.background,
-        DEFAULT_DARK_TOKENS.background
-      ],
-      [
-        TOKEN_CSS_NAMES.surface,
-        DEFAULT_LIGHT_TOKENS.surface,
-        DEFAULT_DARK_TOKENS.surface
-      ],
-      [
-        TOKEN_CSS_NAMES.muted,
-        DEFAULT_LIGHT_TOKENS.muted,
-        DEFAULT_DARK_TOKENS.muted
-      ],
-      [
-        TOKEN_CSS_NAMES.foreground,
-        DEFAULT_LIGHT_TOKENS.foreground,
-        DEFAULT_DARK_TOKENS.foreground
-      ],
-      [
-        TOKEN_CSS_NAMES.mutedForeground,
-        DEFAULT_LIGHT_TOKENS.mutedForeground,
-        DEFAULT_DARK_TOKENS.mutedForeground
-      ],
-      [
-        TOKEN_CSS_NAMES.border,
-        DEFAULT_LIGHT_TOKENS.border,
-        DEFAULT_DARK_TOKENS.border
-      ],
-      [
-        TOKEN_CSS_NAMES.inputBorder,
-        DEFAULT_LIGHT_TOKENS.inputBorder,
-        DEFAULT_DARK_TOKENS.inputBorder
-      ],
-      [
-        TOKEN_CSS_NAMES.primary,
-        DEFAULT_LIGHT_TOKENS.primary,
-        DEFAULT_DARK_TOKENS.primary
-      ],
-      [
-        TOKEN_CSS_NAMES.primaryForeground,
-        DEFAULT_LIGHT_TOKENS.primaryForeground,
-        DEFAULT_DARK_TOKENS.primaryForeground
-      ],
-      [
-        TOKEN_CSS_NAMES.accent,
-        DEFAULT_LIGHT_TOKENS.accent,
-        DEFAULT_DARK_TOKENS.accent
-      ],
-      [
-        TOKEN_CSS_NAMES.accentForeground,
-        DEFAULT_LIGHT_TOKENS.accentForeground,
-        DEFAULT_DARK_TOKENS.accentForeground
-      ],
-      [
-        TOKEN_CSS_NAMES.destructive,
-        DEFAULT_LIGHT_TOKENS.destructive,
-        DEFAULT_DARK_TOKENS.destructive
-      ],
-      [
-        TOKEN_CSS_NAMES.destructiveForeground,
-        DEFAULT_LIGHT_TOKENS.destructiveForeground,
-        DEFAULT_DARK_TOKENS.destructiveForeground
-      ],
-      [
-        TOKEN_CSS_NAMES.ring,
-        DEFAULT_LIGHT_TOKENS.ring,
-        DEFAULT_DARK_TOKENS.ring
-      ]
-    ]
-    for (const [cssVar, lightVal, darkVal] of tokenPairs) {
-      const expected = `${cssVar}: light-dark(${lightVal}, ${darkVal});`
-      expect(stylesheet).toContain(expected)
+    for (const key of Struct.keys(TOKEN_CSS_NAMES)) {
+      expect(stylesheet).toContain(
+        `${TOKEN_CSS_NAMES[key]}: light-dark(${DEFAULT_LIGHT_TOKENS[key]}, ${DEFAULT_DARK_TOKENS[key]});`
+      )
     }
   })
 

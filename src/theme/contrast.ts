@@ -13,13 +13,8 @@ const resolve = (input: OklchColor | string): OklchColor => {
 /**
  * WCAG 2.1 relative luminance in `[0, 1]`.
  */
-export const relativeLuminance = (input: OklchColor | string): number => {
-  const rgb = oklchToSrgb(resolve(input))
-  const r = srgbToLinear(rgb.r)
-  const g = srgbToLinear(rgb.g)
-  const b = srgbToLinear(rgb.b)
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
+export const relativeLuminance = (input: OklchColor | string): number =>
+  luminance(oklchToSrgb(resolve(input)))
 
 /**
  * Composites a semi-transparent foreground color over an opaque background.
@@ -174,11 +169,7 @@ export const apcaContrast = (
   const t = compositeOver(text, bg)
   const b = oklchToSrgb(resolve(bg))
 
-  const yOf = (rgb: {
-    readonly r: number
-    readonly g: number
-    readonly b: number
-  }) =>
+  const yOf = (rgb: Rgb) =>
     0.2126729 * Math.pow(rgb.r, 2.4) +
     0.7151522 * Math.pow(rgb.g, 2.4) +
     0.072175 * Math.pow(rgb.b, 2.4)

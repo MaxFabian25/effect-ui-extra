@@ -1,4 +1,4 @@
-/* effect-ui-theme — @layer effect-ui default stylesheet (zero ::before/::after pseudo-element icon hacks) */
+/* effect-ui-extra/theme/effect-ui.css: opt-in @layer effect-ui tokens and control styles */
 
 @layer effect-ui {
   :root {

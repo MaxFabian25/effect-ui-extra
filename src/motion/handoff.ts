@@ -47,6 +47,11 @@ export const isAtScrollBottom = (
 ): boolean =>
   boundary.scrollTop + boundary.clientHeight >= boundary.scrollHeight - epsilon
 
+const idle: ScrollHandoffTransition = {
+  state: initialScrollHandoffState,
+  preventDefault: false
+}
+
 /**
  * Pure scroll-to-drag handoff state machine for scrollable bottom sheets and
  * drawers. Allows inner content scrolling while away from the boundary, then
@@ -58,18 +63,9 @@ export const reduceScrollHandoff = (
 ): ScrollHandoffTransition =>
   Match.value(event).pipe(
     Match.tagsExhaustive({
-      PointerDown: () => ({
-        state: { mode: "idle" as const, dragOffsetPx: 0 },
-        preventDefault: false
-      }),
-      PointerUp: () => ({
-        state: { mode: "idle" as const, dragOffsetPx: 0 },
-        preventDefault: false
-      }),
-      PointerCancel: () => ({
-        state: { mode: "idle" as const, dragOffsetPx: 0 },
-        preventDefault: false
-      }),
+      PointerDown: () => idle,
+      PointerUp: () => idle,
+      PointerCancel: () => idle,
       PointerDelta: (ev) => {
         const edge = ev.edge ?? "top"
         const pullingIntoDrag =

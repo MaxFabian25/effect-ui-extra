@@ -1,9 +1,8 @@
-import { oklchToSrgb, parseColor, srgbToOklch } from "./color.js"
+import { parseColor } from "./color.js"
 
 /**
- * Curated W3C CSS Color Module Level 4 named colors (`hex` sRGB values) so
- * design tools, color pickers, and theme auditors resolve named colors without
- * a browser DOM.
+ * All 148 CSS Color 4 named colors as sRGB hex, used by `deltaEOK`.
+ * `parseColor` and the contrast functions don't read names.
  */
 export const CSS_NAMED_COLORS: Readonly<Record<string, string>> = {
   aliceblue: "#f0f8ff",
@@ -170,10 +169,8 @@ const toOklab = (
   const normalized = resolveCssNamedColor(input) ?? input
   const parsed = parseColor(normalized)
   if (parsed === undefined) return undefined
-  const oklch =
-    parsed.l !== undefined ? parsed : srgbToOklch(oklchToSrgb(parsed))
-  const rad = (oklch.h * Math.PI) / 180
-  return [oklch.l, oklch.c * Math.cos(rad), oklch.c * Math.sin(rad)]
+  const rad = (parsed.h * Math.PI) / 180
+  return [parsed.l, parsed.c * Math.cos(rad), parsed.c * Math.sin(rad)]
 }
 
 /**
