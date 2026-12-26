@@ -15,6 +15,7 @@ import {
   BaseColorSchema,
   formatAgentPrompt,
   PresetNameSchema,
+  PresetSpecSchema,
   RadiusScaleSchema,
   shadcnTheme
 } from "effect-ui-extra/presets"
@@ -42,6 +43,7 @@ import {
   SectionIdSchema
 } from "./specimens.ts"
 import type { SectionId } from "./specimens.ts"
+import { StatusIcon } from "./StatusIcon.ts"
 import {
   ACCENTS,
   auditFor,
@@ -73,13 +75,6 @@ export const ClipboardWriter: Context.Reference<ClipboardWriteFn> =
       )
   })
 
-const SpecSchema = Schema.Struct({
-  style: PresetNameSchema,
-  baseColor: BaseColorSchema,
-  accent: AccentColorSchema,
-  radius: RadiusScaleSchema
-})
-
 const ModeSchema = Schema.Literals(["light", "dark"])
 const AuditTabSchema = Schema.Literals(["contrast", "a11y"])
 const CopyActionSchema = Schema.Literals(["code", "prompt"])
@@ -98,7 +93,7 @@ const AppMessage = UiSchema.TaggedEnum({
   PickedMode: { mode: ModeSchema },
   SelectedSection: { section: SectionIdSchema },
   SyncedFromUrl: {
-    spec: SpecSchema,
+    spec: PresetSpecSchema,
     mode: ModeSchema,
     notice: Schema.NullOr(Schema.String),
     section: SectionIdSchema
@@ -147,57 +142,27 @@ const WriteUrl = Command.make(
     })
 )
 
-const CopyCode = Command.make(
-  "CopyCode",
-  { args: { requestId: Schema.Finite, code: Schema.String } },
-  ({ requestId, code }) =>
+const Copy = Command.make(
+  "Copy",
+  {
+    args: {
+      requestId: Schema.Finite,
+      action: CopyActionSchema,
+      code: Schema.String
+    }
+  },
+  (args) =>
     Effect.gen(function* () {
       const write = yield* ClipboardWriter
-      yield* write(code)
+      yield* write(
+        args.action === "prompt"
+          ? formatAgentPrompt({ preset: args.code })
+          : args.code
+      )
     }).pipe(
       Effect.match({
-        onSuccess: () =>
-          AppMessage.FinishedCopy({
-            requestId,
-            action: "code",
-            code,
-            ok: true
-          }),
-        onFailure: () =>
-          AppMessage.FinishedCopy({
-            requestId,
-            action: "code",
-            code,
-            ok: false
-          })
-      })
-    )
-)
-
-const CopyAgentPrompt = Command.make(
-  "CopyAgentPrompt",
-  { args: { requestId: Schema.Finite, code: Schema.String } },
-  ({ requestId, code }) =>
-    Effect.gen(function* () {
-      const prompt = formatAgentPrompt({ preset: code })
-      const write = yield* ClipboardWriter
-      yield* write(prompt)
-    }).pipe(
-      Effect.match({
-        onSuccess: () =>
-          AppMessage.FinishedCopy({
-            requestId,
-            action: "prompt",
-            code,
-            ok: true
-          }),
-        onFailure: () =>
-          AppMessage.FinishedCopy({
-            requestId,
-            action: "prompt",
-            code,
-            ok: false
-          })
+        onSuccess: () => AppMessage.FinishedCopy({ ...args, ok: true }),
+        onFailure: () => AppMessage.FinishedCopy({ ...args, ok: false })
       })
     )
 )
@@ -224,15 +189,7 @@ const reportOf = (state: A11yPanelState): A11yReport | null =>
   )
 
 const a11yStateName = (state: A11yPanelState): string =>
-  Match.value(state).pipe(
-    Match.tagsExhaustive({
-      Idle: () => "idle",
-      Running: () => "running",
-      Passed: () => "passed",
-      Failed: () => "failed",
-      Error: () => "error"
-    })
-  )
+  state._tag.toLowerCase()
 
 const a11yAnnouncement = (state: A11yPanelState): string =>
   Match.value(state).pipe(
@@ -312,18 +269,17 @@ const searchOf = (spec: PresetSpec, mode: Mode): string =>
   `?preset=${codeOf(spec)}&mode=${mode}`
 
 export const AppPropsSchema = Schema.Struct({
-  spec: SpecSchema,
+  spec: PresetSpecSchema,
   mode: ModeSchema,
   notice: Schema.NullOr(Schema.String),
   section: Schema.optional(SectionIdSchema)
 })
-export type AppProps = typeof AppPropsSchema.Type
 
 export const App = Html.component({
   name: "App",
   props: AppPropsSchema,
   model: Schema.Struct({
-    spec: SpecSchema,
+    spec: PresetSpecSchema,
     mode: ModeSchema,
     notice: Schema.NullOr(Schema.String),
     dismissedNotice: Schema.NullOr(Schema.String),
@@ -446,13 +402,13 @@ export const App = Html.component({
     ClickedCopy: ($) => {
       const requestId = $.model.copyRequestId + 1
       return $.evolve({ copyRequestId: requestId, copyResult: null }).run(
-        CopyCode.make({ requestId, code: codeOf($.model.spec) })
+        Copy.make({ requestId, action: "code", code: codeOf($.model.spec) })
       )
     },
     ClickedCopyPrompt: ($) => {
       const requestId = $.model.copyRequestId + 1
       return $.evolve({ copyRequestId: requestId, copyResult: null }).run(
-        CopyAgentPrompt.make({ requestId, code: codeOf($.model.spec) })
+        Copy.make({ requestId, action: "prompt", code: codeOf($.model.spec) })
       )
     },
     FinishedCopy: ($, { requestId, action, code, ok }) => {
@@ -550,26 +506,6 @@ export const App = Html.component({
     const spec = model.spec
     const code = codeOf(spec)
     const audit = auditFor(spec, model.mode)
-
-    const statusIcon = (pass: boolean) =>
-      h.svg
-        .attrs({
-          viewBox: "0 0 16 16",
-          width: "14",
-          height: "14",
-          fill: "none",
-          stroke: "currentColor",
-          "stroke-width": "1.75",
-          "stroke-linecap": "round",
-          "stroke-linejoin": "round",
-          "aria-hidden": "true"
-        })
-        .class("shrink-0")
-        .children(
-          pass
-            ? h.path.attr("d", "M3.5 8.5 6.5 11.5 12.5 4.5")
-            : h.path.attr("d", "M8 4.5v4M8 11.25h.01")
-        )
 
     const chip = (
       active: boolean,
@@ -685,7 +621,7 @@ export const App = Html.component({
                 .children(
                   h.span
                     .class("mt-0.5 shrink-0")
-                    .children(statusIcon(copyResult.ok)),
+                    .children(StatusIcon(h, copyResult.ok, 14)),
                   h.span
                     .class("min-w-0 break-words")
                     .children(
@@ -784,7 +720,10 @@ export const App = Html.component({
                           : "text-destructive"
                       )
                     )
-                    .children(statusIcon(row.pass), row.pass ? "Pass" : "Fail")
+                    .children(
+                      StatusIcon(h, row.pass, 14),
+                      row.pass ? "Pass" : "Fail"
+                    )
                 )
             )
         )
@@ -807,7 +746,7 @@ export const App = Html.component({
             : {}
         )
         .children(
-          statusIcon(a.failures === 0),
+          StatusIcon(h, a.failures === 0, 14),
           `${a.failures} of ${a.rows.length} pairs fail`
         )
 
@@ -864,7 +803,7 @@ export const App = Html.component({
                 "inline-flex items-center gap-1 text-xs font-medium tabular-nums text-emerald-700 dark:text-emerald-400"
               )
               .children(
-                statusIcon(true),
+                StatusIcon(h, true, 14),
                 `0 violations (${report.results.length} components)`
               ),
           Failed: ({ report }) => {
@@ -876,7 +815,7 @@ export const App = Html.component({
                 "inline-flex items-center gap-1 text-xs font-medium tabular-nums text-destructive"
               )
               .children(
-                statusIcon(false),
+                StatusIcon(h, false, 14),
                 `${report.totalViolations} ${report.totalViolations === 1 ? "violation" : "violations"} in ${failing} ${failing === 1 ? "component" : "components"}`
               )
           },
@@ -885,7 +824,7 @@ export const App = Html.component({
               .class(
                 "inline-flex items-center gap-1 text-xs font-medium text-destructive"
               )
-              .children(statusIcon(false), message)
+              .children(StatusIcon(h, false, 14), message)
         })
       )
 
@@ -1035,7 +974,7 @@ export const App = Html.component({
                                 )
                               )
                               .children(
-                                statusIcon(pass),
+                                StatusIcon(h, pass, 14),
                                 pass
                                   ? "0 violations"
                                   : `${count} ${count === 1 ? "violation" : "violations"}`
@@ -1094,14 +1033,14 @@ export const App = Html.component({
         .class("sr-only")
         .children(a11yAnnouncement(model.a11yState))
 
-    const auditHeader = (a: Audit, mode: Mode, withTestId: boolean) =>
+    const auditHeader = (a: Audit) =>
       h.div
         .class("flex flex-wrap items-baseline justify-between gap-2")
         .children(
           h.h2
             .class("text-sm font-semibold")
-            .children(`Contrast audit (${mode})`),
-          auditSummaryBadge(a, withTestId)
+            .children(`Contrast audit (${model.mode})`),
+          auditSummaryBadge(a, true)
         )
 
     const pillLabel = `Contrast: ${audit.failures} ${audit.failures === 1 ? "failure" : "failures"}`
@@ -1139,7 +1078,7 @@ export const App = Html.component({
                   : "border-destructive/40 bg-destructive/10 text-destructive"
               )
             )
-            .children(statusIcon(audit.failures === 0), pillLabel),
+            .children(StatusIcon(h, audit.failures === 0, 14), pillLabel),
           portal === undefined
             ? undefined
             : portal.attr("data-slot", "dialog-portal").children(
@@ -1406,13 +1345,8 @@ export const App = Html.component({
                   Gallery(h, {
                     key: "gallery",
                     props: {
-                      columns:
-                        "@container grid gap-5 [&>*]:min-w-0 sm:grid-cols-2",
                       plantedDefect: model.plantedDefect,
-                      a11yResults:
-                        currentA11yReport === null
-                          ? null
-                          : [...currentA11yReport.results],
+                      a11yResults: currentA11yReport?.results ?? null,
                       a11yRunning: Predicate.isTagged(
                         model.a11yState,
                         "Running"
@@ -1439,7 +1373,7 @@ export const App = Html.component({
                   h.div.class("mb-3").children(auditTabToggle("desktop")),
                   model.auditTab === "contrast"
                     ? h.div.children(
-                        auditHeader(audit, model.mode, true),
+                        auditHeader(audit),
                         h.div.class("mt-3").children(auditRows(audit))
                       )
                     : h.div.children(
