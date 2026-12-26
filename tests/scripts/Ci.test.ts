@@ -1,42 +1,70 @@
 import { expect, test } from "vite-plus/test"
-import { affectedTests, changedFiles } from "../../scripts/test-ci.js"
+import { select } from "../../scripts/test-ci.js"
 
-test("follows widget imports and still checks files read outside the module graph", () => {
-  const change = [
-    "src/widgets/asyncOptions.ts",
-    "tests/widgets/WidgetsV2.test.ts"
-  ]
-  const tests = affectedTests(change)
-  expect(tests?.related).toEqual([
+test("follows a widget's imports and adds the tests that read files", () => {
+  const tests = select([["M", "src/widgets/asyncOptions.ts"]], "pull_request")
+  for (const name of [
     "tests/Docs.test.ts",
     "tests/scripts/Toolchain.test.ts",
-    ...change
+    "tests/widgets/WidgetsV2.test.ts",
+    "tests/presets/Prompt.test.ts",
+    "playground/tests/Playground.test.ts",
+    "package",
+    "smoke",
+    "verify:faults"
   ])
-  expect(tests?.checks).toEqual(new Set(["smoke"]))
+    expect(tests).toContain(name)
+  expect(tests).not.toContain("tests/motion/Carousel.test.ts")
+  expect(tests).not.toContain("styles")
 })
 
 test("includes the browser and filesystem readers of styles and fixtures", () => {
-  const tests = affectedTests([
-    "styles/effect-ui.css",
-    "tests/presets/fixtures/shadcn-effect-init.json"
+  const styles = select([["M", "styles/effect-ui.css"]], "push")
+  for (const name of [
+    "tests/theme/Theme.test.ts",
+    "tests/widgets/WidgetsV3.test.ts",
+    "styles",
+    "smoke"
   ])
-  expect(tests?.related).toContain("tests/theme/Theme.test.ts")
-  expect(tests?.related).toContain("tests/presets/Shadcn.test.ts")
-  expect(tests?.checks).toEqual(new Set(["hover", "shadcn", "smoke"]))
-  expect(affectedTests(["README.md"])?.checks).toEqual(new Set(["playground"]))
-  expect(affectedTests(["tests/page/Overlays.test.ts"])?.checks.size).toBe(0)
+    expect(styles).toContain(name)
+  const fixture = "tests/presets/fixtures/shadcn-effect-init.json"
+  const always = [
+    "tests/Docs.test.ts",
+    "tests/scripts/Toolchain.test.ts",
+    "docs"
+  ]
+  expect(select([["M", fixture]], "push")).toEqual([
+    ...always,
+    "tests/presets/Shadcn.test.ts",
+    "styles"
+  ])
+  expect(select([["M", "tests/page/Overlays.test.ts"]], "push")).toEqual([
+    ...always,
+    "tests/page/Overlays.test.ts"
+  ])
 })
 
-test("runs everything without usable history or when any input is unknown", () => {
-  expect(affectedTests(changedFiles(undefined))).toBeUndefined()
-  expect(affectedTests(changedFiles("0".repeat(40)))).toBeUndefined()
-  expect(affectedTests([])).toBeUndefined()
-  for (const file of [
-    "playground/vite.config.ts",
-    "bun.lock",
-    "src/cli/index.ts",
-    "other\ntests/Docs.test.ts"
-  ]) {
-    expect(affectedTests(["src/widgets/timeline.ts", file])).toBeUndefined()
-  }
+test("leaves the planted faults of a push to the daily run", () => {
+  const tests = select([["M", "src/widgets/timeline.ts"]], "push")
+  expect(tests).toContain("tests/widgets/WidgetsV5.test.ts")
+  expect(tests).not.toContain("verify:faults")
+})
+
+test.each([
+  ["M", "playground/vite.config.ts"],
+  ["M", "bun.lock"],
+  ["M", "src/cli/index.ts"],
+  ["M", "other\ntests/Docs.test.ts"],
+  ["D", "tests/page/Overlays.test.ts"],
+  ["A", "src/widgets/new.ts"]
+] as const)("runs everything for %s %j", (status, file) => {
+  expect(
+    select(
+      [
+        ["M", "src/widgets/timeline.ts"],
+        [status, file]
+      ],
+      "push"
+    )
+  ).toEqual({ everything: `${file} changed (${status})` })
 })
