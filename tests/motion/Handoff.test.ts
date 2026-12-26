@@ -71,8 +71,8 @@ describe("Scroll-to-drag handoff", () => {
     expect(t.state.dragOffsetPx).toBe(-20)
     expect(t.preventDefault).toBe(true)
 
-    for (const release of [Ev.PointerUp(), Ev.PointerCancel()]) {
-      expect(reduceScrollHandoff(t.state, release)).toEqual({
+    for (const ev of [Ev.PointerDown(), Ev.PointerUp(), Ev.PointerCancel()]) {
+      expect(reduceScrollHandoff(t.state, ev)).toEqual({
         state: { mode: "idle", dragOffsetPx: 0 },
         preventDefault: false
       })
