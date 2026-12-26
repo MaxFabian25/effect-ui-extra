@@ -78,6 +78,17 @@ const INTERACTIVE_CHILDREN: ReadonlySet<string> = new Set([
   "summary"
 ])
 
+// A quoted value may contain "<" and ">". The branches never overlap, so an unclosed tag stays cheap.
+const TAG_ATTRS = String.raw`(?:\s(?:[^<>=]|=\s*"[^"]*"|=\s*'[^']*'|=(?!\s*["']))*?)?`
+const TAG_RE = new RegExp(
+  String.raw`<(/)?([a-zA-Z][a-zA-Z0-9-]*)(${TAG_ATTRS})(/)?>`,
+  "g"
+)
+const TEXT_ONLY_RE = new RegExp(
+  String.raw`(<(textarea|title)${TAG_ATTRS}(?<!/)>)[\s\S]*?(?=</\2>)`,
+  "gi"
+)
+
 const parseAttributes = (raw: string): ReadonlyMap<string, string> => {
   const attrs = new Map<string, string>()
   const re =
@@ -103,6 +114,7 @@ export const auditMarkup = (html: string): ReadonlyArray<MarkupViolation> => {
   const cleaned = html
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(TEXT_ONLY_RE, "$1")
 
   const idCounts = new Map<string, number>()
   const ariaRefs: Array<{
@@ -116,10 +128,7 @@ export const auditMarkup = (html: string): ReadonlyArray<MarkupViolation> => {
     readonly interactive: boolean
   }> = []
 
-  const tagRe = /<(\/)?([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^<>]*?)?)(\/)?>/g
-  let m: RegExpExecArray | null
-
-  while ((m = tagRe.exec(cleaned)) !== null) {
+  for (const m of cleaned.matchAll(TAG_RE)) {
     const isClose = m[1] === "/"
     const rawTag = m[2]
     if (rawTag === undefined) continue

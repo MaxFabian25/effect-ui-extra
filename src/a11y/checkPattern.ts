@@ -102,13 +102,114 @@ const currentFocusedOrTabStop = (
   return items.find((item) => getAttr(item, "data-highlighted") !== undefined)
 }
 
+/** Presses and releases `key`. The release goes to wherever the press moved the focus. */
+const press = Effect.fnUntraced(function* (
+  driver: A11yDriver,
+  node: NodeLike,
+  key: string
+) {
+  const before = driver.activeElement()
+  yield* driver.keydown(node, key)
+  const after = driver.activeElement()
+  yield* driver.keyup(after === before ? node : (after ?? node), key)
+})
+
+const activeItem = (
+  driver: A11yDriver,
+  container: NodeLike,
+  items: ReadonlyArray<NodeLike>
+): NodeLike | undefined => {
+  const id = getAttr(container, "aria-activedescendant")
+  return id === undefined
+    ? currentFocusedOrTabStop(driver, items)
+    : findById(driver.root(), id)
+}
+
+/**
+ * Whether ArrowDown moves the active item. From the last item it steps back
+ * first, because a widget may stop at its end instead of wrapping.
+ */
+const arrowDownMoves = Effect.fnUntraced(function* (
+  driver: A11yDriver,
+  container: NodeLike,
+  items: ReadonlyArray<NodeLike>,
+  fallback: NodeLike
+) {
+  const read = () => activeItem(driver, container, items)
+  const target = () =>
+    getAttr(container, "aria-activedescendant") === undefined
+      ? (read() ?? fallback)
+      : container
+  if (read() === items[items.length - 1]) {
+    yield* press(driver, target(), "ArrowUp")
+  }
+  const before = read()
+  yield* press(driver, target(), "ArrowDown")
+  const after = read()
+  return after !== undefined && after !== before
+})
+
+/**
+ * Checks that Enter and Space each expand a closed trigger. One that is open
+ * may refuse to close, as in an accordion that always shows a panel.
+ */
+const checkTriggerKeys = Effect.fnUntraced(function* (
+  ctx: AuditCtx,
+  apg: string,
+  triggers: ReadonlyArray<NodeLike>
+) {
+  const findBy = (expanded: "true" | "false") =>
+    triggers.find(
+      (t) => !isDisabled(t) && getAttr(t, "aria-expanded") === expanded
+    )
+  for (const [key, name] of [
+    ["Enter", "enter"],
+    [" ", "space"]
+  ] as const) {
+    if (findBy("false") === undefined) {
+      const open = findBy("true")
+      if (open !== undefined) yield* ctx.driver.click(open)
+    }
+    const closed = findBy("false")
+    if (closed === undefined) return
+    yield* ctx.driver.focus(closed)
+    yield* press(ctx.driver, closed, key)
+    if (getAttr(closed, "aria-expanded") === "false") {
+      ctx.add(
+        `keyboard-${name}-toggle`,
+        apg,
+        closed,
+        `Pressing ${key === " " ? "Space" : key} did not expand the closed trigger.`
+      )
+    }
+  }
+})
+
+const checkTriggerFocusable = (
+  ctx: AuditCtx,
+  apg: string,
+  trigger: NodeLike
+): void => {
+  if (isHardDisabled(trigger) || isFocusable(trigger)) return
+  ctx.add(
+    "focusable",
+    apg,
+    trigger,
+    "Enabled trigger must be keyboard focusable."
+  )
+}
+
+const isNativeInput = (
+  node: NodeLike,
+  ...types: ReadonlyArray<string>
+): boolean =>
+  getTag(node) === "input" &&
+  types.includes((getAttr(node, "type") ?? "").toLowerCase())
+
 const readChecked = (node: NodeLike): string | undefined => {
   const aria = getAttr(node, "aria-checked")
   if (aria !== undefined) return aria
-  if (
-    getTag(node) === "input" &&
-    (getAttr(node, "type") ?? "").toLowerCase() === "checkbox"
-  ) {
+  if (isNativeInput(node, "checkbox", "radio")) {
     const prop = getProp(node, "checked")
     if (typeof prop === "boolean") return String(prop)
     return getAttr(node, "checked") !== undefined ? "true" : "false"
@@ -157,7 +258,7 @@ const checkSwitch = Effect.fnUntraced(function* (ctx: AuditCtx) {
       ...checkAccessibleName(root, sw, ctx.pattern, "accessible-name", apg),
       ...validateIdRefs(root, sw, "aria-describedby", ctx.pattern, apg)
     )
-    const checked = getAttr(sw, "aria-checked")
+    const checked = readChecked(sw)
     if (!isBooleanAttr(checked)) {
       ctx.add(
         "aria-checked-valid",
@@ -176,8 +277,8 @@ const checkSwitch = Effect.fnUntraced(function* (ctx: AuditCtx) {
     }
     if (!ctx.options.staticOnly && !isDisabled(sw) && isBooleanAttr(checked)) {
       yield* ctx.driver.focus(sw)
-      yield* ctx.driver.keydown(sw, " ")
-      const afterSpace = getAttr(sw, "aria-checked")
+      yield* press(ctx.driver, sw, " ")
+      const afterSpace = readChecked(sw)
       if (afterSpace === checked) {
         ctx.add(
           "keyboard-space-toggle",
@@ -188,7 +289,7 @@ const checkSwitch = Effect.fnUntraced(function* (ctx: AuditCtx) {
       } else {
         // Toggle back via Enter or click to verify restoration
         yield* ctx.driver.click(sw)
-        const afterClick = getAttr(sw, "aria-checked")
+        const afterClick = readChecked(sw)
         if (afterClick !== checked) {
           ctx.add(
             "click-toggle",
@@ -224,9 +325,7 @@ const checkCheckbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
       ...checkAccessibleName(root, box, ctx.pattern, "accessible-name", apg),
       ...validateIdRefs(root, box, "aria-describedby", ctx.pattern, apg)
     )
-    const isNative =
-      getTag(box) === "input" &&
-      (getAttr(box, "type") ?? "").toLowerCase() === "checkbox"
+    const isNative = isNativeInput(box, "checkbox")
     const ariaChecked = getAttr(box, "aria-checked")
     if (!isNative && !isTriStateAttr(ariaChecked)) {
       ctx.add(
@@ -248,7 +347,7 @@ const checkCheckbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
       const before = readChecked(box)
       yield* ctx.driver.focus(box)
       // APG Checkbox: Enter must NOT toggle a checkbox
-      yield* ctx.driver.keydown(box, "Enter")
+      yield* press(ctx.driver, box, "Enter")
       const afterEnter = readChecked(box)
       if (before !== undefined && afterEnter !== before) {
         ctx.add(
@@ -259,7 +358,7 @@ const checkCheckbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
         )
       }
       const beforeSpace = readChecked(box)
-      yield* ctx.driver.keydown(box, " ")
+      yield* press(ctx.driver, box, " ")
       const afterSpace = readChecked(box)
       if (beforeSpace !== undefined && afterSpace === beforeSpace) {
         ctx.add(
@@ -270,6 +369,14 @@ const checkCheckbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
         )
       } else if (beforeSpace !== undefined) {
         yield* ctx.driver.click(box)
+        if (readChecked(box) === afterSpace) {
+          ctx.add(
+            "click-toggle",
+            apg,
+            box,
+            `Clicking checkbox did not change its state (remained "${afterSpace ?? "(missing)"}").`
+          )
+        }
       }
     }
   }
@@ -305,6 +412,7 @@ const checkDisclosure = Effect.fnUntraced(function* (ctx: AuditCtx) {
       ),
       ...validateIdRefs(root, trigger, "aria-describedby", ctx.pattern, apg)
     )
+    checkTriggerFocusable(ctx, apg, trigger)
     const expanded = getAttr(trigger, "aria-expanded")
     if (!isBooleanAttr(expanded)) {
       ctx.add(
@@ -350,8 +458,11 @@ const checkDisclosure = Effect.fnUntraced(function* (ctx: AuditCtx) {
           }
         }
       }
+      yield* checkTriggerKeys(ctx, apg, [trigger])
       // Restore initial state
-      yield* ctx.driver.click(trigger)
+      if (getAttr(trigger, "aria-expanded") !== expanded) {
+        yield* ctx.driver.click(trigger)
+      }
     }
   }
 })
@@ -379,6 +490,7 @@ const checkAccordion = Effect.fnUntraced(function* (ctx: AuditCtx) {
     ctx.violations.push(
       ...checkAccessibleName(root, trigger, ctx.pattern, "accessible-name", apg)
     )
+    checkTriggerFocusable(ctx, apg, trigger)
     const expanded = getAttr(trigger, "aria-expanded")
     if (!isBooleanAttr(expanded)) {
       ctx.add(
@@ -473,6 +585,7 @@ const checkAccordion = Effect.fnUntraced(function* (ctx: AuditCtx) {
         }
       }
     }
+    yield* checkTriggerKeys(ctx, apg, triggers)
   }
 })
 
@@ -623,7 +736,7 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const prevKey = backwardKey(orientation, ctx.direction)
 
   // Move forward from start (wrap if at end)
-  yield* ctx.driver.keydown(start, nextKey)
+  yield* press(ctx.driver, start, nextKey)
   const afterForward = currentFocusedOrTabStop(ctx.driver, focusableTabs)
   const expectedForwardIdx =
     startIdx + 1 < focusableTabs.length ? startIdx + 1 : 0
@@ -645,7 +758,7 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
     )
   } else {
     // Move backward back to start
-    yield* ctx.driver.keydown(afterForward, prevKey)
+    yield* press(ctx.driver, afterForward, prevKey)
     const afterBack = currentFocusedOrTabStop(ctx.driver, focusableTabs)
     if (afterBack !== start) {
       ctx.add(
@@ -659,7 +772,7 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
 
   // End and Home keys
   const current = currentFocusedOrTabStop(ctx.driver, focusableTabs) ?? start
-  yield* ctx.driver.keydown(current, "End")
+  yield* press(ctx.driver, current, "End")
   const afterEnd = currentFocusedOrTabStop(ctx.driver, focusableTabs)
   if (afterEnd !== lastTab) {
     ctx.add(
@@ -669,7 +782,7 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
       `Pressing End did not move focus to the last tab ${describeNode(ctx.driver.root(), lastTab)}.`
     )
   }
-  yield* ctx.driver.keydown(afterEnd ?? lastTab, "Home")
+  yield* press(ctx.driver, afterEnd ?? lastTab, "Home")
   const afterHome = currentFocusedOrTabStop(ctx.driver, focusableTabs)
   if (afterHome !== firstTab) {
     ctx.add(
@@ -748,7 +861,7 @@ const checkRadioGroup = Effect.fnUntraced(function* (ctx: AuditCtx) {
         apg
       )
     )
-    const checked = getAttr(radio, "aria-checked")
+    const checked = readChecked(radio)
     if (!isBooleanAttr(checked)) {
       ctx.add(
         "radio-aria-checked",
@@ -769,6 +882,18 @@ const checkRadioGroup = Effect.fnUntraced(function* (ctx: AuditCtx) {
     )
   }
 
+  // The browser makes same-named native radios one tab stop and moves between them itself
+  const groupName = getAttr(radios[0] ?? group, "name")
+  if (
+    groupName !== undefined &&
+    groupName !== "" &&
+    radios.every(
+      (radio) =>
+        isNativeInput(radio, "radio") && getAttr(radio, "name") === groupName
+    )
+  )
+    return
+
   ctx.violations.push(
     ...checkRovingTabindex(root, radios, ctx.pattern, apg, "radio")
   )
@@ -787,7 +912,7 @@ const checkRadioGroup = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const hPrev = ctx.direction === "rtl" ? "ArrowRight" : "ArrowLeft"
 
   yield* ctx.driver.focus(start)
-  yield* ctx.driver.keydown(start, hNext)
+  yield* press(ctx.driver, start, hNext)
   const afterHNext = currentFocusedOrTabStop(ctx.driver, enabledRadios)
   if (afterHNext !== expectedNext) {
     ctx.add(
@@ -809,7 +934,7 @@ const checkRadioGroup = Effect.fnUntraced(function* (ctx: AuditCtx) {
         `Advancing with ${hNext} did not check the focused radio (aria-checked="${getAttr(expectedNext, "aria-checked") ?? "(missing)"}").`
       )
     }
-    yield* ctx.driver.keydown(expectedNext, hPrev)
+    yield* press(ctx.driver, expectedNext, hPrev)
     const afterHPrev = currentFocusedOrTabStop(ctx.driver, enabledRadios)
     if (afterHPrev !== start) {
       ctx.add(
@@ -826,7 +951,7 @@ const checkRadioGroup = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const curIdx = enabledRadios.indexOf(cur)
   const expectedDown =
     enabledRadios[(curIdx + 1) % enabledRadios.length] ?? firstRadio
-  yield* ctx.driver.keydown(cur, "ArrowDown")
+  yield* press(ctx.driver, cur, "ArrowDown")
   const afterDown = currentFocusedOrTabStop(ctx.driver, enabledRadios)
   if (afterDown !== expectedDown) {
     ctx.add(
@@ -922,7 +1047,7 @@ const checkToolbar = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const prevKey = backwardKey(orientation, ctx.direction)
 
   yield* ctx.driver.focus(start)
-  yield* ctx.driver.keydown(start, nextKey)
+  yield* press(ctx.driver, start, nextKey)
   const afterNext = currentFocusedOrTabStop(ctx.driver, focusable)
   const expectedNext =
     focusable[(startIdx + 1) % focusable.length] ?? firstFocusable
@@ -934,7 +1059,7 @@ const checkToolbar = Effect.fnUntraced(function* (ctx: AuditCtx) {
       `Pressing ${nextKey} (${orientation}, ${ctx.direction}) did not move focus to ${describeNode(ctx.driver.root(), expectedNext)}.`
     )
   } else {
-    yield* ctx.driver.keydown(expectedNext, prevKey)
+    yield* press(ctx.driver, expectedNext, prevKey)
     const afterPrev = currentFocusedOrTabStop(ctx.driver, focusable)
     if (afterPrev !== start) {
       ctx.add(
@@ -947,7 +1072,7 @@ const checkToolbar = Effect.fnUntraced(function* (ctx: AuditCtx) {
   }
 
   const cur = currentFocusedOrTabStop(ctx.driver, focusable) ?? start
-  yield* ctx.driver.keydown(cur, "End")
+  yield* press(ctx.driver, cur, "End")
   if (currentFocusedOrTabStop(ctx.driver, focusable) !== lastFocusable) {
     ctx.add(
       "keyboard-end",
@@ -956,7 +1081,7 @@ const checkToolbar = Effect.fnUntraced(function* (ctx: AuditCtx) {
       "Pressing End did not move focus to the last toolbar item."
     )
   }
-  yield* ctx.driver.keydown(lastFocusable, "Home")
+  yield* press(ctx.driver, lastFocusable, "Home")
   if (currentFocusedOrTabStop(ctx.driver, focusable) !== firstFocusable) {
     ctx.add(
       "keyboard-home",
@@ -1053,10 +1178,10 @@ const checkSlider = Effect.fnUntraced(function* (ctx: AuditCtx) {
     // Ensure not pinned at max before testing increment
     let base = readSliderValue(slider) ?? now
     if (base >= max) {
-      yield* ctx.driver.keydown(slider, decKey)
+      yield* press(ctx.driver, slider, decKey)
       base = readSliderValue(slider) ?? base
     }
-    yield* ctx.driver.keydown(slider, incKey)
+    yield* press(ctx.driver, slider, incKey)
     const afterInc = readSliderValue(slider)
     if (afterInc === undefined || afterInc <= base) {
       ctx.add(
@@ -1068,7 +1193,7 @@ const checkSlider = Effect.fnUntraced(function* (ctx: AuditCtx) {
     }
 
     const beforeDec = readSliderValue(slider) ?? base
-    yield* ctx.driver.keydown(slider, decKey)
+    yield* press(ctx.driver, slider, decKey)
     const afterDec = readSliderValue(slider)
     if (afterDec === undefined || afterDec >= beforeDec) {
       ctx.add(
@@ -1080,7 +1205,7 @@ const checkSlider = Effect.fnUntraced(function* (ctx: AuditCtx) {
     }
 
     // Home -> min, End -> max
-    yield* ctx.driver.keydown(slider, "End")
+    yield* press(ctx.driver, slider, "End")
     const atEnd = readSliderValue(slider)
     if (atEnd !== max) {
       ctx.add(
@@ -1090,7 +1215,7 @@ const checkSlider = Effect.fnUntraced(function* (ctx: AuditCtx) {
         `Pressing End set slider value to ${atEnd ?? "undefined"}, expected max ${max}.`
       )
     }
-    yield* ctx.driver.keydown(slider, "Home")
+    yield* press(ctx.driver, slider, "Home")
     const atHome = readSliderValue(slider)
     if (atHome !== min) {
       ctx.add(
@@ -1205,7 +1330,7 @@ const checkDialogLike = Effect.fnUntraced(function* (
     const active = ctx.driver.activeElement()
     const target =
       active !== undefined && containsNode(dialog, active) ? active : dialog
-    yield* ctx.driver.keydown(target, "Escape")
+    yield* press(ctx.driver, target, "Escape")
     const remaining = queryAllByRole(ctx.driver.root(), role)
     if (remaining.length > 0) {
       ctx.add(
@@ -1216,9 +1341,9 @@ const checkDialogLike = Effect.fnUntraced(function* (
       )
     }
   } else {
-    // On TestHost, try Escape first if a close handler listens on keydown; otherwise test close button if present.
+    // TestHost runs no mounts, so an Escape listener may never register. Only a close button is tried.
     const closeBtn = queryAllByRole(dialog, "button").find((btn) =>
-      /close|cancel|dismiss|ok/i.test(getName(root, btn))
+      /\b(close|cancel|dismiss|ok(ay)?)\b/i.test(getName(root, btn))
     )
     if (closeBtn !== undefined) {
       yield* ctx.driver.click(closeBtn)
@@ -1309,20 +1434,16 @@ const checkListbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const firstOption = enabledOptions[0]
   if (enabledOptions.length < 2 || firstOption === undefined) return
 
-  const currentHighlighted = (): NodeLike | undefined => {
-    const ad = getAttr(listbox, "aria-activedescendant")
-    if (ad !== undefined) return findById(ctx.driver.root(), ad)
-    return currentFocusedOrTabStop(ctx.driver, enabledOptions)
-  }
+  const currentHighlighted = () =>
+    activeItem(ctx.driver, listbox, enabledOptions)
 
   const keyTarget = usesActiveDescendant
     ? listbox
     : (currentHighlighted() ?? firstOption)
   yield* ctx.driver.focus(keyTarget)
-  const before = currentHighlighted()
-  yield* ctx.driver.keydown(keyTarget, "ArrowDown")
-  const afterDown = currentHighlighted()
-  if (afterDown === undefined || afterDown === before) {
+  if (
+    !(yield* arrowDownMoves(ctx.driver, listbox, enabledOptions, firstOption))
+  ) {
     ctx.add(
       "keyboard-arrow-down",
       apg,
@@ -1330,8 +1451,9 @@ const checkListbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
       "Pressing ArrowDown in listbox did not move highlight/focus to the next option."
     )
   }
-  yield* ctx.driver.keydown(
-    usesActiveDescendant ? listbox : (afterDown ?? keyTarget),
+  yield* press(
+    ctx.driver,
+    usesActiveDescendant ? listbox : (currentHighlighted() ?? keyTarget),
     "End"
   )
   const afterEnd = currentHighlighted()
@@ -1343,7 +1465,8 @@ const checkListbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
       "Pressing End in listbox did not move to the last option."
     )
   }
-  yield* ctx.driver.keydown(
+  yield* press(
+    ctx.driver,
     usesActiveDescendant ? listbox : (afterEnd ?? keyTarget),
     "Home"
   )
@@ -1641,22 +1764,11 @@ const checkMenu = Effect.fnUntraced(function* (ctx: AuditCtx) {
 
   const enabledItems = items.filter((i) => !isDisabled(i))
   if (enabledItems.length >= 2) {
-    const readActive = () =>
-      enabledItems.find(
-        (i) =>
-          ctx.driver.activeElement() === i ||
-          getAttr(i, "data-highlighted") !== undefined ||
-          getTabIndex(i) === 0
-      )
-    const target = readActive() ?? menu
-    const before = readActive()
-    yield* ctx.driver.keydown(target, "ArrowDown")
-    const afterDown = readActive()
-    if (afterDown === undefined || afterDown === before) {
+    if (!(yield* arrowDownMoves(ctx.driver, menu, enabledItems, menu))) {
       ctx.add(
         "menu-arrow-down",
         apg,
-        target,
+        activeItem(ctx.driver, menu, enabledItems) ?? menu,
         "Pressing ArrowDown in menu did not move highlight/focus to the next item."
       )
     }
@@ -1664,7 +1776,8 @@ const checkMenu = Effect.fnUntraced(function* (ctx: AuditCtx) {
 
   if (trigger !== undefined) {
     const target = ctx.driver.activeElement() ?? menu
-    yield* ctx.driver.keydown(
+    yield* press(
+      ctx.driver,
       containsNode(menu, target) ? target : menu,
       "Escape"
     )
@@ -1749,7 +1862,7 @@ const checkMenubar = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const prevKey = backwardKey(orientation, ctx.direction)
 
   yield* ctx.driver.focus(start)
-  yield* ctx.driver.keydown(start, nextKey)
+  yield* press(ctx.driver, start, nextKey)
   const afterNext = currentFocusedOrTabStop(ctx.driver, focusable)
   if (afterNext !== expectedNext) {
     ctx.add(
@@ -1759,7 +1872,7 @@ const checkMenubar = Effect.fnUntraced(function* (ctx: AuditCtx) {
       `Pressing ${nextKey} (${orientation}, ${ctx.direction}) on menubar item ${startIdx} did not advance focus to ${describeNode(ctx.driver.root(), expectedNext)}.`
     )
   } else {
-    yield* ctx.driver.keydown(expectedNext, prevKey)
+    yield* press(ctx.driver, expectedNext, prevKey)
     const afterPrev = currentFocusedOrTabStop(ctx.driver, focusable)
     if (afterPrev !== start) {
       ctx.add(
@@ -1840,7 +1953,7 @@ const checkTree = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const start = focusable.find((i) => isTabStop(i)) ?? firstFocusable
   const startIdx = focusable.indexOf(start)
   yield* ctx.driver.focus(start)
-  yield* ctx.driver.keydown(start, "ArrowDown")
+  yield* press(ctx.driver, start, "ArrowDown")
   const afterDown = currentFocusedOrTabStop(ctx.driver, focusable)
   if (
     startIdx + 1 < focusable.length &&
@@ -1853,7 +1966,7 @@ const checkTree = Effect.fnUntraced(function* (ctx: AuditCtx) {
       "Pressing ArrowDown in tree did not move focus to the next visible treeitem."
     )
   }
-  yield* ctx.driver.keydown(afterDown ?? start, "End")
+  yield* press(ctx.driver, afterDown ?? start, "End")
   if (currentFocusedOrTabStop(ctx.driver, focusable) !== lastFocusable) {
     ctx.add(
       "tree-end",
@@ -1862,7 +1975,7 @@ const checkTree = Effect.fnUntraced(function* (ctx: AuditCtx) {
       "Pressing End did not move focus to the last visible treeitem."
     )
   }
-  yield* ctx.driver.keydown(lastFocusable, "Home")
+  yield* press(ctx.driver, lastFocusable, "Home")
   if (currentFocusedOrTabStop(ctx.driver, focusable) !== firstFocusable) {
     ctx.add(
       "tree-home",

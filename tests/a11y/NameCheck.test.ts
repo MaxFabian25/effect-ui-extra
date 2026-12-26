@@ -61,6 +61,20 @@ const BrokenControls = Html.component({
     )
 })
 
+const ClosedDetails = Html.component({
+  name: "ClosedDetails",
+  model: Schema.Struct({}),
+  message: Schema.Never
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) =>
+    h.details(
+      h.summary(h.button.attrs({ id: "in-summary" })),
+      h.button.attrs({ id: "in-content" })
+    )
+})
+
 // Two buttons that both say "Edit", each named after the checkbox beside it.
 const Preferences = Html.component({
   name: "Preferences",
@@ -135,6 +149,18 @@ describe("auditAccessibleNames / checkAccessibleNames", () => {
         const exit = yield* Effect.exit(checkAccessibleNames(play))
         expect(Exit.isFailure(exit)).toBe(true)
       }).pipe(Effect.provide(TestHost.layer()))
+  )
+})
+
+describe("controls in a closed details", () => {
+  it.effect("reports the one in the summary and not the hidden one", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(ClosedDetails, {})
+      const violations = yield* auditAccessibleNames(play)
+      expect(violations.map((v) => v.element)).toEqual([
+        '<button id="in-summary" role="button">'
+      ])
+    }).pipe(Effect.provide(TestHost.layer()))
   )
 })
 

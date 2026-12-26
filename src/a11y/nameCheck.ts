@@ -74,6 +74,10 @@ export class AccessibleNameError extends Schema.TaggedError<
 }
 
 export interface CheckAccessibleNamesOptions {
+  /**
+   * ARIA roles to check, `NAMABLE_ROLES` by default. Native buttons, links, inputs, selects and
+   * textareas are always checked; use `ignore` to leave some out.
+   */
   readonly roles?: ReadonlySet<string> | undefined
   readonly ignore?: ((node: NodeLike) => boolean) | undefined
 }
