@@ -43,14 +43,8 @@ const workflow = Schema.decodeUnknownSync(
   )
 )
 
-const versionAtLeast = (actual: string, minimum: string): boolean => {
-  const a = actual.split(".").map(Number)
-  const m = minimum.split(".").map(Number)
-  for (let i = 0; i < m.length; i++) {
-    if ((a[i] ?? 0) !== (m[i] ?? 0)) return (a[i] ?? 0) > (m[i] ?? 0)
-  }
-  return true
-}
+const versionAtLeast = (actual: string, minimum: string): boolean =>
+  Bun.semver.order(actual, minimum) >= 0
 
 describe("release tag check", () => {
   it("accepts v<version> and refuses any other tag", () => {

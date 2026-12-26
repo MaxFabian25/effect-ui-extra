@@ -13,27 +13,13 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { Schema } from "effect"
 import { checkTarball } from "./check-tarball.js"
-import { packTarball } from "./pack.js"
+import { packTarball, run } from "./pack.js"
 
 const ROOT = resolve(import.meta.dirname, "..")
 const PackageJsonSchema = Schema.Record(Schema.String, Schema.Unknown)
 const BIN_NAME = "effect-ui-extra"
 const BinSchema = Schema.Struct({ [BIN_NAME]: Schema.String })
 const tmpBase = mkdtempSync(join(tmpdir(), "effect-ui-extra-consumer-"))
-
-const run = (cmd: ReadonlyArray<string>, cwd: string) => {
-  const proc = Bun.spawnSync([...cmd], {
-    cwd,
-    stdout: "pipe",
-    stderr: "pipe"
-  })
-  if (proc.exitCode !== 0) {
-    throw new Error(
-      `Command failed (${cmd.join(" ")}):\n${proc.stdout.toString()}\n${proc.stderr.toString()}`
-    )
-  }
-  return proc.stdout.toString()
-}
 
 // oxlint-disable-next-line anti-slop/require-excess-property-error -- package.json carries standard npm fields beyond the subset validated here
 const rawPkg = Schema.decodeUnknownSync(PackageJsonSchema)(

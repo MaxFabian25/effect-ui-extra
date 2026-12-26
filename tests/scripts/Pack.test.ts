@@ -9,7 +9,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { checkTarball } from "../../scripts/check-tarball.js"
+import { checkTarball, targets } from "../../scripts/check-tarball.js"
 import { publishedManifest } from "../../scripts/pack.js"
 
 const ROOT = resolve(import.meta.dirname, "../..")
@@ -17,14 +17,6 @@ const repoManifest = Schema.decodeUnknownSync(
   Schema.Record(Schema.String, Schema.Unknown),
   { onExcessProperty: "error" }
 )(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")))
-
-/** Every string leaf of an exports or bin value. */
-const leaves = (value: unknown): ReadonlyArray<string> =>
-  typeof value === "string"
-    ? [value]
-    : typeof value === "object" && value !== null
-      ? Object.values(value).flatMap(leaves)
-      : []
 
 const withTmp = <A>(f: (dir: string) => A): A => {
   const dir = mkdtempSync(join(tmpdir(), "effect-ui-extra-packtest-"))
@@ -58,12 +50,12 @@ const packFolder = (
 describe("published manifest", () => {
   it("points every exports and bin target at dist/ or styles/, and drops repository-only fields", () => {
     const published = publishedManifest(repoManifest)
-    const targets = [
-      ...leaves(published["exports"]),
-      ...leaves(published["bin"])
+    const paths = [
+      ...targets(published["exports"]),
+      ...targets(published["bin"])
     ]
-    expect(targets.length).toBeGreaterThan(10)
-    for (const target of targets) {
+    expect(paths.length).toBeGreaterThan(10)
+    for (const target of paths) {
       expect({ target, shipped: /^\.\/(dist|styles)\//.test(target) }).toEqual({
         target,
         shipped: true

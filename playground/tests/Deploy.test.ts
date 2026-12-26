@@ -214,8 +214,7 @@ describe("production deploy workflow", () => {
           GITHUB_OUTPUT: output,
           GITHUB_REF: github.ref ?? "refs/heads/main",
           GITHUB_REPOSITORY: "owner/repo",
-          GITHUB_SHA: "sha-built",
-          GH_REPO: "owner/repo"
+          GITHUB_SHA: "sha-built"
         },
         stdout: "ignore",
         stderr: "ignore"

@@ -17,7 +17,6 @@ export default defineConfig(
           }
         }
       }
-    ],
-    oxc: { include: /\.([cm]?ts|[jt]sx)$/ }
+    ]
   })
 )

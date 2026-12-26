@@ -65,7 +65,7 @@ export const publishedManifest = (pkg: Manifest): Manifest => {
   return published
 }
 
-const run = (cmd: ReadonlyArray<string>, cwd: string): string => {
+export const run = (cmd: ReadonlyArray<string>, cwd: string): string => {
   const proc = Bun.spawnSync([...cmd], { cwd, stdout: "pipe", stderr: "pipe" })
   if (proc.exitCode !== 0) {
     throw new Error(

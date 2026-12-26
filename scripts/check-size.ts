@@ -58,35 +58,20 @@ const measureTarget = async (
 }
 
 const writeBudget = process.argv.includes("--write")
-const measured = new Map<
-  string,
-  { readonly raw: number; readonly gzip: number }
->()
-for (const t of TARGETS) {
-  measured.set(t.key, await measureTarget(t))
-}
-
-const getMeasured = (
-  key: string
-): { readonly raw: number; readonly gzip: number } => {
-  const entry = measured.get(key)
-  if (entry === undefined) throw new Error(`Missing measurement for ${key}`)
-  return entry
-}
+const measured: Array<SizeTarget & { raw: number; gzip: number }> = []
+for (const t of TARGETS) measured.push({ ...t, ...(await measureTarget(t)) })
 
 if (writeBudget) {
   const budget: Record<string, number> = {}
-  for (const t of TARGETS) {
-    const gz = getMeasured(t.key).gzip
+  for (const t of measured) {
     // Round up to nearest 256 bytes with ~20% headroom so minor fixes do not flake while real bloat trips CI
-    budget[t.key] = Math.ceil((gz * 1.2) / 256) * 256
+    budget[t.key] = Math.ceil((t.gzip * 1.2) / 256) * 256
   }
   writeFileSync(BUDGET_PATH, `${JSON.stringify(budget, null, 2)}\n`, "utf8")
   console.log("Wrote size-budget.json:")
-  for (const t of TARGETS) {
-    const m = getMeasured(t.key)
+  for (const t of measured) {
     console.log(
-      `  ${t.key.padEnd(38)} raw=${String(m.raw).padStart(6)}B  gzip=${String(m.gzip).padStart(5)}B  budget=${budget[t.key]}B`
+      `  ${t.key.padEnd(38)} raw=${String(t.raw).padStart(6)}B  gzip=${String(t.gzip).padStart(5)}B  budget=${budget[t.key]}B`
     )
   }
   process.exit(0)
@@ -97,19 +82,18 @@ const budget = Schema.decodeUnknownSync(SizeBudgetSchema, {
 })(JSON.parse(readFileSync(BUDGET_PATH, "utf8")))
 let failed = false
 
-for (const t of TARGETS) {
-  const m = getMeasured(t.key)
+for (const t of measured) {
   const limit = budget[t.key]
   if (limit === undefined) {
     console.error(`MISSING BUDGET for ${t.key}`)
     failed = true
     continue
   }
-  const status = m.gzip <= limit ? "OK  " : "OVER"
+  const status = t.gzip <= limit ? "OK  " : "OVER"
   console.log(
-    `  [${status}] ${t.key.padEnd(38)} raw=${String(m.raw).padStart(6)}B  gzip=${String(m.gzip).padStart(5)}B / ${limit}B`
+    `  [${status}] ${t.key.padEnd(38)} raw=${String(t.raw).padStart(6)}B  gzip=${String(t.gzip).padStart(5)}B / ${limit}B`
   )
-  if (m.gzip > limit) failed = true
+  if (t.gzip > limit) failed = true
 }
 
 if (failed) {
