@@ -86,6 +86,31 @@ describe("Carousel reducer", () => {
     }
   )
 
+  test.each([
+    { slideCount: 2, from: 0, direction: -1, to: 1 },
+    { slideCount: 2, from: 1, direction: 1, to: 0 },
+    { slideCount: 3, from: 0, direction: -1, to: 2 },
+    { slideCount: 3, from: 2, direction: 1, to: 0 }
+  ])(
+    "a hard flick through a loop of $slideCount pages from page $from in direction $direction ends on page $to",
+    ({ direction, from, slideCount, to }) => {
+      const cfg = { slideCount, loop: true }
+      let s = initialCarouselState(cfg, from)
+      s = reduceCarousel(s, Ev.DragStart(), cfg)
+      s = reduceCarousel(
+        s,
+        Ev.DragMove({ deltaPx: 300 * direction, viewportPx: 400 }),
+        cfg
+      )
+      s = reduceCarousel(
+        s,
+        Ev.DragEnd({ velocityPxPerSec: 6000 * direction, viewportPx: 400 }),
+        cfg
+      )
+      expect(s.index).toBe(to)
+    }
+  )
+
   test("suspends autoplay on hover, focus, user pause, and reducedMotion", () => {
     const cfg = { slideCount: 3, autoplay: true }
     let s = initialCarouselState(cfg, 0)
