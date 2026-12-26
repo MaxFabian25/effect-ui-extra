@@ -128,11 +128,7 @@ export const TriggerMenu = Html.component({
     Dismissed: ($) =>
       $.evolve({ dismissedText: $.props.text.slice(0, $.props.caret) }),
     PickedSuggestion: ($, { value }) => {
-      const match = detectTrigger(
-        $.props.text,
-        $.props.caret,
-        $.props.triggers ?? ["@", "/", "#"]
-      )
+      const match = detectTrigger($.props.text, $.props.caret, $.props.triggers)
       if (match === undefined) return $.model
       const item = $.props.suggestions.find((s) => s.value === value)
       if (item === undefined) return $.model
@@ -151,8 +147,7 @@ export const TriggerMenu = Html.component({
   view: (h, model) => {
     const p = h.props
     const prefix = p.idPrefix ?? "trigger"
-    const triggers = p.triggers ?? ["@", "/", "#"]
-    const match = detectTrigger(p.text, p.caret, triggers)
+    const match = detectTrigger(p.text, p.caret, p.triggers)
     const isOpen =
       match !== undefined && model.dismissedText !== p.text.slice(0, p.caret)
     const filtered = isOpen

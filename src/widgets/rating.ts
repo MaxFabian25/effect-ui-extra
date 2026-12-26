@@ -1,5 +1,6 @@
 import { UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
+import { ListNavigation } from "effect/ui/kit"
 import * as Schema from "effect/Schema"
 import { resolveDir, starIcon } from "./internal.js"
 
@@ -54,14 +55,8 @@ export const Rating = Html.component({
     const prefix = p.idPrefix ?? "rating"
     const isHalfStep = step === 0.5
 
-    const scores: Array<number> = []
-    for (let s = step; s <= max + 1e-9; s += step) {
-      scores.push(Math.round(s * 10) / 10)
-    }
-
-    const firstScore = scores[0] ?? step
-    const lastScore = scores[scores.length - 1] ?? max
-    const activeScore = scores.includes(p.value) ? p.value : firstScore
+    const scores = Array.from({ length: max / step }, (_, i) => (i + 1) * step)
+    const activeScore = scores.includes(p.value) ? p.value : step
 
     const renderOption = (score: number, idx: number) => {
       const checked = score === p.value
@@ -81,7 +76,7 @@ export const Rating = Html.component({
           role: "radio",
           "aria-checked": checked ? "true" : "false",
           "aria-label": `${score} out of ${max}`,
-          tabindex: p.disabled ? "-1" : isStop ? "0" : "-1",
+          tabindex: isStop ? "0" : "-1",
           "data-filled": filled ? "true" : "false",
           ...(half !== undefined ? { "data-half": half } : {}),
           ...(p.disabled
@@ -95,23 +90,22 @@ export const Rating = Html.component({
           "keydown",
           ({ key }) => {
             if (p.disabled) return undefined
-            const isRtl = resolveDir(p.dir) === "rtl"
-            const nextKey = isRtl ? "ArrowLeft" : "ArrowRight"
-            const prevKey = isRtl ? "ArrowRight" : "ArrowLeft"
-            if (key === nextKey || key === "ArrowDown") {
-              const next = scores[(idx + 1) % scores.length] ?? firstScore
-              return RatingMsg.Selected({ value: next })
-            }
-            if (key === prevKey || key === "ArrowUp") {
-              const prev =
-                scores[(idx - 1 + scores.length) % scores.length] ?? lastScore
-              return RatingMsg.Selected({ value: prev })
-            }
-            if (key === "Home") return RatingMsg.Selected({ value: firstScore })
-            if (key === "End") return RatingMsg.Selected({ value: lastScore })
-            if (key === " " || key === "Enter")
+            if (key === " " || key === "Enter") {
               return RatingMsg.Selected({ value: score })
-            return undefined
+            }
+            const target = ListNavigation.target(key, {
+              at: idx,
+              last: scores.length - 1,
+              orientation:
+                key === "ArrowUp" || key === "ArrowDown"
+                  ? "vertical"
+                  : "horizontal",
+              rtl: resolveDir(p.dir) === "rtl"
+            })
+            const value = target === undefined ? undefined : scores[target]
+            return value === undefined
+              ? undefined
+              : RatingMsg.Selected({ value })
           },
           { preventDefault: true }
         )

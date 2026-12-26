@@ -8,6 +8,7 @@ import {
   parseColor,
   wcagContrast
 } from "../theme/index.js"
+import type { OklchColor } from "../theme/index.js"
 import { resolveDir } from "./internal.js"
 
 export const ColorPickerProps = Schema.Struct({
@@ -42,8 +43,14 @@ const isFullColorLiteral = (raw: string): boolean => {
   return false
 }
 
+const valueChanged = (color: OklchColor) =>
+  ColorPickerEvents.ValueChanged({
+    oklch: formatOklch(color),
+    hex: formatHex(color)
+  })
+
 /**
- * Accessible OKLCH ColorPicker built directly on `effect-ui-theme`, with
+ * Accessible OKLCH ColorPicker built directly on `effect-ui-extra/theme`, with
  * hue-preserving gamut clamping, live swatch preview, non-blocking hex/OKLCH
  * draft editing, and optional live WCAG 2.1 contrast ratio readout.
  */
@@ -72,24 +79,14 @@ export const ColorPicker = Html.component({
         },
         $.props.gamut ?? "srgb"
       )
-      return $.evolve({ draft: null }).emit(
-        ColorPickerEvents.ValueChanged({
-          oklch: formatOklch(updated),
-          hex: formatHex(updated)
-        })
-      )
+      return $.evolve({ draft: null }).emit(valueChanged(updated))
     },
     DraftEdited: ($, { raw }) => {
       if (isFullColorLiteral(raw)) {
         const parsed = parseColor(raw)
         if (parsed !== undefined) {
           const clamped = clampToGamut(parsed, $.props.gamut ?? "srgb")
-          return $.evolve({ draft: null }).emit(
-            ColorPickerEvents.ValueChanged({
-              oklch: formatOklch(clamped),
-              hex: formatHex(clamped)
-            })
-          )
+          return $.evolve({ draft: null }).emit(valueChanged(clamped))
         }
       }
       return $.evolve({ draft: raw })
@@ -99,12 +96,7 @@ export const ColorPicker = Html.component({
       const parsed = parseColor($.model.draft)
       if (parsed === undefined) return $.model
       const clamped = clampToGamut(parsed, $.props.gamut ?? "srgb")
-      return $.evolve({ draft: null }).emit(
-        ColorPickerEvents.ValueChanged({
-          oklch: formatOklch(clamped),
-          hex: formatHex(clamped)
-        })
-      )
+      return $.evolve({ draft: null }).emit(valueChanged(clamped))
     },
     DraftReverted: ($) => $.evolve({ draft: null })
   },

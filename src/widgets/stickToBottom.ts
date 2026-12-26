@@ -73,7 +73,7 @@ export const onStickContentGrowth = (
     state: {
       following: atBottom,
       atBottom,
-      unseen: atBottom ? false : true
+      unseen: !atBottom
     },
     shouldScrollToBottom: false
   }

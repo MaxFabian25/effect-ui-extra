@@ -3,9 +3,9 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
-import { Duration, Effect, Layer, Schema } from "effect"
+import { Duration, Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import { A11yFocus, checkAccessibleNames } from "../../src/a11y/index.js"
+import { checkAccessibleNames } from "../../src/a11y/index.js"
 import { checkServer } from "../../src/page/index.js"
 import {
   Carousel,
@@ -20,20 +20,7 @@ import {
   Waterfall,
   zoomCropRect
 } from "../../src/widgets/index.js"
-
-const playLayer = Layer.mergeAll(
-  TestHost.layer(),
-  A11yFocus.layer,
-  TestClock.layer()
-)
-
-const runPlay = <A, E>(
-  eff: Effect.Effect<
-    A,
-    E,
-    TestHost.TestHost | A11yFocus.FocusTracker | Html.Host | TestClock.TestClock
-  >
-) => Effect.runPromise(eff.pipe(Effect.provide(playLayer)))
+import { runPlay } from "./runPlay.js"
 
 const CarouselHost = Html.component({
   name: "CarouselHost",
