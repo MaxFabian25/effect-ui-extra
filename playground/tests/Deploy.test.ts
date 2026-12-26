@@ -205,7 +205,7 @@ describe("production deploy workflow", () => {
         ["git", 'echo "sha-built"'],
         [
           "gh",
-          `case "$2" in repos/owner/repo/git/ref/heads/*) echo "${github.main ?? "sha-built"}" ;; *) exit 1 ;; esac`
+          `case "$2" in repos/owner/repo/git/ref/heads/main|repos/owner/repo/git/ref/heads/tested) echo "${github.main ?? "sha-built"}" ;; *) exit 1 ;; esac`
         ]
       ] as const) {
         writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, {

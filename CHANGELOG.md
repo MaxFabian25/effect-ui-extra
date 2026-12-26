@@ -29,7 +29,7 @@ These functions are stricter or return something else for the same input:
 - **`checkServer`:** `ServerPurityError` names the component as it was defined, such as `UserMenu`. Before, every component was called `component`.
 - **`preferencesScript`, `preferencesScriptBody` and `preferencesScriptWithCsp`:** the text of the script changed, so a Content Security Policy that pins its hash needs the new one. When the browser blocks `localStorage`, the script now still applies the preferences from cookies and the default values.
 - **`ShortcutRegistry`, `conflicts`:** `mod+k` now clashes with `ctrl+k` and with `meta+k`, because one key press fires both. `signature` names that press, such as `ctrl+k`.
-- **`getTabbables`, `findNextTabbable` and `isTabbable`:** audio and video players with controls count, and so does a control with `visibility: visible` inside a hidden parent. A group of radio buttons counts as one stop, at the checked button or else at the first, as Tab does in Chromium. From an unchecked button, `findNextTabbable` stops at the checked one of the group when that lies ahead, and otherwise leaves the group.
+- **`getTabbables`, `findNextTabbable` and `isTabbable`:** audio and video players with controls count, and so does a control with `visibility: visible` inside a hidden parent. A group of radio buttons counts as one stop, at the checked button or else at the first, as Tab does in Chromium. From an unchecked button, `findNextTabbable` stops at the checked one of the group when that lies ahead, and otherwise leaves the group. `isTabbable` still judges each radio button alone.
 - **`PageHistory`, `redo` and `canRedo`:** both leave out the changes that `undoAgent` or `undoSource` reverted. Before, `redo` brought them back.
 - **`PageHistory`, `undoAgent` and `undoSource`:** a field that somebody else edited later keeps that later value, and undoing the later edit gives the value from before the agent's change.
 - **`createMarkRegistry`, `changesSince`:** changes are found too when old entries were dropped, when an edit extended an entry from before the mark, and after an undo past the mark.
@@ -46,7 +46,7 @@ These functions now return something else for the same input:
 - **`formatDurationMs`:** a value that rounds up to a second, such as `999.6`, gives `"1.00s"` instead of `"1000ms"`.
 - **`normalizeText`:** a Greek `ς` comes back as `σ`, so that both forms of the letter match.
 - **`detectTrigger`:** a trigger character inside a word no longer hides the trigger at the start of that word, so `"@src/app"` gives the trigger `@` with the query `src/app`. Before, it gave `undefined`. E-mail addresses still give `undefined`.
-- **`TriggerMenu` with the custom trigger `:`:** the menu stays open after the closing colon of `:smile:`, and Enter picks the suggestion. Before, the second colon closed the menu.
+- **`TriggerMenu` with the custom trigger `:`:** if the label or value of a suggestion contains the closing colon, such as `:smile:`, the menu stays open after that colon, and Enter picks the suggestion. Before, the second colon closed the menu.
 - **`syncInputHistory`:** if a prompt occurs more than once, the cursor stays on the nearest copy at or before its place. Before, it jumped to the oldest copy.
 - **`syncInputHistory` with the same prompt twice in a row:** once a capped history drops old entries, the cursor can land on the other copy. The user sees the same text and needs one more key press.
 - **`upsertStructuredToken`:** if one token has the same id and another the same type and value, only the new token stays, in the place of the one with the same id. Before, two tokens could end up with one id.
@@ -67,7 +67,7 @@ These functions now return something else for the same input:
 - **`parseLocalizedNumber`:** accounting brackets make a number negative, so `"($5.00)"` and `"(5)"` give `-5`. Before, they gave `5`. This holds for anything in brackets that contains a number: `"(+5)"` gives `-5` and `"(12 items)"` gives `-12`.
 - **`firstDayOfWeek`:** a tag without a region uses the likely region of its language, so `"pt"` and `"hi"` give Sunday, `"fa"` gives Saturday and `"dv"` gives Friday. Before, most languages gave Monday. `"en-001"` now gives Monday. `DateTimePicker` writes this value to `data-first-day-of-week`.
 - **`firstDayOfWeek`, other tags:** a tag that `Intl.Locale` refuses gives Monday, also when it names a region, so `"en-US-"` and `"pt-br-abnt"` go from Sunday to Monday. `"und"` and `"en-ZZ"` go from Monday to Sunday, and `"ar-001"` from Saturday to Monday.
-- **`stepResizeBox`, `fromCenter` with `bounds`:** a box whose center starts outside the bounds shrinks to its minimum size. Before, it moved inside and kept its size.
+- **`stepResizeBox`, `fromCenter` with `bounds`:** a box whose center starts outside the bounds shrinks to its minimum size. Before, it kept at least the part that lay inside the bounds.
 - **`parsePlainDate`, `isValidPlainDate` and `addDays`:** the years 0 to 99 are valid and stay in their century. Before, `"0050-01-01"` was refused and `addDays` moved the year 50 to 1950. While a user types the year 2027, a browser's date field passes through the years 2 and 20, and `DateTimePicker` now emits `ValueChanged` for those too, as it did already for 202.
 
 #### `effect-ui-extra/motion` and `effect-ui-extra/theme`
@@ -139,7 +139,7 @@ The CSS that these functions and files give has changed, so run `effect-ui-extra
 
 - **`parseColor`, and with it `auditThemeContrast`:** more valid CSS is read. `oklch()` takes a negative hue, a hue in `turn`, `grad` or `rad`, a chroma in percent and `none`. `rgb()` takes channels in percent and `none`. Numbers can have a sign and an exponent. Before, a theme with `oklch(1 0 none)` made the audit throw.
 - **`resolveCssNamedColor` and `deltaEOK`:** names such as `constructor` give `undefined`. Before, the first returned a function and the second threw.
-- **`reduceCarousel` and the `Carousel` widget:** with `loop`, a drag past the last page goes to the first one and the other way round, as the buttons do. Before, the carousel sprang back. One drag never goes all the way round: a hard flick stops one page before the page where it began.
+- **`reduceCarousel` and the `Carousel` widget:** with `loop`, a drag past the last page goes to the first one and the other way round, as the buttons do. Before, the carousel sprang back. One drag goes at most one page past either end: with five pages, a hard flick forward from the third page stops at the first.
 - **`reduceSheet`:** `DragEnd` changes nothing when no drag is running, so one that arrives after `DragCancel` no longer closes the sheet. `Settled` changes nothing during a drag.
 - **`sectorOf`:** a `start` above 1.5 turns gives the right sector. Before, it could give a negative number, which stands for the dead zone.
 - **Theme:** on touch screens, the thumb of a switch that is on has the same distance to the edge as one that is off.
