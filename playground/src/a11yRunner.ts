@@ -1,6 +1,5 @@
 import { Clock, Effect, Layer, Match, Predicate, Schema } from "effect"
 import type { Scope } from "effect"
-import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -84,10 +83,6 @@ const serializeTestElement = (node: TestHost.TestElement): string => {
   return `<${node.tag}${attrs}>${children}</${node.tag}>`
 }
 
-const EmptyMessage = UiSchema.TaggedEnum({
-  Noop: {}
-})
-
 /**
  * Wraps the shared `ToastTriggerSpecimen` in `ToastProvider` + `Toaster`
  * (mirroring `App.ts`) so the live audit exercises clicking "Show toast"
@@ -96,10 +91,10 @@ const EmptyMessage = UiSchema.TaggedEnum({
 const ToastAuditHarness = Html.component({
   name: "AuditToastHarness",
   model: Schema.Null,
-  message: EmptyMessage
+  message: Schema.Never
 }).make({
   init: () => null,
-  update: { Noop: () => null },
+  update: () => null,
   view: (h) =>
     ToastProvider(h, {
       props: { limit: 3 },

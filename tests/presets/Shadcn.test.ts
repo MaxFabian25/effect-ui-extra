@@ -230,6 +230,20 @@ describe("shadcn variable adapter", () => {
     expect(painted.every((p) => p === true)).toBe(true)
   })
 
+  it("asks for 4.5:1 on text and 3:1 on controls, and names a colour it can't read", () => {
+    const nova = shadcnTheme("nova")
+    const isControl = /^(input|ring|sidebar-ring|chart-\d) on /
+    for (const { name, minRatio } of shadcnContrastPairs(nova.light)) {
+      expect({ name, minRatio }).toEqual({
+        name,
+        minRatio: isControl.test(name) ? 3 : 4.5
+      })
+    }
+    expect(() =>
+      shadcnContrastPairs({ ...nova.light, foreground: "red" })
+    ).toThrow('Invalid color string: "red"')
+  })
+
   it("fails the values the previous heads wrote where Chromium paints below 4.5:1 in sRGB or Display P3", () => {
     // 694750f's light values (sRGB failures) and a73c704's rhea light
     // destructive/80 on card (passes sRGB at 4.632:1, paints 4.283:1 in Display P3).

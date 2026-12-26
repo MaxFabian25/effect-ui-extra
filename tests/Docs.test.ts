@@ -73,7 +73,7 @@ const findNameGuardViolations = (
   text
     .split("\n")
     .flatMap((line, i) =>
-      /bunx effect-ui |--no-install|effect-ui-extra\/registry|\.\/registry\/shadcn/.test(
+      /bunx effect-ui |effect-ui add|--no-install|effect-ui-extra\/registry|\.\/registry\/shadcn/.test(
         line
       )
         ? [`${file}:${i + 1}: ${line.trim()}`]
@@ -93,6 +93,7 @@ test("names only the effect-ui-extra bin and the presets subpath outside docs/ad
 test("reports the old bin, the old subpaths and --no-install with file and line", () => {
   const lines = [
     "bunx effect-ui init",
+    "Run `effect-ui add button`",
     "bunx --no-install playwright test",
     'import "effect-ui-extra/registry"',
     'import "./registry/shadcn"'

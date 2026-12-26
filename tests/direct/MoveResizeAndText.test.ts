@@ -107,6 +107,7 @@ describe("2D move, 8-handle resize, and drag preview", () => {
     for (const [handle, dx, dy, width, height] of [
       ["se", 10, 100, 400, 200],
       ["se", 100, 10, 300, 150],
+      ["se", 50, 50, 250, 125],
       ["e", 100, 0, 300, 150],
       ["s", 0, 50, 300, 150]
     ] as const) {
@@ -114,6 +115,21 @@ describe("2D move, 8-handle resize, and drag preview", () => {
         stepResizeBox(start, handle, dx, dy, { preserveAspectRatio: true }),
         handle
       ).toMatchObject({ width, height })
+    }
+  })
+
+  it("keeps the aspect ratio when the side that follows reaches its maximum", () => {
+    for (const [handle, dx, dy, max] of [
+      ["e", 100, 0, { maxHeight: 120 }],
+      ["s", 0, 50, { maxWidth: 240 }]
+    ] as const) {
+      expect(
+        stepResizeBox(start, handle, dx, dy, {
+          preserveAspectRatio: true,
+          ...max
+        }),
+        handle
+      ).toMatchObject({ width: 240, height: 120 })
     }
   })
 
