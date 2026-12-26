@@ -1,19 +1,30 @@
 import type { Component, View } from "effect/ui"
 import type { BrowserHost, Html } from "effect/ui/html"
 import { HtmlServer } from "effect/ui/html"
+import * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as Logger from "effect/Logger"
 import * as Schema from "effect/Schema"
+import * as Semaphore from "effect/Semaphore"
 
 export interface ServerPurityViolation {
-  readonly kind: "browser-global" | "clock" | "random" | "serialization"
+  readonly kind:
+    "browser-global" | "clock" | "random" | "render" | "serialization"
+  /** The name that was read, or for `render` the path of the component that failed. */
   readonly symbol: string
   readonly message: string
 }
 
 const ServerPurityViolationSchema = Schema.Struct({
-  kind: Schema.Literals(["browser-global", "clock", "random", "serialization"]),
+  kind: Schema.Literals([
+    "browser-global",
+    "clock",
+    "random",
+    "render",
+    "serialization"
+  ]),
   symbol: Schema.String,
   message: Schema.String
 })
@@ -60,10 +71,17 @@ const BROWSER_GLOBALS = [
   "MutationObserver"
 ] as const
 
+// Every audit patches the same globals, so only one may run at a time.
+const globalsLock = Semaphore.makeUnsafe(1)
+
+const describeDefect = (defect: unknown): string =>
+  defect instanceof Error ? defect.message : String(defect)
+
 /**
  * Renders an `effect/ui` component via `HtmlServer.renderToHtml` while
  * isolating browser globals, wall-clock calls, and randomness so any impure
- * read during SSR is recorded and returned alongside the rendered output.
+ * read during SSR, and any component that throws, is recorded and returned
+ * alongside the rendered output. Audits that run at the same time take turns.
  */
 export const auditServer = <
   Name extends string,
@@ -92,13 +110,28 @@ export const auditServer = <
     const forbidRandom = options.forbidRandom ?? true
     const violations: Array<ServerPurityViolation> = []
     const seen = new Set<string>()
+    let logging = false
     const record = (v: ServerPurityViolation) => {
-      const k = `${v.kind}:${v.symbol}`
+      if (logging) return
+      const k = `${v.kind}:${v.symbol}:${v.message}`
       if (!seen.has(k)) {
         seen.add(k)
         violations.push(v)
       }
     }
+
+    // A logger may read the clock itself, which the component can't help.
+    const withoutRecording = <Message, Output>(
+      logger: Logger.Logger<Message, Output>
+    ) =>
+      Logger.make<Message, Output>((entry) => {
+        logging = true
+        try {
+          return logger.log(entry)
+        } finally {
+          logging = false
+        }
+      })
 
     const restores: Array<() => void> = []
     const patch = (
@@ -162,6 +195,23 @@ export const auditServer = <
             return origDateNow()
           }
         })
+        patch(globalThis, "Date", {
+          writable: true,
+          value: new Proxy(Date, {
+            construct(target, args, newTarget) {
+              if (args.length === 0) {
+                record({
+                  kind: "clock",
+                  symbol: "new Date",
+                  message:
+                    "Component called new Date() without arguments during SSR; read time from Effect Clock or props so SSR and hydration match."
+                })
+              }
+              // oxlint-disable-next-line typescript/no-unsafe-return -- Reflect.construct returns any; Date always makes an object
+              return Reflect.construct(target, args, newTarget)
+            }
+          })
+        })
       }
 
       if (forbidRandom) {
@@ -212,19 +262,28 @@ export const auditServer = <
             options.renderOptions
           ).pipe(
             Effect.provideService(Clock.Clock, isolatedClock),
+            Effect.updateService(
+              Logger.CurrentLoggers,
+              (loggers) => new Set(Array.from(loggers, withoutRecording))
+            ),
             Effect.catchDefect((defect) => {
               record({
                 kind: "browser-global",
                 symbol: "renderToHtml",
-                message: `SSR threw while browser globals were isolated: ${
-                  defect instanceof Error ? defect.message : String(defect)
-                }`
+                message: `SSR threw while browser globals were isolated: ${describeDefect(defect)}`
               })
               return Effect.undefined
             })
           )
 
           if (rendered !== undefined) {
+            for (const failure of rendered.failures) {
+              record({
+                kind: "render",
+                symbol: failure.path,
+                message: `Component failed in ${failure.in} during SSR: ${describeDefect(Cause.squash(failure.cause))}`
+              })
+            }
             const serialized = HtmlServer.serializeState(rendered.state)
             if (/<\/script/i.test(serialized)) {
               record({
@@ -243,11 +302,11 @@ export const auditServer = <
         }),
       () => restore
     )
-  })
+  }).pipe((audit) => globalsLock.withPermit(audit))
 
 /**
  * Verifies an `effect/ui` component renders cleanly on the server without
- * reading browser globals, `Date.now()`, or `Math.random()`. Returns the
+ * throwing or reading browser globals, the clock, or randomness. Returns the
  * `HtmlServer.Rendered` result on success or fails with `ServerPurityError`.
  */
 export const checkServer = <
@@ -276,10 +335,7 @@ export const checkServer = <
         ? Effect.succeed(rendered)
         : Effect.fail(
             new ServerPurityError({
-              componentName:
-                "name" in component && typeof component.name === "string"
-                  ? component.name
-                  : "Component",
+              componentName: component.definition.name,
               violations
             })
           )

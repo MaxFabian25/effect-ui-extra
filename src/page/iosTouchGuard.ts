@@ -259,6 +259,7 @@ export const bindIosModalTouchGuard = (
       IosTouchEvent.TouchEnd({ nowMs: Date.now(), insideModal }),
       config
     )
+    const { lastSyntheticClickMs } = state
     state = decision.state
     const capturedTarget = startTarget
     startTarget = null
@@ -266,6 +267,9 @@ export const bindIosModalTouchGuard = (
       const clickable = resolveInteractiveTapTarget(capturedTarget, modalRoot)
       if (clickable !== null) {
         clickable.click()
+      } else {
+        // Nothing was clicked, so the browser's own click must get through.
+        state = { ...state, lastSyntheticClickMs }
       }
     }
   }

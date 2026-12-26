@@ -36,6 +36,9 @@ describe("CspContext and CSP tag helpers", () => {
       expect(cspScriptTag("alert('</script>')", { nonce: "n1" })).toBe(
         "<script nonce=\"n1\">alert('<\\/script>')</script>"
       )
+      expect(cspScriptTag("alert('</SCRIPT>')")).toBe(
+        "<script>alert('<\\/SCRIPT>')</script>"
+      )
     }).pipe(
       Effect.provide(cspLayer({ nonce: 'abc"123', disableStyleElements: true }))
     )
@@ -131,12 +134,13 @@ describe("iOS modal touch jitter guard", () => {
       })
     }
     try {
-      document.body.innerHTML = `<div id="modal"><button id="btn"><span id="icon">×</span></button><button id="dis" disabled><span id="disIcon">×</span></button><div id="ariaDis" role="button" aria-disabled="true"><span id="ariaDisIcon">×</span></div></div><button id="outside">Out</button>`
+      document.body.innerHTML = `<div id="modal"><button id="btn"><span id="icon">×</span></button><button id="dis" disabled><span id="disIcon">×</span></button><div id="ariaDis" role="button" aria-disabled="true"><span id="ariaDisIcon">×</span></div><div id="plain">Text</div></div><button id="outside">Out</button>`
       const modal = document.getElementById("modal")
       const btn = document.getElementById("btn")
       const icon = document.getElementById("icon")
       const disIcon = document.getElementById("disIcon")
       const ariaDisIcon = document.getElementById("ariaDisIcon")
+      const plain = document.getElementById("plain")
       const outside = document.getElementById("outside")
       if (
         modal === null ||
@@ -144,6 +148,7 @@ describe("iOS modal touch jitter guard", () => {
         icon === null ||
         disIcon === null ||
         ariaDisIcon === null ||
+        plain === null ||
         outside === null
       ) {
         throw new Error("Expected modal DOM elements")
@@ -156,6 +161,34 @@ describe("iOS modal touch jitter guard", () => {
 
       const unbind = bindIosModalTouchGuard(modal)
       expect(typeof unbind).toBe("function")
+
+      // A wobbling tap, followed by the click that the browser itself sends.
+      const clicksOfWobblingTap = (target: HTMLElement): number => {
+        let clicks = 0
+        const count = () => {
+          clicks++
+        }
+        const touch = (type: string, clientX: number) =>
+          Object.assign(new win.Event(type, { bubbles: true }), {
+            touches: type === "touchend" ? [] : [{ clientX, clientY: 0 }]
+          })
+        target.addEventListener("click", count)
+        for (const event of [
+          touch("touchstart", 0),
+          touch("touchmove", 3),
+          touch("touchend", 3),
+          new win.MouseEvent("click", { bubbles: true, cancelable: true })
+        ]) {
+          if (event.type === "click") {
+            Object.defineProperty(event, "isTrusted", { value: true })
+          }
+          Reflect.apply(Reflect.get(target, "dispatchEvent"), target, [event])
+        }
+        target.removeEventListener("click", count)
+        return clicks
+      }
+      expect(clicksOfWobblingTap(plain)).toBe(1)
+      expect(clicksOfWobblingTap(btn)).toBe(1)
       unbind()
     } finally {
       for (const [key, desc] of saved) {

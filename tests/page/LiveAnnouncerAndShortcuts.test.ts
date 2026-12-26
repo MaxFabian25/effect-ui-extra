@@ -148,7 +148,30 @@ describe("Shortcut discovery, formatting, aria-keyshortcuts, and conflict detect
             })
             const conflicts = yield* registry.conflicts
             expect(conflicts.length).toBe(1)
+            expect(conflicts[0]?.signature).toBe("mod+k")
             expect(conflicts[0]?.ids).toEqual(["palette", "search"])
+
+            // `mod` answers to Ctrl and to Meta, and those two don't clash
+            for (const [id, binding] of [
+              ["ctrlSave", { ctrl: true, key: "s" }],
+              ["metaSave", { meta: true, key: "s" }],
+              ["bothSave", { ctrl: true, meta: true, key: "s" }],
+              ["plainSave", { key: "s" }]
+            ] as const) {
+              yield* registry.register({ id, label: id, ...binding })
+            }
+            expect((yield* registry.conflicts).slice(1)).toEqual([
+              {
+                scope: "global",
+                signature: "ctrl+s",
+                ids: ["save", "ctrlSave"]
+              },
+              {
+                scope: "global",
+                signature: "meta+s",
+                ids: ["save", "metaSave"]
+              }
+            ])
           })
         )
 
