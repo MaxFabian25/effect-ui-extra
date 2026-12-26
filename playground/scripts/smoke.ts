@@ -15,6 +15,9 @@ const { values } = parseArgs({
     shots: { type: "string", default: "" }
   }
 })
+if (values.engine !== "chromium" && values.engine !== "webkit") {
+  throw new Error(`--engine must be chromium or webkit, got "${values.engine}"`)
+}
 
 const ROOT = resolve(import.meta.dirname, "..")
 const DIST = resolve(ROOT, "dist")
@@ -88,6 +91,58 @@ const enableClipboard = async (ctx: BrowserContext) => {
   }
 }
 
+const errors: Array<string> = []
+const watchErrors = (targetPage: Page, label: string) => {
+  targetPage.on("pageerror", (e) =>
+    errors.push(`${label} pageerror: ${String(e)}`)
+  )
+  targetPage.on("console", (m) => {
+    if (m.type() === "error") {
+      errors.push(`${label} console.error: ${m.text()}`)
+    }
+  })
+}
+
+// The panel shows its end state before the key press too, so require that it left "running".
+const pressRerun = async (
+  targetPage: Page,
+  surface: "" | "mobile-",
+  endState: "passed" | "failed"
+) => {
+  const panel = `[data-testid="${surface}a11y-panel"]`
+  await targetPage.evaluate((selector) => {
+    const el = document.querySelector(selector)
+    if (el === null) throw new Error(`Missing ${selector}`)
+    delete document.body.dataset.a11yReran
+    new MutationObserver((records, observer) => {
+      if (records.some((r) => r.oldValue === "running")) {
+        document.body.dataset.a11yReran = "true"
+        observer.disconnect()
+      }
+    }).observe(el, {
+      attributeFilter: ["data-a11y-state"],
+      attributeOldValue: true
+    })
+  }, panel)
+  await targetPage.locator(`[data-testid="${surface}a11y-rerun"]`).focus()
+  await targetPage.keyboard.press("Space")
+  await targetPage
+    .waitForFunction(
+      () => document.body.dataset.a11yReran === "true",
+      undefined,
+      { timeout: 15000 }
+    )
+    .catch((cause: unknown) => {
+      throw new Error(
+        `Expected Space on ${surface}a11y-rerun to complete a new run`,
+        { cause }
+      )
+    })
+  await targetPage
+    .locator(`${panel}[data-a11y-state="${endState}"]`)
+    .waitFor({ state: "visible", timeout: 15000 })
+}
+
 try {
   // 1. Desktop 1280x800: preset switch changes computed button colour, URL persists across reload, dark mode works.
   const desktopCtx = await browser.newContext({
@@ -97,14 +152,10 @@ try {
   const page = await desktopCtx.newPage()
   const readClipboard = (targetPage: Page = page): Promise<string> =>
     targetPage.evaluate(() => navigator.clipboard.readText())
-  const errors: Array<string> = []
+  watchErrors(page, "desktop")
   const initialJsRequests: Array<string> = []
   let trackingInitialJs = true
   const allJsRequests: Array<string> = []
-  page.on("pageerror", (e) => errors.push(`pageerror: ${String(e)}`))
-  page.on("console", (m) => {
-    if (m.type() === "error") errors.push(`console.error: ${m.text()}`)
-  })
   page.on("request", (req) => {
     const pathname = new URL(req.url()).pathname
     if (pathname.endsWith(".js")) {
@@ -867,6 +918,7 @@ try {
     reducedMotion: "reduce"
   })
   const reducedPage = await reducedCtx.newPage()
+  watchErrors(reducedPage, "reduced")
   await reducedPage.goto(baseUrl, { waitUntil: "networkidle" })
   const reducedGlide = await reducedPage.evaluate(() => {
     const nav = document.getElementById("section-nav")
@@ -938,12 +990,7 @@ try {
   })
   await enableClipboard(historyCtx)
   const historyPage = await historyCtx.newPage()
-  historyPage.on("pageerror", (e) =>
-    errors.push(`history pageerror: ${String(e)}`)
-  )
-  historyPage.on("console", (m) => {
-    if (m.type() === "error") errors.push(`history console.error: ${m.text()}`)
-  })
+  watchErrors(historyPage, "history")
   const readCurrentSectionHref = () =>
     historyPage.evaluate(
       () =>
@@ -1420,11 +1467,7 @@ try {
   }
 
   // B2: focusing Re-run and pressing Space keeps keyboard focus on Re-run after clean completion
-  await page.locator('[data-testid="a11y-rerun"]').focus()
-  await page.keyboard.press("Space")
-  await page
-    .locator('[data-testid="a11y-panel"][data-a11y-state="passed"]')
-    .waitFor({ state: "visible", timeout: 15000 })
+  await pressRerun(page, "", "passed")
   const activeAfterCleanRerun = await page.evaluate(
     () =>
       document.activeElement?.getAttribute("data-testid") ??
@@ -1597,11 +1640,7 @@ try {
   }
 
   // B2: focusing Re-run and pressing Space keeps keyboard focus on Re-run after failed completion
-  await page.locator('[data-testid="a11y-rerun"]').focus()
-  await page.keyboard.press("Space")
-  await page
-    .locator('[data-testid="a11y-panel"][data-a11y-state="failed"]')
-    .waitFor({ state: "visible", timeout: 15000 })
+  await pressRerun(page, "", "failed")
   const activeAfterFailedRerun = await page.evaluate(
     () =>
       document.activeElement?.getAttribute("data-testid") ??
@@ -1668,10 +1707,7 @@ try {
   })
   await enableClipboard(phoneCtx)
   const phone = await phoneCtx.newPage()
-  phone.on("pageerror", (e) => errors.push(`phone pageerror: ${String(e)}`))
-  phone.on("console", (m) => {
-    if (m.type() === "error") errors.push(`phone console.error: ${m.text()}`)
-  })
+  watchErrors(phone, "phone")
 
   await phone.goto(`${baseUrl}/?preset=v1-sera-neutral-emerald-md&mode=light`, {
     waitUntil: "networkidle"
@@ -1737,6 +1773,8 @@ try {
   // Wheel over backdrop must not scroll underlying page
   await phone.mouse.move(20, 20)
   await phone.mouse.wheel(0, 460)
+  // wheel() resolves before the browser has scrolled
+  await phone.waitForTimeout(500)
   const scrollAfterBackdropWheel = await phone.evaluate(() => window.scrollY)
   if (scrollAfterBackdropWheel !== 0) {
     throw new Error(
@@ -1924,11 +1962,7 @@ try {
     })
   }
   // B2 on phone: Re-run keeps focus on clean re-run
-  await phone.locator('[data-testid="mobile-a11y-rerun"]').focus()
-  await phone.keyboard.press("Space")
-  await phone
-    .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="passed"]')
-    .waitFor({ state: "visible", timeout: 15000 })
+  await pressRerun(phone, "mobile-", "passed")
   const phoneActiveCleanRerun = await phone.evaluate(
     () =>
       document.activeElement?.getAttribute("data-testid") ??
@@ -1994,11 +2028,7 @@ try {
   }
 
   // B2 on phone: Re-run keeps focus on failed re-run
-  await phone.locator('[data-testid="mobile-a11y-rerun"]').focus()
-  await phone.keyboard.press("Space")
-  await phone
-    .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="failed"]')
-    .waitFor({ state: "visible", timeout: 15000 })
+  await pressRerun(phone, "mobile-", "failed")
   const phoneActiveFailedRerun = await phone.evaluate(
     () =>
       document.activeElement?.getAttribute("data-testid") ??
@@ -2325,14 +2355,7 @@ try {
     })
     await enableClipboard(largeFontCtx)
     const largeFontPage = await largeFontCtx.newPage()
-    largeFontPage.on("pageerror", (e) =>
-      errors.push(`large-font pageerror: ${String(e)}`)
-    )
-    largeFontPage.on("console", (m) => {
-      if (m.type() === "error") {
-        errors.push(`large-font console.error: ${m.text()}`)
-      }
-    })
+    watchErrors(largeFontPage, "large-font")
     const cdp = await largeFontCtx.newCDPSession(largeFontPage)
     await cdp.send("Page.setFontSizes", { fontSizes: { standard: 20 } })
     await largeFontPage.goto(baseUrl, { waitUntil: "networkidle" })
@@ -2527,6 +2550,7 @@ try {
       forcedColors: "active"
     })
     const forcedPhone = await forcedPhoneCtx.newPage()
+    watchErrors(forcedPhone, "forced phone")
     await forcedPhone.goto(baseUrl, { waitUntil: "networkidle" })
     await forcedPhone.keyboard.press("Tab")
     await forcedPhone.keyboard.press("Tab")
@@ -2572,6 +2596,7 @@ try {
       forcedColors: "active"
     })
     const forcedDesktop = await forcedDesktopCtx.newPage()
+    watchErrors(forcedDesktop, "forced desktop")
     await forcedDesktop.goto(baseUrl, { waitUntil: "networkidle" })
     let forcedDesktopReached = false
     for (let i = 0; i < 100; i++) {
@@ -2620,6 +2645,7 @@ try {
         colorScheme: scheme
       })
       const forcedStatePage = await forcedStateCtx.newPage()
+      watchErrors(forcedStatePage, `forced ${scheme}`)
       await forcedStatePage.goto(`${baseUrl}/?mode=${scheme}`, {
         waitUntil: "networkidle"
       })

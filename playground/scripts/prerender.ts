@@ -29,11 +29,12 @@ if (!template.includes(outlet)) {
 }
 
 const stateTag = `<script type="application/json" id="__eui_state__">${HtmlServer.serializeState(rendered.state)}</script>`
-const withApp = template.replace(outlet, rendered.html)
-const withState = withApp.replace("</body>", `    ${stateTag}\n  </body>`)
+// Functions, because `$&` or `$'` in a replacement string is a pattern.
+const withApp = template.replace(outlet, () => rendered.html)
+const withState = withApp.replace("</body>", () => `    ${stateTag}\n  </body>`)
 const finalHtml =
   rendered.head.length > 0
-    ? withState.replace("</head>", `    ${rendered.head}\n  </head>`)
+    ? withState.replace("</head>", () => `    ${rendered.head}\n  </head>`)
     : withState
 
 writeFileSync(DIST_HTML, finalHtml, "utf8")
