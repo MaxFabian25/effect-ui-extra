@@ -145,7 +145,6 @@ export const makePageHistory = (
 
     const dropOldSteps = () => {
       const excess = entries.length - maxEntries
-      if (excess <= 0) return
       const newest = entries[entries.length - 1]?.step
       const start = entries.findIndex(
         (e, i) =>
