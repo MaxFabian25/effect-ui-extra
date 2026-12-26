@@ -3,6 +3,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs"
 import { extname, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
+import { Effect, Schema } from "effect"
 import { formatAgentPrompt } from "effect-ui-extra/presets"
 import { chromium, webkit } from "playwright"
 import type { BrowserContext, Page } from "playwright"
@@ -103,45 +104,64 @@ const watchErrors = (targetPage: Page, label: string) => {
   })
 }
 
+class RerunError extends Schema.TaggedError<
+  RerunError,
+  { readonly brand: unique symbol }
+>()("RerunError", {
+  message: Schema.String,
+  cause: Schema.optional(Schema.Defect())
+}) {}
+
 // The panel shows its end state before the key press too, so require that it left "running".
-const pressRerun = async (
+const pressRerun = Effect.fn("pressRerun")(function* (
   targetPage: Page,
   surface: "" | "mobile-",
   endState: "passed" | "failed"
-) => {
+) {
+  const step = <A>(run: () => Promise<A>) =>
+    Effect.tryPromise({
+      try: run,
+      catch: (cause) =>
+        new RerunError({
+          message: `Expected Space on ${surface}a11y-rerun to complete a new run that ends "${endState}"`,
+          cause
+        })
+    }).pipe(Effect.uninterruptible)
   const panel = `[data-testid="${surface}a11y-panel"]`
-  await targetPage.evaluate((selector) => {
-    const el = document.querySelector(selector)
-    if (el === null) throw new Error(`Missing ${selector}`)
-    delete document.body.dataset.a11yReran
-    new MutationObserver((records, observer) => {
-      if (records.some((r) => r.oldValue === "running")) {
-        document.body.dataset.a11yReran = "true"
-        observer.disconnect()
-      }
-    }).observe(el, {
-      attributeFilter: ["data-a11y-state"],
-      attributeOldValue: true
+  const button = targetPage.locator(`[data-testid="${surface}a11y-rerun"]`)
+  yield* step(() =>
+    targetPage.locator(panel).evaluate((el: HTMLElement) => {
+      delete el.dataset.reran
+      new MutationObserver((records, observer) => {
+        if (records.some((r) => r.oldValue === "running")) {
+          el.dataset.reran = "true"
+          observer.disconnect()
+        }
+      }).observe(el, {
+        attributeFilter: ["data-a11y-state"],
+        attributeOldValue: true
+      })
     })
-  }, panel)
-  await targetPage.locator(`[data-testid="${surface}a11y-rerun"]`).focus()
-  await targetPage.keyboard.press("Space")
-  await targetPage
-    .waitForFunction(
-      () => document.body.dataset.a11yReran === "true",
-      undefined,
-      { timeout: 15000 }
-    )
-    .catch((cause: unknown) => {
-      throw new Error(
-        `Expected Space on ${surface}a11y-rerun to complete a new run`,
-        { cause }
-      )
+  )
+  yield* step(() => button.focus())
+  yield* step(() => targetPage.keyboard.press("Space"))
+  yield* step(() =>
+    targetPage
+      .locator(`${panel}[data-reran][data-a11y-state="${endState}"]`)
+      .waitFor({ state: "visible", timeout: 15000 })
+  )
+  const focused = yield* step(() =>
+    button.evaluate((el) => {
+      const active = el.ownerDocument.activeElement
+      return active?.getAttribute("data-testid") ?? active?.tagName ?? ""
     })
-  await targetPage
-    .locator(`${panel}[data-a11y-state="${endState}"]`)
-    .waitFor({ state: "visible", timeout: 15000 })
-}
+  )
+  if (focused !== `${surface}a11y-rerun`) {
+    return yield* new RerunError({
+      message: `Expected focus to stay on ${surface}a11y-rerun after a ${endState} Space re-run, got "${focused}"`
+    })
+  }
+})
 
 try {
   // 1. Desktop 1280x800: preset switch changes computed button colour, URL persists across reload, dark mode works.
@@ -1467,18 +1487,7 @@ try {
   }
 
   // B2: focusing Re-run and pressing Space keeps keyboard focus on Re-run after clean completion
-  await pressRerun(page, "", "passed")
-  const activeAfterCleanRerun = await page.evaluate(
-    () =>
-      document.activeElement?.getAttribute("data-testid") ??
-      document.activeElement?.tagName ??
-      ""
-  )
-  if (activeAfterCleanRerun !== "a11y-rerun") {
-    throw new Error(
-      `Expected focus to stay on a11y-rerun after clean Space re-run, got "${activeAfterCleanRerun}"`
-    )
-  }
+  await Effect.runPromise(pressRerun(page, "", "passed"))
 
   const menubarNoteText =
     (await page.locator('[data-testid="a11y-row-menubar"]').textContent()) ?? ""
@@ -1640,18 +1649,7 @@ try {
   }
 
   // B2: focusing Re-run and pressing Space keeps keyboard focus on Re-run after failed completion
-  await pressRerun(page, "", "failed")
-  const activeAfterFailedRerun = await page.evaluate(
-    () =>
-      document.activeElement?.getAttribute("data-testid") ??
-      document.activeElement?.tagName ??
-      ""
-  )
-  if (activeAfterFailedRerun !== "a11y-rerun") {
-    throw new Error(
-      `Expected focus to stay on a11y-rerun after failed Space re-run, got "${activeAfterFailedRerun}"`
-    )
-  }
+  await Effect.runPromise(pressRerun(page, "", "failed"))
 
   if (shotsDir.length > 0) {
     await page.screenshot({
@@ -1962,18 +1960,7 @@ try {
     })
   }
   // B2 on phone: Re-run keeps focus on clean re-run
-  await pressRerun(phone, "mobile-", "passed")
-  const phoneActiveCleanRerun = await phone.evaluate(
-    () =>
-      document.activeElement?.getAttribute("data-testid") ??
-      document.activeElement?.tagName ??
-      ""
-  )
-  if (phoneActiveCleanRerun !== "mobile-a11y-rerun") {
-    throw new Error(
-      `Expected phone focus to stay on mobile-a11y-rerun after clean Space re-run, got "${phoneActiveCleanRerun}"`
-    )
-  }
+  await Effect.runPromise(pressRerun(phone, "mobile-", "passed"))
 
   // B5 at 390x844: single switch activation surfaces keyboard-arrow-down visibly inside drawer without scrolling
   await phone.evaluate(() => {
@@ -2028,18 +2015,7 @@ try {
   }
 
   // B2 on phone: Re-run keeps focus on failed re-run
-  await pressRerun(phone, "mobile-", "failed")
-  const phoneActiveFailedRerun = await phone.evaluate(
-    () =>
-      document.activeElement?.getAttribute("data-testid") ??
-      document.activeElement?.tagName ??
-      ""
-  )
-  if (phoneActiveFailedRerun !== "mobile-a11y-rerun") {
-    throw new Error(
-      `Expected phone focus to stay on mobile-a11y-rerun after failed Space re-run, got "${phoneActiveFailedRerun}"`
-    )
-  }
+  await Effect.runPromise(pressRerun(phone, "mobile-", "failed"))
 
   await phone.locator('[data-testid="mobile-plant-defect-switch"]').click()
   await phone
