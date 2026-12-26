@@ -40,14 +40,6 @@ export const NAMABLE_ROLES: ReadonlySet<string> = new Set([
   "treeitem"
 ])
 
-export interface AccessibleNameViolation {
-  readonly rule:
-    "missing-accessible-name" | "aria-labelledby-ref" | "aria-labelledby-empty"
-  readonly role: string
-  readonly element: string
-  readonly message: string
-}
-
 const AccessibleNameViolationSchema = Schema.Struct({
   rule: Schema.Literals([
     "missing-accessible-name",
@@ -58,6 +50,8 @@ const AccessibleNameViolationSchema = Schema.Struct({
   element: Schema.String,
   message: Schema.String
 })
+
+export type AccessibleNameViolation = typeof AccessibleNameViolationSchema.Type
 
 export class AccessibleNameError extends Schema.TaggedError<
   AccessibleNameError,

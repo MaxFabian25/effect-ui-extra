@@ -75,17 +75,6 @@ beforeAll(() => {
       })
     }
   }
-  if (typeof Reflect.get(globalThis, "ResizeObserver") === "undefined") {
-    Object.defineProperty(globalThis, "ResizeObserver", {
-      configurable: true,
-      writable: true,
-      value: class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      }
-    })
-  }
   // Minimal popover shim for happy-dom (matching effect/ui/kit test utils)
   const showing = new Set<Element>()
   const origMatches: unknown = Reflect.get(win.Element.prototype, "matches")
@@ -121,23 +110,6 @@ beforeAll(() => {
             Boolean(Reflect.apply(origMatches, this, [selector]))
     }
   )
-  // Suppress WebKit false positive from happy-dom CSS.supports while preserving CSS.escape
-  const origCss: unknown = Reflect.get(win, "CSS")
-  const escapeFn: unknown =
-    typeof origCss === "object" && origCss !== null
-      ? Reflect.get(origCss, "escape")
-      : undefined
-  Object.defineProperty(globalThis, "CSS", {
-    configurable: true,
-    writable: true,
-    value: {
-      supports: () => false,
-      escape:
-        typeof escapeFn === "function"
-          ? (value: string) => String(Reflect.apply(escapeFn, origCss, [value]))
-          : (value: string) => value.replace(/([^\w-])/g, "\\$1")
-    }
-  })
 })
 
 afterAll(async () => {

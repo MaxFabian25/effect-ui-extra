@@ -25,31 +25,19 @@ export const auditDirection = <E, R>(
   options?: Omit<CheckPatternOptions, "direction">
 ): Effect.Effect<DirectionAuditResult, E, Exclude<R, Scope>> =>
   Effect.gen(function* () {
-    const ltr = yield* Effect.scoped(
-      Effect.gen(function* () {
-        const target = yield* mount("ltr")
-        return yield* auditPattern(target, pattern, {
-          ...options,
-          direction: "ltr"
-        })
-      })
-    )
-    const rtl = yield* Effect.scoped(
-      Effect.gen(function* () {
-        const target = yield* mount("rtl")
-        return yield* auditPattern(target, pattern, {
-          ...options,
-          direction: "rtl"
-        })
-      })
-    )
-    return { ltr, rtl }
+    const audit = (direction: Direction) =>
+      Effect.scoped(
+        Effect.flatMap(mount(direction), (target) =>
+          auditPattern(target, pattern, { ...options, direction })
+        )
+      )
+    return { ltr: yield* audit("ltr"), rtl: yield* audit("rtl") }
   })
 
 /**
  * Verifies a widget against a WAI-ARIA APG pattern in both `"ltr"` and `"rtl"`.
  * Fails with `PatternViolationError` listing every violation found in either
- * direction, prefixed with `[ltr]` or `[rtl]`.
+ * direction, each rule prefixed with `ltr:` or `rtl:`.
  */
 export const checkDirection = <E, R>(
   mount: (direction: Direction) => Effect.Effect<A11yTarget, E, R>,

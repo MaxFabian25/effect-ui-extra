@@ -90,9 +90,7 @@ const makeSwitch = (
     }
   })
 
-const makeCheckbox = (
-  fault: "clean" | "enter-toggles" | "dangling-labelledby"
-) =>
+const makeCheckbox = (fault: "enter-toggles" | "dangling-labelledby") =>
   Html.component({
     name: `Checkbox_${fault}`,
     model: Schema.Boolean,
@@ -160,37 +158,38 @@ const makeDisclosure = (
     init: () => false,
     update: { Toggle: ($) => !$.model },
     view: (h, open) =>
-      h.div(
-        h.button
-          .attrs({
-            type: "button",
-            "aria-expanded": open ? "true" : "false",
-            ...(open
-              ? {
-                  "aria-controls":
-                    fault === "dangling-controls" ? "ghost-panel" : "panel-1"
-                }
-              : {})
-          })
-          .on("click", BoolMsg.Toggle())
-          .on(
-            "keydown",
-            ({ key }) =>
-              fault === "own-keys" && (key === "Enter" || key === " ")
-                ? BoolMsg.Toggle()
-                : undefined,
-            { preventDefault: fault === "own-keys" ? "always" : false }
-          )
-          .children("More details"),
-        open
-          ? h.div
-              .attrs({
-                id: "panel-1",
-                ...(fault === "stays-hidden" ? { hidden: "" } : {})
-              })
-              .children("Panel content")
-          : undefined
-      )
+      h.div
+        .on(
+          "keydown",
+          ({ key }) =>
+            fault === "own-keys" && (key === "Enter" || key === " ")
+              ? BoolMsg.Toggle()
+              : undefined,
+          { preventDefault: fault === "own-keys" ? "always" : false }
+        )
+        .children(
+          h.button
+            .attrs({
+              type: "button",
+              "aria-expanded": open ? "true" : "false",
+              ...(open
+                ? {
+                    "aria-controls":
+                      fault === "dangling-controls" ? "ghost-panel" : "panel-1"
+                  }
+                : {})
+            })
+            .on("click", BoolMsg.Toggle())
+            .children("More details"),
+          open
+            ? h.div
+                .attrs({
+                  id: "panel-1",
+                  ...(fault === "stays-hidden" ? { hidden: "" } : {})
+                })
+                .children("Panel content")
+            : undefined
+        )
   })
 
 const TabMsg = UiSchema.TaggedEnum({

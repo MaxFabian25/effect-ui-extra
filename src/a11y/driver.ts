@@ -1,12 +1,11 @@
 import { Locator } from "effect/ui/testing"
-import type { Play } from "effect/ui/testing"
+import type { Play, TestHost } from "effect/ui/testing"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Option from "effect/Option"
 import {
   describeNode,
   getAttr,
-  getParent,
   getTag,
   isDomElement,
   isHardDisabled,
@@ -48,11 +47,10 @@ const preventsDefault = (
 ): boolean => {
   if (!isTestElement(node)) return false
   for (
-    let at: NodeLike | undefined = node;
+    let at: TestHost.TestElement | undefined = node;
     at !== undefined;
-    at = getParent(at)
+    at = at.parent
   ) {
-    if (!isTestElement(at)) continue
     if (Object.hasOwn(at.handlers, event)) {
       const how = at.eventOptions[event]?.preventDefault
       return how === true || how === "always"
@@ -119,8 +117,7 @@ const makePlayDriver = (
     Effect.gen(function* () {
       const loc = exactLocator(play.root.container, node)
       const res = yield* runStep(play.click(loc))
-      if (res.reached) return res.handled
-      return false
+      return res.handled
     })
 
   const keyboardClick = (node: NodeLike): Effect.Effect<boolean> =>
@@ -139,7 +136,7 @@ const makePlayDriver = (
           pointerType: ""
         })
       )
-      return res.reached && res.handled
+      return res.handled
     })
 
   const focus = (node: NodeLike): Effect.Effect<boolean> =>
