@@ -88,12 +88,17 @@ export const resizeCropRect = (
   rect: CropRect,
   dw: number,
   dh: number,
-  constraints?: CropConstraints
-): CropRect =>
-  clampCropRect(
-    { ...rect, width: rect.width + dw, height: rect.height + dh },
-    constraints
-  )
+  constraints: CropConstraints = {}
+): CropRect => {
+  const { aspectRatio = 0, imageHeight = 1, imageWidth = 1 } = constraints
+  const height = rect.height + dh
+  // clampCropRect derives the height from the width when the ratio is fixed.
+  const width =
+    aspectRatio > 0 && dw === 0 && dh !== 0
+      ? height * aspectRatio * (imageHeight / imageWidth)
+      : rect.width + dw
+  return clampCropRect({ ...rect, width, height }, constraints)
+}
 
 /**
  * Zooms the crop window symmetrically around its center (`factor > 1` zooms in
@@ -105,12 +110,14 @@ export const zoomCropRect = (
   constraints?: CropConstraints
 ): CropRect => {
   if (factor <= 0) return rect
-  const cx = rect.x + rect.width / 2
-  const cy = rect.y + rect.height / 2
-  const nextW = rect.width / factor
-  const nextH = rect.height / factor
-  return clampCropRect(
-    { x: cx - nextW / 2, y: cy - nextH / 2, width: nextW, height: nextH },
+  const sized = clampCropRect(
+    { ...rect, width: rect.width / factor, height: rect.height / factor },
+    constraints
+  )
+  return moveCropRect(
+    { ...sized, x: rect.x, y: rect.y },
+    (rect.width - sized.width) / 2,
+    (rect.height - sized.height) / 2,
     constraints
   )
 }

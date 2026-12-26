@@ -460,6 +460,43 @@ describe("TokenInput", () => {
         )
       })
     ))
+
+  it("keeps refused tokens apart, and stays silent about a lone comma", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(TokenInput, {
+            label: "Tags",
+            tokens: ["a", "b"]
+          })
+          const input = HtmlLocator.role("textbox", { name: "Tags" })
+          const status = HtmlLocator.role("status")
+          yield* play.type(input, ",")
+          yield* play.expect(input).toHaveValue("")
+          yield* play.expect(status).toHaveText("")
+          yield* play.type(input, "a,b")
+          yield* play.expect(input).toHaveValue("a, b")
+          yield* play.expect(status).toHaveText("Item already added")
+          yield* play.type(input, "a, bx")
+          yield* play.expect(input).toHaveValue("a, bx")
+          expect(play.root.emitted).toEqual([])
+          yield* play.type(input, "a, bx,")
+          expect(play.root.emitted.map(({ tokens }) => tokens)).toEqual([
+            ["a", "b", "bx"]
+          ])
+        })
+      )
+    ))
+
+  it.each([
+    ["a1b-c;d", [",", "-", ";"], ["a1b", "c", "d"]],
+    ["New York, Oslo", [", "], ["New York", "Oslo"]],
+    ["a,b", ["", "."], ["a,b"]],
+    ["a,b", [], ["a,b"]],
+    [" , ", undefined, []]
+  ])("splits %j at each of %j", (text, delimiters, tokens) => {
+    expect(parseTokenText(text, delimiters)).toEqual(tokens)
+  })
 })
 
 const SegHostMsg = UiSchema.TaggedEnum({ Set: { value: Schema.String } })
