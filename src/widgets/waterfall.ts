@@ -1,5 +1,6 @@
 import { UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
+import { ListNavigation } from "effect/ui/kit"
 import * as Schema from "effect/Schema"
 
 export const WaterfallSpanSchema = Schema.Struct({
@@ -223,30 +224,17 @@ export const Waterfall = Html.component({
                     .on(
                       "keydown",
                       ({ key }) => {
-                        if (key === "ArrowDown") {
-                          const next = layout.bars[idx + 1]
-                          if (next !== undefined)
-                            return WaterfallMsg.Select({ id: next.span.id })
-                        }
-                        if (key === "ArrowUp") {
-                          const prev = layout.bars[idx - 1]
-                          if (prev !== undefined)
-                            return WaterfallMsg.Select({ id: prev.span.id })
-                        }
-                        if (key === "Home") {
-                          const first = layout.bars[0]
-                          if (first !== undefined)
-                            return WaterfallMsg.Select({ id: first.span.id })
-                        }
-                        if (key === "End") {
-                          const last = layout.bars[layout.bars.length - 1]
-                          if (last !== undefined) {
-                            return WaterfallMsg.Select({
-                              id: last.span.id
-                            })
-                          }
-                        }
-                        return undefined
+                        const to = ListNavigation.target(key, {
+                          at: idx,
+                          last: layout.bars.length - 1,
+                          loop: "none"
+                        })
+                        const target =
+                          to === undefined ? undefined : layout.bars[to]
+                        return target === undefined ||
+                          (to === idx && key.startsWith("Arrow"))
+                          ? undefined
+                          : WaterfallMsg.Select({ id: target.span.id })
                       },
                       { preventDefault: true }
                     )

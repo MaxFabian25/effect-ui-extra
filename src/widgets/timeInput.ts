@@ -23,18 +23,12 @@ export const parseTimeString = (raw: string): ParsedTime | undefined => {
   const hours = Number.parseInt(rawH, 10)
   const minutes = Number.parseInt(rawM, 10)
   const seconds = rawS === undefined ? 0 : Number.parseInt(rawS, 10)
-  if (
-    hours < 0 ||
-    hours > 23 ||
-    minutes < 0 ||
-    minutes > 59 ||
-    seconds < 0 ||
-    seconds > 59
-  ) {
-    return undefined
-  }
+  if (hours > 23 || minutes > 59 || seconds > 59) return undefined
   return { hours, minutes, seconds }
 }
+
+const parseTimeOrMidnight = (raw: string): ParsedTime =>
+  parseTimeString(raw) ?? { hours: 0, minutes: 0, seconds: 0 }
 
 export const formatTimeString = (
   time: ParsedTime,
@@ -66,6 +60,7 @@ export const stepTimeSegment = (
 
 export const TimeInputProps = Schema.Struct({
   label: Schema.String,
+  /** `HH:MM` or `HH:MM:SS`. Any other value is shown and edited as `00:00`. */
   value: Schema.String,
   granularity: Schema.optional(Schema.Literals(["minute", "second"])),
   hourCycle: Schema.optional(Schema.Literals([12, 24])),
@@ -166,11 +161,7 @@ export const TimeInput = Html.component({
   update: {
     Stepped: ($, { delta, segment }) => {
       if ($.props.disabled) return $.model
-      const current = parseTimeString($.props.value) ?? {
-        hours: 0,
-        minutes: 0,
-        seconds: 0
-      }
+      const current = parseTimeOrMidnight($.props.value)
       const next = stepTimeSegment(current, segment, delta)
       const formatted = formatTimeString(next, $.props.granularity ?? "minute")
       return $.evolve({ bufferSeg: null, bufferDigits: "" }).emit(
@@ -179,11 +170,7 @@ export const TimeInput = Html.component({
     },
     SetEdge: ($, { edge, segment }) => {
       if ($.props.disabled) return $.model
-      const current = parseTimeString($.props.value) ?? {
-        hours: 0,
-        minutes: 0,
-        seconds: 0
-      }
+      const current = parseTimeOrMidnight($.props.value)
       const isPm = current.hours >= 12
       const hourCycle: HourCycle = $.props.hourCycle ?? 24
       const next: ParsedTime = Match.value(segment).pipe(
@@ -235,11 +222,7 @@ export const TimeInput = Html.component({
         : digit * 10 > maxVal
           ? ""
           : String(digit)
-      const current = parseTimeString($.props.value) ?? {
-        hours: 0,
-        minutes: 0,
-        seconds: 0
-      }
+      const current = parseTimeOrMidnight($.props.value)
       const next = applyNumericValue(current, segment, valueNum, hourCycle)
       const formatted = formatTimeString(next, $.props.granularity ?? "minute")
       return $.evolve({
@@ -249,11 +232,7 @@ export const TimeInput = Html.component({
     },
     SetPeriod: ($, { pm }) => {
       if ($.props.disabled) return $.model
-      const current = parseTimeString($.props.value) ?? {
-        hours: 0,
-        minutes: 0,
-        seconds: 0
-      }
+      const current = parseTimeOrMidnight($.props.value)
       const nextHours = (current.hours % 12) + (pm ? 12 : 0)
       const formatted = formatTimeString(
         { ...current, hours: nextHours },
@@ -280,11 +259,7 @@ export const TimeInput = Html.component({
       const dy = drag.lastY - y
       const steps = Math.trunc(dy / 16)
       if (steps === 0) return $.model
-      const current = parseTimeString($.props.value) ?? {
-        hours: 0,
-        minutes: 0,
-        seconds: 0
-      }
+      const current = parseTimeOrMidnight($.props.value)
       const next = stepTimeSegment(current, drag.segment, steps)
       const formatted = formatTimeString(next, $.props.granularity ?? "minute")
       return $.evolve({
@@ -303,11 +278,7 @@ export const TimeInput = Html.component({
     const granularity: TimeGranularity = p.granularity ?? "minute"
     const hourCycle: HourCycle = p.hourCycle ?? 24
     const prefix = p.idPrefix ?? "time"
-    const parsed = parseTimeString(p.value) ?? {
-      hours: 0,
-      minutes: 0,
-      seconds: 0
-    }
+    const parsed = parseTimeOrMidnight(p.value)
 
     const segments: ReadonlyArray<TimeSegment> = [
       "hour",
@@ -346,7 +317,7 @@ export const TimeInput = Html.component({
         Match.when("period", () => (parsed.hours >= 12 ? 1 : 0)),
         Match.exhaustive
       )
-      const valMin = seg === "hour" ? (hourCycle === 12 ? 1 : 0) : 0
+      const valMin = seg === "hour" && hourCycle === 12 ? 1 : 0
       const valMax = Match.value(seg).pipe(
         Match.when("hour", () => (hourCycle === 12 ? 12 : 23)),
         Match.when("period", () => 1),
@@ -399,10 +370,6 @@ export const TimeInput = Html.component({
           "keydown",
           ({ key }) => {
             if (p.disabled) return undefined
-            // [data-time-input] enforces visual direction: ltr so HH:MM reads
-            // left-to-right; ArrowRight always moves to the next visual segment.
-            const nextKey = "ArrowRight"
-            const prevKey = "ArrowLeft"
             if (key === "ArrowUp")
               return TimeInputMsg.Stepped({ segment: seg, delta: 1 })
             if (key === "ArrowDown")
@@ -434,13 +401,15 @@ export const TimeInput = Html.component({
                 digit: Number.parseInt(key, 10)
               })
             }
-            if (key === nextKey) {
+            // [data-time-input] enforces visual direction: ltr so HH:MM reads
+            // left-to-right; ArrowRight always moves to the next visual segment.
+            if (key === "ArrowRight") {
               const nextSeg = segments[idx + 1]
               if (nextSeg !== undefined) {
                 return TimeInputMsg.MovedSegment({ segment: nextSeg })
               }
             }
-            if (key === prevKey) {
+            if (key === "ArrowLeft") {
               const prevSeg = segments[idx - 1]
               if (prevSeg !== undefined) {
                 return TimeInputMsg.MovedSegment({ segment: prevSeg })

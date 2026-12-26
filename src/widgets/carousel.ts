@@ -1,4 +1,5 @@
 import { Subscription, UiSchema } from "effect/ui"
+import type { Component } from "effect/ui"
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import * as Data from "effect/Data"
 import * as Duration from "effect/Duration"
@@ -8,6 +9,7 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import {
   carouselPageCount,
+  initialCarouselState,
   isCarouselAutoplayActive,
   reduceCarousel
 } from "../motion/carousel.js"
@@ -114,6 +116,31 @@ const toMotionConfig = (
   reducedMotion: props.reducedMotion ?? model.systemReducedMotion
 })
 
+const moveTo = (
+  $: Component.Update<
+    typeof CarouselModel.Type,
+    typeof CarouselMsg.Type,
+    CarouselEvents,
+    CarouselProps
+  >,
+  event: CarouselEvent
+) => {
+  const { index } = reduceCarousel(
+    toMotionState($.model, $.props),
+    event,
+    toMotionConfig($.model, $.props)
+  )
+  return index === ($.props.index ?? $.model.index)
+    ? $.model
+    : $.evolve({ index }).emit(CarouselEvents.IndexChanged({ index }))
+}
+
+const clampedIndex = (props: CarouselProps, fallback: number): number =>
+  initialCarouselState(
+    { slideCount: props.slides.length, slidesPerPage: props.slidesPerPage },
+    props.index ?? fallback
+  ).index
+
 /**
  * Accessible WAI-ARIA Carousel widget wired to `reduceCarousel` from
  * `effect-ui-extra/motion` with RTL-aware Arrow navigation, pointer swipe,
@@ -129,16 +156,7 @@ export const Carousel = Html.component({
   events: CarouselEvents
 }).make({
   init: ($) => ({
-    index: Math.max(
-      0,
-      Math.min(
-        Math.max(
-          0,
-          carouselPageCount($.props.slides.length, $.props.slidesPerPage) - 1
-        ),
-        Math.floor($.props.index ?? 0)
-      )
-    ),
+    index: clampedIndex($.props, 0),
     hovered: false,
     focused: false,
     pausedByUser: false,
@@ -173,7 +191,7 @@ export const Carousel = Html.component({
       const ms = Math.max(50, Math.floor($.props.autoplayIntervalMs ?? 5000))
       subs.push(
         Subscription.make(
-          `effect-ui-widgets/carousel-autoplay/${$.props.idPrefix ?? "carousel"}/${ms}`,
+          `effect-ui-extra/carousel-autoplay/${$.props.idPrefix ?? "carousel"}/${ms}`,
           Stream.fromSchedule(Schedule.spaced(Duration.millis(ms))).pipe(
             Stream.map(() => CarouselMsg.AutoplayTick())
           )
@@ -191,28 +209,8 @@ export const Carousel = Html.component({
     return subs
   },
   update: {
-    Next: ($) => {
-      const next = reduceCarousel(
-        toMotionState($.model, $.props),
-        MotionCarouselEvent.Next(),
-        toMotionConfig($.model, $.props)
-      )
-      if (next.index === ($.props.index ?? $.model.index)) return $.model
-      return $.evolve({ index: next.index }).emit(
-        CarouselEvents.IndexChanged({ index: next.index })
-      )
-    },
-    Previous: ($) => {
-      const next = reduceCarousel(
-        toMotionState($.model, $.props),
-        MotionCarouselEvent.Previous(),
-        toMotionConfig($.model, $.props)
-      )
-      if (next.index === ($.props.index ?? $.model.index)) return $.model
-      return $.evolve({ index: next.index }).emit(
-        CarouselEvents.IndexChanged({ index: next.index })
-      )
-    },
+    Next: ($) => moveTo($, MotionCarouselEvent.Next()),
+    Previous: ($) => moveTo($, MotionCarouselEvent.Previous()),
     GoTo: ($, { index }) => {
       const next = reduceCarousel(
         toMotionState($.model, $.props),
@@ -236,17 +234,7 @@ export const Carousel = Html.component({
         CarouselEvents.AutoplayToggled({ paused: pausedByUser })
       )
     },
-    AutoplayTick: ($) => {
-      const next = reduceCarousel(
-        toMotionState($.model, $.props),
-        MotionCarouselEvent.AutoplayTick(),
-        toMotionConfig($.model, $.props)
-      )
-      if (next.index === ($.props.index ?? $.model.index)) return $.model
-      return $.evolve({ index: next.index }).emit(
-        CarouselEvents.IndexChanged({ index: next.index })
-      )
-    },
+    AutoplayTick: ($) => moveTo($, MotionCarouselEvent.AutoplayTick()),
     DragStart: ($, { pointerId, x }) =>
       $.evolve({
         dragOffsetPx: 0,
@@ -333,10 +321,7 @@ export const Carousel = Html.component({
     const p = h.props
     const perPage = Math.max(1, Math.floor(p.slidesPerPage ?? 1))
     const pageCount = carouselPageCount(p.slides.length, perPage)
-    const activeIndex = Math.max(
-      0,
-      Math.min(Math.max(0, pageCount - 1), Math.floor(p.index ?? model.index))
-    )
+    const activeIndex = clampedIndex(p, model.index)
     const loop = p.loop ?? false
     const prefix = p.idPrefix ?? "carousel"
     const canPrev = pageCount > 1 && (loop || activeIndex > 0)

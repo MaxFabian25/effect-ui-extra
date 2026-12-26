@@ -240,7 +240,6 @@ export const Tree = Html.component({
     const p = h.props
     const prefix = p.idPrefix ?? "tree"
     const expandedSet = new Set(p.expanded)
-    const { parentMap } = flattenVisible(p.nodes, expandedSet)
     const { active, visible, visibleKeys } = resolveActive(
       p.nodes,
       p.expanded,
@@ -256,7 +255,7 @@ export const Tree = Html.component({
       let cur = start
       while (cur !== undefined) {
         if (visibleKeySet.has(cur)) return cur
-        cur = parentMap.get(cur)
+        cur = metaByValue.get(cur)?.parent
       }
       return undefined
     }
@@ -282,7 +281,7 @@ export const Tree = Html.component({
             id: `${prefix}-item-${safeVal}`,
             role: "treeitem",
             "aria-labelledby": labelId,
-            tabindex: node.disabled ? "-1" : isStop ? "0" : "-1",
+            tabindex: isStop ? "0" : "-1",
             "aria-level": String(meta.level),
             "aria-posinset": String(meta.posInSet),
             "aria-setsize": String(meta.setSize),

@@ -2,7 +2,7 @@ import { UiSchema } from "effect/ui"
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { snapToStep } from "../direct/scale.js"
+import { ratioToValue, snapToStep } from "../direct/scale.js"
 import { resolveDir } from "./internal.js"
 
 export const AreaPointSchema = Schema.Struct({
@@ -87,17 +87,12 @@ const pointFromPointer = (
   isRtl: boolean,
   p: AreaPickerProps
 ): AreaPoint => {
-  const minX = p.minX ?? 0
-  const maxX = p.maxX ?? 100
-  const minY = p.minY ?? 0
-  const maxY = p.maxY ?? 100
-  const rawRx = Math.max(0, Math.min(1, (px - bounds.left) / bounds.width))
-  const rx = isRtl ? 1 - rawRx : rawRx
-  const ry = Math.max(0, Math.min(1, 1 - (py - bounds.top) / bounds.height))
+  const rx = (px - bounds.left) / bounds.width
+  const ry = 1 - (py - bounds.top) / bounds.height
   return clampPoint(
     {
-      x: minX + rx * (maxX - minX),
-      y: minY + ry * (maxY - minY)
+      x: ratioToValue(isRtl ? 1 - rx : rx, p.minX ?? 0, p.maxX ?? 100),
+      y: ratioToValue(ry, p.minY ?? 0, p.maxY ?? 100)
     },
     p
   )
