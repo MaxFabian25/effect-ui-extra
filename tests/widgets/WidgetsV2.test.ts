@@ -1,15 +1,16 @@
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { HtmlLocator, HtmlPlay, TestGlobalEvents } from "effect/ui/html/testing"
+import {
+  HtmlLocator,
+  HtmlPlay,
+  TestGlobalEvents,
+  TestHtmlHost
+} from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "@effect/vitest"
 import { Deferred, Duration, Effect, Fiber, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import {
-  A11yFocus,
-  checkDirection,
-  checkPattern
-} from "../../src/a11y/index.js"
+import { checkDirection, checkPattern } from "../../src/a11y/index.js"
 import { checkServer } from "../../src/page/index.js"
 import {
   addTokens,
@@ -42,25 +43,7 @@ import type {
   ScrollPickerProps,
   TreeNode
 } from "../../src/widgets/index.js"
-
-class TestAssertionError extends Schema.TaggedError<
-  TestAssertionError,
-  { readonly brand: unique symbol }
->()("TestAssertionError", { message: Schema.String }) {}
-
-const playLayer = Layer.mergeAll(
-  TestHost.layer(),
-  A11yFocus.layer,
-  TestClock.layer()
-)
-
-const runPlay = <A, E>(
-  eff: Effect.Effect<
-    A,
-    E,
-    TestHost.TestHost | A11yFocus.FocusTracker | Html.Host | TestClock.TestClock
-  >
-) => Effect.runPromise(eff.pipe(Effect.provide(playLayer)))
+import { runPlay } from "../play.js"
 
 describe("StickToBottom", () => {
   it("follows streaming growth, pauses on scroll up, marks unseen, and resumes at bottom", () => {
@@ -535,7 +518,7 @@ const SegHost = Html.component({
 })
 
 describe("SegmentedControl and sliding indicator geometry", () => {
-  it("computes indicator geometry and passes effect-ui-a11y radio-group + LTR/RTL checks", () =>
+  it("computes indicator geometry and passes the a11y radio-group + LTR/RTL checks", () =>
     runPlay(
       Effect.gen(function* () {
         expect(
@@ -754,17 +737,9 @@ describe("TriggerMenu and caret parser", () => {
             rangeStart: 6,
             rangeEnd: 10
           })
-          if (match === undefined) {
-            return yield* new TestAssertionError({
-              message: "expected trigger match"
-            })
-          }
-          expect(applyTriggerSelection("hello @ali!", match, "@alice")).toEqual(
-            {
-              text: "hello @alice !",
-              caret: 13
-            }
-          )
+          expect(
+            match && applyTriggerSelection("hello @ali!", match, "@alice")
+          ).toEqual({ text: "hello @alice !", caret: 13 })
 
           const play = yield* HtmlPlay.make(TriggerHost, {})
           const input = HtmlLocator.role("combobox", { name: "Composer" })
@@ -868,6 +843,24 @@ describe("ScrollPicker", () => {
         })
       )
     ))
+
+  it("goes to the first and last enabled option with Home and End", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { play, values } = yield* picker({
+            options: options.map((option) => ({
+              ...option,
+              disabled: option.value === "a" || option.value === "d"
+            }))
+          })
+          const wheel = HtmlLocator.role("listbox")
+          yield* play.keydown(wheel, "End")
+          yield* play.keydown(wheel, "Home")
+          expect(values()).toBe("cb")
+        })
+      )
+    ))
 })
 
 describe("TimeInput", () => {
@@ -911,6 +904,51 @@ describe("TimeInput", () => {
       Effect.runPromise
     ))
 
+  it.each([
+    [24, "00", "0"],
+    [12, "12", "1"]
+  ] as const)(
+    "shows and steps an empty value as midnight on a %d-hour clock",
+    (hourCycle, shown, min) =>
+      runPlay(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const play = yield* HtmlPlay.make(TimeInput, {
+              label: "Start",
+              value: "",
+              hourCycle
+            })
+            const hour = HtmlLocator.role("spinbutton", { name: "Hour" })
+            yield* play.expect(hour).toHaveText(shown)
+            yield* play.expect(hour).toHaveAttribute("aria-valuemin", min)
+            yield* play.keydown(hour, "ArrowUp")
+            expect(play.root.emitted.map(({ value }) => value)).toEqual([
+              "01:00"
+            ])
+          })
+        )
+      )
+  )
+
+  it("moves the focus between segments with ArrowRight and ArrowLeft", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(TimeInput, {
+            label: "Start",
+            value: "10:30"
+          })
+          const hour = HtmlLocator.role("spinbutton", { name: "Hour" })
+          const minute = HtmlLocator.role("spinbutton", { name: "Minute" })
+          yield* play.focus(hour)
+          yield* play.keydown(hour, "ArrowRight")
+          yield* play.expect(minute).toBeFocused()
+          yield* play.keydown(minute, "ArrowLeft")
+          yield* play.expect(hour).toBeFocused()
+        }).pipe(Effect.provide(TestHtmlHost.layer()))
+      )
+    ))
+
   it.each(["minute", "period"] as const)("steps %s by 0 nowhere", (segment) => {
     const time = { hours: 1, minutes: 0, seconds: 0 }
     expect(stepTimeSegment(time, segment, 0)).toEqual(time)
@@ -946,6 +984,33 @@ describe("Carousel", () => {
         )
       )
   )
+
+  it("goes back with the previous button and stops at the last slide", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Carousel, {
+            label: "Slides",
+            slides
+          })
+          const region = HtmlLocator.role("region")
+          yield* play.click(HtmlLocator.role("button", { name: "Next slide" }))
+          yield* play.expect(region).toHaveAttribute("data-index", "1")
+          yield* play.click(
+            HtmlLocator.role("button", { name: "Previous slide" })
+          )
+          yield* play.expect(region).toHaveAttribute("data-index", "0")
+
+          const beyond = yield* HtmlPlay.make(Carousel, {
+            label: "Slides",
+            slides,
+            index: 9
+          })
+          yield* beyond.expect(region).toHaveAttribute("data-index", "2")
+          expect(beyond.root.model()?.index).toBe(2)
+        })
+      )
+    ))
 
   it("names the paused button for what it does, without a pressed state", () =>
     runPlay(

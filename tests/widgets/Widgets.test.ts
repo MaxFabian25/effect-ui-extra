@@ -3,11 +3,11 @@ import { Html, HtmlServer } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay, TestHtmlHost } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
-import { Effect, Layer, Redacted, Schema } from "effect"
-import { TestClock } from "effect/testing"
-import { A11yFocus, auditPattern, checkPattern } from "../../src/a11y/index.js"
+import { Effect, Redacted, Schema } from "effect"
+import { auditPattern, checkPattern } from "../../src/a11y/index.js"
 import { checkServer } from "../../src/page/index.js"
 import {
+  AreaPicker,
   Command,
   computeListboxRange,
   formatDurationMs,
@@ -20,32 +20,25 @@ import {
   Resizable,
   resizePanes,
   Tree,
+  Waterfall,
   zoomCropRect
 } from "../../src/widgets/index.js"
 import type { PaneSpec, TreeNode } from "../../src/widgets/index.js"
+import { runPlay } from "../play.js"
 
-class TestAssertionError extends Schema.TaggedError<
-  TestAssertionError,
-  { readonly brand: unique symbol }
->()("TestAssertionError", { message: Schema.String }) {}
-
-const playLayer = Layer.mergeAll(
-  TestHost.layer(),
-  A11yFocus.layer,
-  TestClock.layer()
-)
-
-const runPlay = <A, E>(
-  eff: Effect.Effect<
-    A,
-    E,
-    TestHost.TestHost | A11yFocus.FocusTracker | Html.Host | TestClock.TestClock
-  >
-) => Effect.runPromise(eff.pipe(Effect.provide(playLayer)))
-
-// ---------------------------------------------------------------------------
-// 1. Fuzzy search & FocusRecovery pure unit tests
-// ---------------------------------------------------------------------------
+/** A host whose elements all measure 200 by 100 px, 10 px from the corner. */
+const measuredHost = TestHtmlHost.layer({
+  measure: () => ({
+    x: 10,
+    y: 10,
+    width: 200,
+    height: 100,
+    top: 10,
+    right: 210,
+    bottom: 110,
+    left: 10
+  })
+})
 
 describe("fuzzyMatch, fuzzyFilter, and recoverFocusKey", () => {
   it("ranks exact > prefix > word-start > substring > subsequence and ignores accents", () => {
@@ -118,10 +111,6 @@ describe("fuzzyMatch, fuzzyFilter, and recoverFocusKey", () => {
   })
 })
 
-// ---------------------------------------------------------------------------
-// 2. PasswordInput (Schema.Redacted + zero secret in SSR state)
-// ---------------------------------------------------------------------------
-
 const PwHostMsg = UiSchema.TaggedEnum({
   Updated: { value: Schema.RedactedFromValue(Schema.String) }
 })
@@ -171,13 +160,8 @@ describe("PasswordInput", () => {
             yield* play.expect(hideBtn).toHaveAttribute("aria-pressed", false)
 
             yield* play.type(input, "new-secret-99")
-            const pwModel = play.root.model()
-            if (pwModel === undefined) {
-              return yield* new TestAssertionError({
-                message: "expected PasswordHost model"
-              })
-            }
-            expect(Redacted.value(pwModel.secret)).toBe("new-secret-99")
+            const secret = play.root.model()?.secret
+            expect(secret && Redacted.value(secret)).toBe("new-secret-99")
           })
         )
 
@@ -192,10 +176,6 @@ describe("PasswordInput", () => {
       })
     ))
 })
-
-// ---------------------------------------------------------------------------
-// 3. Listbox (dogfooding effect-ui-a11y "listbox" + checkServer + Shift-range)
-// ---------------------------------------------------------------------------
 
 const ListboxHostMsg = UiSchema.TaggedEnum({
   Selected: { values: Schema.Array(Schema.String) },
@@ -250,7 +230,7 @@ const ListboxHost = Html.component({
 })
 
 describe("Listbox", () => {
-  it("passes effect-ui-a11y listbox check, Shift+Arrow range selection, Ctrl+A, and checkServer", () =>
+  it("passes the a11y listbox check, Shift+Arrow range selection, and checkServer", () =>
     runPlay(
       Effect.gen(function* () {
         expect(
@@ -268,7 +248,6 @@ describe("Listbox", () => {
         yield* Effect.scoped(
           Effect.gen(function* () {
             const play = yield* HtmlPlay.make(ListboxHost, {})
-            // Live WAI-ARIA APG audit via effect-ui-a11y!
             yield* checkPattern(play, "listbox")
 
             // Shift+ArrowDown extends contiguous range skipping disabled "gamma"
@@ -296,11 +275,32 @@ describe("Listbox", () => {
         yield* checkServer(ListboxHost, {})
       })
     ))
-})
 
-// ---------------------------------------------------------------------------
-// 4. Tree (dogfooding effect-ui-a11y "tree" + FocusRecovery + checkServer)
-// ---------------------------------------------------------------------------
+  it("selects every enabled option with Ctrl+A and deselects one with a click", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Listbox, {
+            label: "Regions",
+            items: [
+              { value: "a", label: "A" },
+              { value: "b", label: "B", disabled: true },
+              { value: "c", label: "C" }
+            ],
+            selected: ["a"],
+            selectionMode: "multiple"
+          })
+          const option = HtmlLocator.role("option", { name: "A" })
+          yield* play.keydown(option, "a", { ctrl: true })
+          yield* play.click(option)
+          expect(play.root.emitted.map(({ values }) => values)).toEqual([
+            ["a", "c"],
+            []
+          ])
+        })
+      )
+    ))
+})
 
 const sampleTree: ReadonlyArray<TreeNode> = [
   {
@@ -352,13 +352,12 @@ const TreeHost = Html.component({
 })
 
 describe("Tree", () => {
-  it("passes effect-ui-a11y tree check, ArrowRight/ArrowLeft expand/collapse, '*' expand siblings, and checkServer", () =>
+  it("passes the a11y tree check, ArrowRight/ArrowLeft expand/collapse, '*' expand siblings, and checkServer", () =>
     runPlay(
       Effect.gen(function* () {
         yield* Effect.scoped(
           Effect.gen(function* () {
             const play = yield* HtmlPlay.make(TreeHost, {})
-            // Live WAI-ARIA APG audit via effect-ui-a11y!
             yield* checkPattern(play, "tree")
 
             const srcItem = HtmlLocator.role("treeitem", { name: "src" })
@@ -397,11 +396,38 @@ describe("Tree", () => {
         yield* checkServer(TreeHost, {})
       })
     ))
-})
 
-// ---------------------------------------------------------------------------
-// 5. Resizable split panes
-// ---------------------------------------------------------------------------
+  it("skips a disabled parent on ArrowLeft", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Tree, {
+            label: "Files",
+            nodes: [
+              {
+                value: "root",
+                label: "root",
+                children: [
+                  {
+                    value: "locked",
+                    label: "locked",
+                    disabled: true,
+                    children: [{ value: "leaf", label: "leaf" }]
+                  }
+                ]
+              }
+            ],
+            expanded: ["root", "locked"],
+            selected: null
+          })
+          const item = (name: string) => HtmlLocator.role("treeitem", { name })
+          yield* play.keydown(item("leaf"), "ArrowLeft")
+          yield* play.expect(item("root")).toHaveAttribute("tabindex", "0")
+          yield* play.expect(item("locked")).toHaveAttribute("tabindex", "-1")
+        })
+      )
+    ))
+})
 
 const ResizableHostMsg = UiSchema.TaggedEnum({
   Resized: { sizes: Schema.Array(Schema.Finite) }
@@ -496,6 +522,34 @@ describe("Resizable", () => {
   const collapsible = pane("side", { minSize: 15, collapsible: true })
   const drag = { button: 0, pointerId: 1, x: 100, y: 0 }
 
+  it.each([
+    ["horizontal", "rtl", "ArrowLeft", "ArrowRight"],
+    ["vertical", "ltr", "ArrowDown", "ArrowUp"],
+    ["vertical", "rtl", "ArrowDown", "ArrowUp"]
+  ] as const)(
+    "grows and shrinks a %s pane in %s with %s and %s",
+    (orientation, dir, grow, shrink) =>
+      runPlay(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const play = yield* HtmlPlay.make(Resizable, {
+              panes: [pane("a"), pane("b")],
+              sizes: [50, 50],
+              orientation,
+              dir
+            })
+            const sep = HtmlLocator.role("separator")
+            yield* play.keydown(sep, grow)
+            yield* play.keydown(sep, shrink)
+            expect(play.root.emitted.map((event) => event.sizes)).toEqual([
+              [55, 45],
+              [45, 55]
+            ])
+          })
+        )
+      )
+  )
+
   it("keeps a collapsed pane closed until its handle moves the other way", () =>
     runPlay(
       Effect.scoped(
@@ -555,22 +609,7 @@ describe("Resizable", () => {
             [30, 70],
             [0, 100]
           ])
-        }).pipe(
-          Effect.provide(
-            TestHtmlHost.layer({
-              measure: () => ({
-                x: 0,
-                y: 0,
-                width: 200,
-                height: 100,
-                top: 0,
-                right: 200,
-                bottom: 100,
-                left: 0
-              })
-            })
-          )
-        )
+        }).pipe(Effect.provide(measuredHost))
       )
     ))
 
@@ -596,10 +635,6 @@ describe("Resizable", () => {
     )
   )
 })
-
-// ---------------------------------------------------------------------------
-// 6. Command palette (dogfooding effect-ui-a11y "combobox" + fuzzy + checkServer)
-// ---------------------------------------------------------------------------
 
 const CmdHostMsg = UiSchema.TaggedEnum({
   Opened: {},
@@ -687,13 +722,12 @@ describe("Command", () => {
       )
     ))
 
-  it("passes effect-ui-a11y combobox check, fuzzy filters with <mark> highlights, executes on Enter, and passes checkServer", () =>
+  it("passes the a11y combobox check, fuzzy filters with <mark> highlights, executes on Enter, and passes checkServer", () =>
     runPlay(
       Effect.gen(function* () {
         yield* Effect.scoped(
           Effect.gen(function* () {
             const play = yield* HtmlPlay.make(CommandHost, {})
-            // Live WAI-ARIA APG combobox audit via effect-ui-a11y!
             yield* checkPattern(play, "combobox")
 
             const input = HtmlLocator.role("combobox", {
@@ -714,10 +748,6 @@ describe("Command", () => {
       })
     ))
 })
-
-// ---------------------------------------------------------------------------
-// 7. Crop and duration math
-// ---------------------------------------------------------------------------
 
 describe("ImageCropper", () => {
   it("resizes a fixed ratio by its height with Shift+ArrowDown and Shift+ArrowUp", () =>
@@ -750,6 +780,66 @@ describe("ImageCropper", () => {
     const crop = { x: 0.5, y: 0.5, width: 0.05, height: 0.05 }
     expect(zoomCropRect(crop, 1.1)).toEqual(crop)
   })
+})
+
+describe("AreaPicker", () => {
+  it.each([
+    ["ltr", 25],
+    ["rtl", 75]
+  ] as const)("reads the pressed point in %s", (dir, x) =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(AreaPicker, { label: "Focus", dir })
+          yield* play.fire(
+            Locator.attr("data-area-picker", ""),
+            "pointerdown",
+            { button: 0, pointerId: 1, x: 60, y: 30 }
+          )
+          yield* TestHost.settle
+          expect(play.root.emitted.map(({ value }) => value)).toEqual([
+            { x, y: 80 }
+          ])
+        }).pipe(Effect.provide(measuredHost))
+      )
+    )
+  )
+})
+
+describe("Waterfall", () => {
+  it.each([
+    ["b", "ArrowUp", ["a"]],
+    ["b", "ArrowDown", ["c"]],
+    ["c", "Home", ["a"]],
+    ["a", "End", ["c"]],
+    ["a", "Home", ["a"]],
+    ["c", "End", ["c"]],
+    ["a", "ArrowUp", []],
+    ["c", "ArrowDown", []],
+    ["b", "x", []]
+  ])("from %s, %s selects %j", (from, key, expected) =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Waterfall, {
+            label: "Trace",
+            spans: ["a", "b", "c"].map((id, startMs) => ({
+              id,
+              label: id,
+              startMs,
+              durationMs: 1
+            }))
+          })
+          yield* play.keydown(
+            HtmlLocator.role("button", { name: `${from}, 1ms` }),
+            key
+          )
+          if (expected.length === 0) yield* play.expectIgnored()
+          expect(play.root.emitted.map(({ id }) => id)).toEqual(expected)
+        })
+      )
+    )
+  )
 })
 
 describe("formatDurationMs", () => {

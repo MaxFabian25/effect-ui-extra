@@ -64,6 +64,11 @@ describe("checkMarkup / auditMarkup DOM integrity gate", () => {
 
   it.each([
     [
+      "two ids in one attribute",
+      `<p id="a">A</p><p id="b">B</p><div role="group" aria-labelledby="a b"></div>`,
+      []
+    ],
+    [
       "an id after a quoted >",
       `<button aria-controls="p">x</button><div class="[&>svg]:size-4" id="p"></div>`,
       []
