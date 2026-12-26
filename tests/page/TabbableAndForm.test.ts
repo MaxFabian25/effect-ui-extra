@@ -89,7 +89,7 @@ describe("DOM tabbable walker and focus preservation", () => {
         "noGroup2"
       ])
 
-      // Tab stops once at a radio group, as in Chromium, and then leaves it
+      // As in Chromium: one stop per radio group, also from an unchecked button
       for (const [from, direction, to] of [
         ["player", "next", "a2"],
         ["a2", "next", "b1"],
@@ -98,7 +98,10 @@ describe("DOM tabbable walker and focus preservation", () => {
         ["otherForm", "prev", "b1"],
         ["b1", "prev", "a2"],
         ["b2", "prev", "a2"],
-        ["a3", "prev", "player"]
+        ["a1", "next", "a2"],
+        ["a1", "prev", "player"],
+        ["a3", "next", "b1"],
+        ["a3", "prev", "a2"]
       ] as const) {
         expect(
           findNextTabbable(root, document.getElementById(from), direction)?.id,

@@ -111,7 +111,7 @@ const isNamedRadio = (el: HTMLElement): el is HTMLInputElement =>
   el.getAttribute("type")?.toLowerCase() === "radio" &&
   Boolean(el.getAttribute("name"))
 
-/** Keeps the one radio button per group at which Tab stops. */
+/** Keeps `current` and the one radio button per group at which Tab stops. */
 const keepRadioStops = (
   sorted: ReadonlyArray<HTMLElement>,
   current: HTMLElement | null
@@ -122,10 +122,10 @@ const keepRadioStops = (
       .filter(isNamedRadio)
       .filter((radio) => radio.name === el.name && radio.form === el.form)
     const stop =
-      group.find((radio) => radio === current) ??
       group.find((radio) => radio.checked) ??
+      group.find((radio) => radio === current) ??
       group[0]
-    return stop === el
+    return el === stop || el === current
   })
 
 const sortTabbables = (root: ParentNode): ReadonlyArray<HTMLElement> => {
@@ -165,7 +165,8 @@ export const getTabbables = (root: ParentNode): ReadonlyArray<HTMLElement> =>
 
 /**
  * Finds the next or previous tabbable element relative to `current` inside
- * `root`. From any radio button it leaves the group, as Tab does.
+ * `root`. From a radio button it leaves the group, or stops first at the checked
+ * button of the group when that one lies ahead, as Tab does in Chromium.
  */
 export const findNextTabbable = (
   root: ParentNode,
