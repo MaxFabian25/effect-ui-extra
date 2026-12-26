@@ -10,6 +10,11 @@ import {
   makePageHistory,
   makePageObserver
 } from "../../src/page/index.js"
+import type {
+  ChangeSource,
+  ObservedChange,
+  PageHistoryService
+} from "../../src/page/index.js"
 
 describe("Transactional PageHistory staging and Observe marks", () => {
   it.effect(
@@ -81,6 +86,135 @@ describe("Transactional PageHistory staging and Observe marks", () => {
         expect(since.map((e) => e.ref)).toEqual(["title", "owner"])
         expect(marks.listMarks().length).toBe(1)
       })
+  )
+
+  const change = (
+    id: number,
+    ref: string,
+    previous: number,
+    value: number,
+    source: ChangeSource = "keyboard"
+  ): ObservedChange => ({
+    id,
+    ref,
+    label: ref,
+    key: "value",
+    previous,
+    value,
+    source,
+    reason: "edit",
+    committed: true,
+    redacted: false
+  })
+
+  it.effect.each<{
+    readonly name: string
+    readonly maxEntries?: number
+    readonly before: (
+      h: PageHistoryService
+    ) => ReadonlyArray<Effect.Effect<unknown>>
+    readonly after: (
+      h: PageHistoryService
+    ) => ReadonlyArray<Effect.Effect<unknown>>
+    readonly expected: ReadonlyArray<string>
+  }>([
+    {
+      name: "an edit after the oldest entry was dropped",
+      maxEntries: 2,
+      before: (h) => [
+        h.record(change(1, "a", 0, 1)),
+        h.record(change(2, "b", 0, 1))
+      ],
+      after: (h) => [h.record(change(3, "c", 0, 1))],
+      expected: ["c=1"]
+    },
+    {
+      name: "an edit that folds into a marked entry",
+      before: (h) => [h.record(change(1, "a", 0, 1))],
+      after: (h) => [h.record(change(2, "a", 1, 2))],
+      expected: ["a=2"]
+    },
+    {
+      name: "an edit that folds into a marked entry and keeps its id",
+      before: (h) => [h.record(change(1, "a", 0, 1))],
+      after: (h) => [h.record(change(1, "a", 1, 2))],
+      expected: ["a=2"]
+    },
+    {
+      name: "no edit that was made and undone since",
+      before: () => [],
+      after: (h) => [h.record(change(1, "a", 0, 1)), h.undo],
+      expected: []
+    },
+    {
+      name: "an edit after an undo past the mark",
+      before: (h) => [
+        h.record(change(1, "a", 0, 1)),
+        h.record(change(2, "b", 0, 1))
+      ],
+      after: (h) => [h.undo, h.record(change(3, "c", 0, 1))],
+      expected: ["c=1"]
+    },
+    {
+      name: "a change with a lower id than the marked entry",
+      before: (h) => [h.record(change(5, "a", 0, 1))],
+      after: (h) => [h.record(change(2, "b", 0, 1))],
+      expected: ["b=1"]
+    },
+    {
+      name: "a change that repeats a marked one with the same id",
+      before: (h) => [h.record(change(1, "a", 0, 1))],
+      after: (h) => [
+        h.checkpoint,
+        h.record(change(1, "a", 1, 0)),
+        h.checkpoint,
+        h.record(change(1, "a", 0, 1))
+      ],
+      expected: ["a=0", "a=1"]
+    },
+    {
+      name: "a marked edit that was undone and made again by hand",
+      before: (h) => [h.record(change(1, "a", 0, 1))],
+      after: (h) => [h.undo, h.record(change(2, "a", 0, 1))],
+      expected: ["a=1"]
+    },
+    {
+      name: "an edit that was undone at the mark and redone",
+      before: (h) => [h.record(change(1, "a", 0, 1)), h.undo],
+      after: (h) => [h.redo],
+      expected: ["a=1"]
+    },
+    {
+      name: "no marked edit whose previous value undoAgent corrected",
+      before: (h) => [
+        h.record(change(1, "a", 0, 1, "agent")),
+        h.record(change(2, "a", 1, 2))
+      ],
+      after: (h) => [h.undoAgent],
+      expected: []
+    },
+    {
+      name: "no change that undoAgent reverted since",
+      before: () => [],
+      after: (h) => [
+        h.record(change(1, "a", 0, 1, "agent")),
+        h.record(change(2, "a", 1, 2)),
+        h.undoAgent
+      ],
+      expected: ["a=2"]
+    }
+  ])("changesSince finds $name", ({ after, before, expected, maxEntries }) =>
+    Effect.gen(function* () {
+      const history = yield* makePageHistory(yield* makePageObserver, {
+        maxEntries
+      })
+      const marks = createMarkRegistry()
+      yield* Effect.all(before(history), { concurrency: 1, discard: true })
+      marks.mark("m", yield* history.snapshot)
+      yield* Effect.all(after(history), { concurrency: 1, discard: true })
+      const since = marks.changesSince("m", yield* history.snapshot)
+      expect(since.map((e) => `${e.ref}=${String(e.value)}`)).toEqual(expected)
+    })
   )
 })
 
