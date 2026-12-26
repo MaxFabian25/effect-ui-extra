@@ -244,7 +244,7 @@ const a11yAnnouncement = (state: A11yPanelState): string =>
         const rules = report.results
           .flatMap((row) => row.violations.map((v) => v.rule))
           .join(", ")
-        return `Live accessibility checks found ${report.totalViolations} violations: ${rules}.`
+        return `Live accessibility checks found ${report.totalViolations} ${report.totalViolations === 1 ? "violation" : "violations"}: ${rules}.`
       },
       Error: ({ message }) =>
         `Live accessibility checks failed to run: ${message}.`,
@@ -282,9 +282,9 @@ export const readUrlState = (
 
 const urlHistorySubscription = Subscription.make(
   "playground/url-history",
-  Stream.callback<typeof AppMessage.Type>((queue) =>
-    Effect.sync(() => {
-      if (typeof window === "undefined") return undefined
+  Stream.callback<typeof AppMessage.Type>(
+    Effect.fnUntraced(function* (queue) {
+      if (typeof window === "undefined") return
       const sync = () => {
         Queue.offerUnsafe(
           queue,
@@ -293,12 +293,17 @@ const urlHistorySubscription = Subscription.make(
           )
         )
       }
-      window.addEventListener("hashchange", sync)
-      window.addEventListener("popstate", sync)
-      return Effect.sync(() => {
-        window.removeEventListener("hashchange", sync)
-        window.removeEventListener("popstate", sync)
-      })
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          window.addEventListener("hashchange", sync)
+          window.addEventListener("popstate", sync)
+        }),
+        () =>
+          Effect.sync(() => {
+            window.removeEventListener("hashchange", sync)
+            window.removeEventListener("popstate", sync)
+          })
+      )
     })
   )
 )
@@ -535,7 +540,11 @@ export const App = Html.component({
   ],
   head: ({ model }) => [
     HtmlHead.htmlClass(model.mode === "dark" ? ["dark"] : []),
-    HtmlHead.htmlData("data-color-scheme", model.mode)
+    HtmlHead.htmlData("data-color-scheme", model.mode),
+    HtmlHead.meta({
+      name: "theme-color",
+      content: shadcnTheme(codeOf(model.spec))[model.mode].background
+    })
   ],
   view: (h, model) => {
     const spec = model.spec

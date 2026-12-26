@@ -54,9 +54,10 @@ export const readCode = (
   try {
     return { spec: decodePresetCode(trimmed), notice: null }
   } catch {
+    const characters = Array.from(trimmed)
     const excerpt =
-      trimmed.length > MAX_NOTICE_CODE_LENGTH
-        ? `${trimmed.slice(0, MAX_NOTICE_CODE_LENGTH)}…`
+      characters.length > MAX_NOTICE_CODE_LENGTH
+        ? `${characters.slice(0, MAX_NOTICE_CODE_LENGTH).join("")}…`
         : trimmed
     return {
       spec: DEFAULT_SPEC,
