@@ -76,10 +76,9 @@ jobs:
         working-directory: playground
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
           CHECKED_OUT_SHA="$(git rev-parse HEAD)"
-          LIVE_MAIN_SHA="$(gh api "repos/${GH_REPO}/git/ref/heads/main" --jq '.object.sha')"
+          LIVE_MAIN_SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
           test -n "$LIVE_MAIN_SHA"
           if [ "$CHECKED_OUT_SHA" = "$LIVE_MAIN_SHA" ]; then
             echo "Deploying $CHECKED_OUT_SHA."

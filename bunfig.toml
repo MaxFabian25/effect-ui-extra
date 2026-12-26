@@ -13,6 +13,5 @@ trailingComma = "none"
 ignorePatterns = [
   "AGENTS.md",
   "llms.txt",
-  "styles/effect-ui.css",
-  "tools/oxlint/anti-slop/**"
+  "styles/effect-ui.css"
 ]

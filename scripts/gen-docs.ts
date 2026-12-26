@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { basename, resolve } from "node:path"
 import { Schema } from "effect"
 
@@ -207,12 +207,9 @@ const targets: ReadonlyArray<{
 
 let stale = false
 for (const target of targets) {
-  let existing = ""
-  try {
-    existing = readFileSync(target.path, "utf8")
-  } catch {
-    existing = ""
-  }
+  const existing = existsSync(target.path)
+    ? readFileSync(target.path, "utf8")
+    : ""
   if (checkMode) {
     if (existing !== target.content) {
       console.error(

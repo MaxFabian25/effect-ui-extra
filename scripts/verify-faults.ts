@@ -14,6 +14,11 @@ class FaultCheckError extends Schema.TaggedError<
   message: Schema.String
 }) {}
 
+const toFault = (error: unknown) =>
+  new FaultCheckError({
+    message: error instanceof Error ? error.message : String(error)
+  })
+
 interface PlantCase {
   readonly id: string
   readonly targetFile: string
@@ -68,10 +73,7 @@ const runCmd = Effect.fn("runCmd")(function* (
         signal.removeEventListener("abort", onAbort)
       }
     },
-    catch: (error) =>
-      new FaultCheckError({
-        message: error instanceof Error ? error.message : String(error)
-      })
+    catch: toFault
   })
 })
 
@@ -99,10 +101,7 @@ const copyTree = Effect.fn("copyTree")(function* () {
         }
         return tmp
       },
-      catch: (error) =>
-        new FaultCheckError({
-          message: error instanceof Error ? error.message : String(error)
-        })
+      catch: toFault
     })
   )
 })
@@ -144,10 +143,7 @@ const main = Effect.gen(function* () {
       const target = path.join(dir, plant.targetFile)
       const original = yield* Effect.tryPromise({
         try: (signal) => fs.readFile(target, { encoding: "utf8", signal }),
-        catch: (error) =>
-          new FaultCheckError({
-            message: error instanceof Error ? error.message : String(error)
-          })
+        catch: toFault
       })
       if (!original.includes(plant.find)) {
         failures.push(`${plant.id}: NOT APPLIED`)
@@ -157,10 +153,7 @@ const main = Effect.gen(function* () {
       yield* Effect.tryPromise({
         try: (signal) =>
           fs.writeFile(target, mutated, { encoding: "utf8", signal }),
-        catch: (error) =>
-          new FaultCheckError({
-            message: error instanceof Error ? error.message : String(error)
-          })
+        catch: toFault
       })
       const res = yield* runCmd(
         [EFFECT_TSGO_BIN, "oxlint", "--type-aware", plant.targetFile],

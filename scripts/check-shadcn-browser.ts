@@ -279,7 +279,7 @@ for (const profile of ["srgb", "display-p3-d65"] as const) {
       const ratio = ratioFromRgb(fgPx, bgPx, weights)
       if (ratio - r.minRatio < worstMargin) {
         worstMargin = ratio - r.minRatio
-        worstDesc = `${r.preset} ${r.mode} ${r.name} ${ratio.toFixed(3)}:${1} (min ${r.minRatio})`
+        worstDesc = `${r.preset} ${r.mode} ${r.name} ${ratio.toFixed(3)}:1 (min ${r.minRatio})`
       }
       if (ratio < r.minRatio) {
         profileFails += 1
