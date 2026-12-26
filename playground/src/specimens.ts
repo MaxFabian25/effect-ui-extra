@@ -93,17 +93,13 @@ const FRAMEWORKS = [
 
 const MENUBAR_MENUS = ["File", "Edit", "View"] as const
 
-const EmptyMessage = UiSchema.TaggedEnum({
-  Noop: {}
-})
-
 export const ButtonSpecimen = Html.component({
   name: "SpecimenButton",
   model: Schema.Null,
-  message: EmptyMessage
+  message: Schema.Never
 }).make({
   init: () => null,
-  update: { Noop: () => null },
+  update: () => null,
   view: (h) =>
     h.div.class(SPECIMEN_CARD_CLASS).children(
       Button(h, {}).children("Primary"),
@@ -122,10 +118,10 @@ export const ButtonSpecimen = Html.component({
 export const BadgeSpecimen = Html.component({
   name: "SpecimenBadge",
   model: Schema.Null,
-  message: EmptyMessage
+  message: Schema.Never
 }).make({
   init: () => null,
-  update: { Noop: () => null },
+  update: () => null,
   view: (h) =>
     h.div
       .class(SPECIMEN_CARD_CLASS)
@@ -140,10 +136,10 @@ export const BadgeSpecimen = Html.component({
 export const CardSpecimen = Html.component({
   name: "SpecimenCard",
   model: Schema.Null,
-  message: EmptyMessage
+  message: Schema.Never
 }).make({
   init: () => null,
-  update: { Noop: () => null },
+  update: () => null,
   view: (h) =>
     h.div
       .class(SPECIMEN_BG_CLASS)
@@ -288,10 +284,10 @@ export const CleanRadioGroupSpecimen = Html.component({
 export const BrokenRadioGroupSpecimen = Html.component({
   name: "SpecimenBrokenRadioGroup",
   model: Schema.Null,
-  message: EmptyMessage
+  message: Schema.Never
 }).make({
   init: () => null,
-  update: { Noop: () => null },
+  update: () => null,
   view: (h) =>
     h.div
       .class(SPECIMEN_CARD_CLASS)

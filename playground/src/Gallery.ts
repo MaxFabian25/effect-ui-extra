@@ -1,5 +1,4 @@
 import { Match, Schema } from "effect"
-import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { cn } from "@/lib/utils"
 import { ComponentA11yResultSchema } from "./a11yTypes.ts"
@@ -24,50 +23,23 @@ import {
   ToastTriggerSpecimen
 } from "./specimens.ts"
 import type { SpecimenId, SpecimenMeta } from "./specimens.ts"
-
-const GalleryMessage = UiSchema.TaggedEnum({
-  Noop: {}
-})
+import { StatusIcon } from "./StatusIcon.ts"
 
 export const GalleryPropsSchema = Schema.Struct({
-  columns: Schema.String,
   plantedDefect: Schema.Boolean,
   a11yResults: Schema.NullOr(Schema.Array(ComponentA11yResultSchema)),
   a11yRunning: Schema.Boolean
 })
-export type GalleryProps = typeof GalleryPropsSchema.Type
 
 export const Gallery = Html.component({
   name: "Gallery",
   props: GalleryPropsSchema,
   model: Schema.Null,
-  message: GalleryMessage
+  message: Schema.Never
 }).make({
   init: () => null,
-  update: {
-    Noop: () => null
-  },
+  update: () => null,
   view: (h) => {
-    const badgeIcon = (pass: boolean) =>
-      h.svg
-        .attrs({
-          viewBox: "0 0 16 16",
-          width: "12",
-          height: "12",
-          fill: "none",
-          stroke: "currentColor",
-          "stroke-width": "1.75",
-          "stroke-linecap": "round",
-          "stroke-linejoin": "round",
-          "aria-hidden": "true"
-        })
-        .class("shrink-0")
-        .children(
-          pass
-            ? h.path.attr("d", "M3.5 8.5 6.5 11.5 12.5 4.5")
-            : h.path.attr("d", "M8 4.5v4M8 11.25h.01")
-        )
-
     const specimenBadge = (meta: SpecimenMeta) => {
       if (!meta.audited) return undefined
       const result = h.props.a11yResults?.find((entry) => entry.id === meta.id)
@@ -89,15 +61,13 @@ export const Gallery = Html.component({
             )
           )
           .children(
-            h.span.class("mt-0.5 shrink-0").children(badgeIcon(pass)),
+            h.span.class("mt-0.5 shrink-0").children(StatusIcon(h, pass, 12)),
             h.span
               .class("min-w-0 break-words")
               .children(
                 pass
                   ? "0 violations"
-                  : rules.length > 0
-                    ? `${count} ${count === 1 ? "violation" : "violations"} · ${rules}`
-                    : `${count} ${count === 1 ? "violation" : "violations"}`
+                  : `${count} ${count === 1 ? "violation" : "violations"} · ${rules}`
               )
           )
       }
@@ -178,29 +148,31 @@ export const Gallery = Html.component({
               .attr("id", `heading-${section.id}`)
               .class("text-foreground text-sm font-semibold tracking-[-0.01em]")
               .children(section.label),
-            h.div.class(h.props.columns).children(
-              GALLERY_SPECIMENS.filter(
-                (meta) => meta.section === section.id
-              ).map((meta) =>
-                h.figure
-                  .key(meta.id)
-                  .attr("data-specimen-id", meta.id)
-                  .class("flex min-w-0 flex-col gap-2")
-                  .children(
-                    h.figcaption
-                      .class(
-                        "flex flex-wrap items-center justify-between gap-2 text-xs"
-                      )
-                      .children(
-                        h.span
-                          .class("text-muted-foreground font-medium")
-                          .children(meta.label),
-                        specimenBadge(meta)
-                      ),
-                    renderSpecimen(meta.id)
-                  )
+            h.div
+              .class("@container grid gap-5 [&>*]:min-w-0 sm:grid-cols-2")
+              .children(
+                GALLERY_SPECIMENS.filter(
+                  (meta) => meta.section === section.id
+                ).map((meta) =>
+                  h.figure
+                    .key(meta.id)
+                    .attr("data-specimen-id", meta.id)
+                    .class("flex min-w-0 flex-col gap-2")
+                    .children(
+                      h.figcaption
+                        .class(
+                          "flex flex-wrap items-center justify-between gap-2 text-xs"
+                        )
+                        .children(
+                          h.span
+                            .class("text-muted-foreground font-medium")
+                            .children(meta.label),
+                          specimenBadge(meta)
+                        ),
+                      renderSpecimen(meta.id)
+                    )
+                )
               )
-            )
           )
       )
     )
