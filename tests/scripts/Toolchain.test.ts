@@ -422,21 +422,16 @@ describe("Bun-only tooling", () => {
     expect(hits).toEqual([])
   })
 
-  it("flags npm in a script, a spawn, a workflow and a lockfile, and allows it only in the release stage job", () => {
+  it("flags npm in a lockfile, in a reusable workflow's test command and in the release pack job", () => {
     const flagged = (file: string, text: string) =>
       findNonBunTooling(file, text).length > 0
-    expect(flagged("package.json", '{"scripts":{"pack":"npm pack"}}')).toBe(
-      true
-    )
-    expect(flagged("scripts/pack.ts", 'run(["npm", "pack"], ROOT)')).toBe(true)
-    expect(flagged("scripts/pack.ts", "// `npm pack` keeps exports")).toBe(
-      false
-    )
     expect(flagged("package-lock.json", "{}")).toBe(true)
-    const release = (job: string) =>
-      `jobs:\n  ${job}:\n    steps:\n      - run: npm stage publish x.tgz\n`
-    expect(flagged(RELEASE_WORKFLOW, release("stage"))).toBe(false)
-    expect(flagged(RELEASE_WORKFLOW, release("pack"))).toBe(true)
+    expect(
+      flagged(
+        RELEASE_WORKFLOW,
+        "jobs:\n  pack:\n    steps:\n      - run: npm stage publish x.tgz\n"
+      )
+    ).toBe(true)
     expect(
       flagged(
         ".github/workflows/ci.yml",

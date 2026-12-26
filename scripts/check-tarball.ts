@@ -24,7 +24,7 @@ const tar = (args: ReadonlyArray<string>): string => {
 }
 
 /** Every string leaf of an `exports` or `bin` value. */
-const targets = (value: unknown): ReadonlyArray<string> => {
+export const targets = (value: unknown): ReadonlyArray<string> => {
   if (typeof value === "string") return [value]
   if (typeof value === "object" && value !== null) {
     return Object.values(value).flatMap(targets)
