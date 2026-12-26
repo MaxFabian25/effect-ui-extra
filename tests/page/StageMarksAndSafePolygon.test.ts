@@ -209,9 +209,9 @@ describe("Transactional PageHistory staging and Observe marks", () => {
         maxEntries
       })
       const marks = createMarkRegistry()
-      yield* Effect.all(before(history), { discard: true })
+      yield* Effect.all(before(history), { concurrency: 1, discard: true })
       marks.mark("m", yield* history.snapshot)
-      yield* Effect.all(after(history), { discard: true })
+      yield* Effect.all(after(history), { concurrency: 1, discard: true })
       const since = marks.changesSince("m", yield* history.snapshot)
       expect(since.map((e) => `${e.ref}=${String(e.value)}`)).toEqual(expected)
     })
