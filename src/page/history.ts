@@ -22,6 +22,8 @@ export interface HistoryEntry {
   readonly reason: string
   readonly redacted: boolean
   readonly reverted: boolean
+  /** Entries with the same number are undone and redone together. */
+  readonly step: number
   readonly transactionKey?: string | undefined
 }
 
@@ -33,11 +35,26 @@ export interface HistorySnapshot {
   readonly canRedo: boolean
 }
 
+export interface HistoryChangeOutcome {
+  readonly entry: HistoryEntry
+  /**
+   * `"skipped-redacted"`: the entry or the current value of its field is a
+   * secret, so nothing was written. `"missing-target"`: no handler restored it.
+   */
+  readonly outcome: "applied" | "skipped-redacted" | "missing-target"
+}
+
 export interface HistoryActionResult {
+  /** At least one change of the step was written. */
   readonly applied: boolean
+  /** The first entry of `outcomes`. */
   readonly entry?: HistoryEntry | undefined
+  /** At least one change of the step was skipped because of a secret. */
   readonly skippedRedacted: boolean
+  /** At least one change of the step had no target. */
   readonly missingTarget: boolean
+  /** Every change of the step, in the order in which it was undone or redone. */
+  readonly outcomes: ReadonlyArray<HistoryChangeOutcome>
 }
 
 export interface UndoSourceResult {
@@ -54,7 +71,10 @@ export interface PageHistoryOptions {
    * `checkpoint()` is called. Defaults to `true`.
    */
   readonly coalesce?: boolean | undefined
-  /** Maximum number of entries retained. Defaults to `100`. */
+  /**
+   * Maximum number of entries retained. Defaults to `100`. Old undo steps are
+   * dropped whole, and the newest step is kept whole even when it is larger.
+   */
   readonly maxEntries?: number | undefined
   /** Restrict history recording to specific keys (e.g. `["value", "checked"]`). */
   readonly keys?: ReadonlyArray<string> | undefined
@@ -67,15 +87,22 @@ export interface PageHistoryService {
   readonly record: (change: ObservedChange) => Effect.Effect<void>
   /** Starts a fresh undo group so the next edit will not coalesce into the previous entry. */
   readonly checkpoint: Effect.Effect<void>
-  /** Steps back one non-reverted entry and restores its `previous` value (never restoring redacted values). */
+  /**
+   * Steps back one edit, or a whole transaction: neighbouring entries with one
+   * `transactionKey` and no `checkpoint` between them. Changes without a target
+   * are left out, and the rest of the transaction still goes back. Never writes a
+   * redacted value, and never writes over a secret that still stands in a field.
+   */
   readonly undo: Effect.Effect<HistoryActionResult>
-  /** Re-applies the next undone entry forward, skipping entries that `undoSource` reverted. */
+  /** Re-applies what the last `undo` took back, by the same rules, skipping entries that `undoSource` reverted. */
   readonly redo: Effect.Effect<HistoryActionResult>
   /**
    * Reverts every non-reverted entry made by `source` in reverse chronological
    * order, leaving edits by other sources intact and never writing redacted values.
    * A field that another source edited later keeps that later value, and undoing
-   * the later edit then restores the value from before the reverted one.
+   * the later edit then restores the value from before the reverted one. This
+   * holds for each field of a transaction on its own. A secret from another
+   * source stays too, also after `undo` skipped it.
    */
   readonly undoSource: (source: ChangeSource) => Effect.Effect<UndoSourceResult>
   /** Convenience wrapper for `undoSource("agent")`: rolls back every AI agent change. */
@@ -87,6 +114,9 @@ export class PageHistory extends Context.Service<
   PageHistory,
   PageHistoryService
 >()("effect-ui-extra/page/history/PageHistory") {}
+
+const fieldOf = (change: { readonly ref: string; readonly key: string }) =>
+  `${change.ref}::${change.key}`
 
 export const makePageHistory = (
   observer: PageObserverService,
@@ -101,7 +131,28 @@ export const makePageHistory = (
     let entries: Array<HistoryEntry> = []
     let cursor = 0
     let sealed = false
+    let step = 0
+    let openTransaction: string | undefined
+    // Fields whose current value is a secret, with the source that wrote it.
+    // History holds no copy of a secret, so writing over one would lose it.
+    const standingSecrets = new Map<string, ChangeSource>()
     const pubsub = yield* PubSub.unbounded<HistorySnapshot>()
+
+    const seal = () => {
+      sealed = true
+      openTransaction = undefined
+    }
+
+    const dropOldSteps = () => {
+      const excess = entries.length - maxEntries
+      if (excess <= 0) return
+      const newest = entries[entries.length - 1]?.step
+      const start = entries.findIndex(
+        (e, i) =>
+          e.step === newest || (i >= excess && e.step !== entries[i - 1]?.step)
+      )
+      entries = entries.slice(start)
+    }
 
     const getSnapshot = (): HistorySnapshot => {
       const canUndo = entries.slice(0, cursor).some((e) => !e.reverted)
@@ -122,6 +173,21 @@ export const makePageHistory = (
         if (!change.committed) return
         if (change.source === "history") return
         if (allowedKeys !== undefined && !allowedKeys.has(change.key)) return
+        if (maxEntries <= 0) return
+
+        if (change.redacted) {
+          standingSecrets.set(fieldOf(change), change.source)
+        } else {
+          standingSecrets.delete(fieldOf(change))
+        }
+
+        if (
+          change.transactionKey === undefined ||
+          change.transactionKey !== openTransaction
+        ) {
+          step++
+          openTransaction = change.transactionKey
+        }
 
         // Drop redo branch on new edit after seeking back
         if (cursor < entries.length) {
@@ -167,13 +233,12 @@ export const makePageHistory = (
             reason: change.reason,
             redacted: change.redacted,
             reverted: false,
+            step,
             ...(change.transactionKey !== undefined
               ? { transactionKey: change.transactionKey }
               : {})
           })
-          if (entries.length > maxEntries) {
-            entries = entries.slice(entries.length - maxEntries)
-          }
+          dropOldSteps()
         }
 
         cursor = entries.length
@@ -183,108 +248,72 @@ export const makePageHistory = (
     // Synchronously attach to observer commits for the lifetime of this Scope (race-free)
     yield* observer.onCommit(record)
 
-    const undo: Effect.Effect<HistoryActionResult> = Effect.gen(function* () {
-      let idx = cursor - 1
-      while (idx >= 0 && entries[idx]?.reverted === true) {
-        idx--
-      }
-      const entry = idx >= 0 ? entries[idx] : undefined
-      if (entry === undefined) {
-        return {
-          applied: false,
-          skippedRedacted: false,
-          missingTarget: false
+    const move = (
+      changes: ReadonlyArray<HistoryEntry>,
+      reason: "undo" | "redo"
+    ): Effect.Effect<HistoryActionResult> =>
+      Effect.gen(function* () {
+        const outcomes: Array<HistoryChangeOutcome> = []
+        for (const entry of changes) {
+          if (entry.redacted || standingSecrets.has(fieldOf(entry))) {
+            outcomes.push({ entry, outcome: "skipped-redacted" })
+            continue
+          }
+          const [from, to] =
+            reason === "undo"
+              ? [entry.value, entry.previous]
+              : [entry.previous, entry.value]
+          const ok = yield* observer.restoreTarget(
+            entry.ref,
+            entry.key,
+            to,
+            reason
+          )
+          outcomes.push({ entry, outcome: ok ? "applied" : "missing-target" })
+          if (ok) {
+            yield* observer.commit({
+              ref: entry.ref,
+              label: entry.label,
+              key: entry.key,
+              previous: from,
+              value: to,
+              source: "history",
+              reason
+            })
+          }
         }
-      }
-      cursor = idx
-      sealed = true
-
-      if (entry.redacted) {
-        yield* notify()
+        if (changes.length > 0) yield* notify()
+        const has = (outcome: HistoryChangeOutcome["outcome"]) =>
+          outcomes.some((o) => o.outcome === outcome)
         return {
-          applied: false,
-          entry,
-          skippedRedacted: true,
-          missingTarget: false
+          applied: has("applied"),
+          ...(changes[0] !== undefined ? { entry: changes[0] } : {}),
+          skippedRedacted: has("skipped-redacted"),
+          missingTarget: has("missing-target"),
+          outcomes
         }
-      }
+      })
 
-      const ok = yield* observer.restoreTarget(
-        entry.ref,
-        entry.key,
-        entry.previous,
-        "undo"
-      )
-      if (ok) {
-        yield* observer.commit({
-          ref: entry.ref,
-          label: entry.label,
-          key: entry.key,
-          previous: entry.value,
-          value: entry.previous,
-          source: "history",
-          reason: "undo"
-        })
+    const undo: Effect.Effect<HistoryActionResult> = Effect.suspend(() => {
+      const active = entries.slice(0, cursor).filter((e) => !e.reverted)
+      const last = active[active.length - 1]
+      const changes = active.filter((e) => e.step === last?.step)
+      if (changes[0] !== undefined) {
+        cursor = entries.indexOf(changes[0])
+        seal()
       }
-      yield* notify()
-      return {
-        applied: ok,
-        entry,
-        skippedRedacted: false,
-        missingTarget: !ok
-      }
+      return move(changes.reverse(), "undo")
     })
 
-    const redo: Effect.Effect<HistoryActionResult> = Effect.gen(function* () {
-      let idx = cursor
-      while (entries[idx]?.reverted === true) {
-        idx++
+    const redo: Effect.Effect<HistoryActionResult> = Effect.suspend(() => {
+      const undone = entries.slice(cursor).filter((e) => !e.reverted)
+      const changes = undone.filter((e) => e.step === undone[0]?.step)
+      const last = changes[changes.length - 1]
+      if (last !== undefined) {
+        cursor = entries.indexOf(last) + 1
+        seal()
       }
-      const entry = entries[idx]
-      if (entry === undefined) {
-        return {
-          applied: false,
-          skippedRedacted: false,
-          missingTarget: false
-        }
-      }
-      cursor = idx + 1
-      sealed = true
-
-      if (entry.redacted) {
-        yield* notify()
-        return {
-          applied: false,
-          entry,
-          skippedRedacted: true,
-          missingTarget: false
-        }
-      }
-
-      const ok = yield* observer.restoreTarget(
-        entry.ref,
-        entry.key,
-        entry.value,
-        "redo"
-      )
-      if (ok) {
-        yield* observer.commit({
-          ref: entry.ref,
-          label: entry.label,
-          key: entry.key,
-          previous: entry.previous,
-          value: entry.value,
-          source: "history",
-          reason: "redo"
-        })
-      }
-      yield* notify()
-      return {
-        applied: ok,
-        entry,
-        skippedRedacted: false,
-        missingTarget: !ok
-      }
+      return move(changes, "redo")
     })
 
     const undoSource = (
@@ -294,6 +323,11 @@ export const makePageHistory = (
         let revertedCount = 0
         const skippedRedacted: Array<HistoryEntry> = []
         const missingTargets: Array<HistoryEntry> = []
+
+        // The source's own secrets protect nothing from its rollback.
+        for (const [field, by] of standingSecrets) {
+          if (by === source) standingSecrets.delete(field)
+        }
 
         for (let i = cursor - 1; i >= 0; i--) {
           const entry = entries[i]
@@ -318,7 +352,8 @@ export const makePageHistory = (
           const nextIdx = findNext()
           const next = entries[nextIdx]
           const replaced =
-            next !== undefined && nextIdx < cursor && next.source !== source
+            standingSecrets.has(fieldOf(entry)) ||
+            (next !== undefined && nextIdx < cursor && next.source !== source)
 
           const ok =
             replaced ||
@@ -355,7 +390,7 @@ export const makePageHistory = (
           }
         }
 
-        sealed = true
+        seal()
         yield* notify()
         return {
           source,
@@ -369,9 +404,7 @@ export const makePageHistory = (
       snapshot: Effect.sync(getSnapshot),
       changes: Stream.fromPubSub(pubsub),
       record,
-      checkpoint: Effect.sync(() => {
-        sealed = true
-      }),
+      checkpoint: Effect.sync(seal),
       undo,
       redo,
       undoSource,

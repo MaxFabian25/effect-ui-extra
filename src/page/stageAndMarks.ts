@@ -13,7 +13,8 @@ export interface HistoryStage {
   readonly pending: () => ReadonlyArray<ObservedChange>
   /**
    * Atomically flushes staged changes into `history` under one shared
-   * `transactionKey` bounded by checkpoints so a single undo reverts the batch.
+   * `transactionKey` bounded by checkpoints, so that one undo reverts the batch
+   * and one redo brings it back.
    */
   readonly commit: (
     history: PageHistoryService,

@@ -88,6 +88,63 @@ describe("Transactional PageHistory staging and Observe marks", () => {
       })
   )
 
+  it.effect("one undo and one redo move each committed batch", () =>
+    Effect.gen(function* () {
+      const observer = yield* makePageObserver
+      const history = yield* makePageHistory(observer)
+      const state: Record<string, unknown> = { title: "Q4", owner: "Max" }
+      for (const ref of ["title", "owner"]) {
+        yield* observer.registerTarget(ref, (_key, value) =>
+          Effect.sync(() => {
+            state[ref] = value
+            return true
+          })
+        )
+      }
+      const edit = {
+        label: "Field",
+        key: "value",
+        source: "agent",
+        reason: "edit",
+        committed: true,
+        redacted: false
+      } as const
+      // Both stages use the default key, so only the checkpoints separate them.
+      const first = createHistoryStage()
+      first.stage({
+        ...edit,
+        id: 1,
+        ref: "title",
+        previous: "Untitled",
+        value: "Q3"
+      })
+      first.stage({
+        ...edit,
+        id: 2,
+        ref: "owner",
+        previous: "None",
+        value: "Max"
+      })
+      yield* first.commit(history)
+      const second = createHistoryStage()
+      second.stage({
+        ...edit,
+        id: 3,
+        ref: "title",
+        previous: "Q3",
+        value: "Q4"
+      })
+      yield* second.commit(history)
+
+      yield* history.undo
+      expect(state).toEqual({ title: "Q3", owner: "Max" })
+      yield* history.undo
+      expect(state).toEqual({ title: "Untitled", owner: "None" })
+      yield* history.redo
+      expect(state).toEqual({ title: "Q3", owner: "Max" })
+    })
+  )
+
   const change = (
     id: number,
     ref: string,

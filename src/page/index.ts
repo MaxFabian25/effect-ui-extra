@@ -82,6 +82,7 @@ export {
 
 export {
   type HistoryActionResult,
+  type HistoryChangeOutcome,
   type HistoryEntry,
   type HistorySnapshot,
   makePageHistory,
