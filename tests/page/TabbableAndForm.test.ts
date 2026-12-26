@@ -1,6 +1,6 @@
-import { describe, expect, test } from "vite-plus/test"
+import { describe, expect, it, test } from "@effect/vitest"
 import * as Data from "effect/Data"
-import { GlobalWindow } from "happy-dom"
+import * as Effect from "effect/Effect"
 import {
   findNextTabbable,
   firstInvalidFieldName,
@@ -11,24 +11,17 @@ import {
   reduceFormValidation
 } from "../../src/page/index.js"
 import type { FormValidationEvent } from "../../src/page/index.js"
+import { elementById, installHappyDom } from "./installHappyDom.js"
 
 const FormEv = Data.taggedEnum<FormValidationEvent>()
 
 describe("DOM tabbable walker and focus preservation", () => {
-  test("orders positive tabindex before DOM order, skips hidden/disabled/inert, and wraps", async () => {
-    const win = new GlobalWindow({ url: "http://localhost/" })
-    const keys = ["document", "Element", "HTMLElement", "Node"] as const
-    const saved = new Map<string, PropertyDescriptor | undefined>()
-    for (const key of keys) {
-      saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key))
-      Object.defineProperty(globalThis, key, {
-        configurable: true,
-        writable: true,
-        value: Reflect.get(win, key)
-      })
-    }
-    try {
-      document.body.innerHTML = `
+  it.effect(
+    "orders positive tabindex before DOM order, skips hidden/disabled/inert, and wraps",
+    () =>
+      Effect.gen(function* () {
+        yield* installHappyDom("document", "Element", "HTMLElement", "Node")
+        document.body.innerHTML = `
         <style>.css-hidden { display: none; } .vis-collapse { visibility: collapse; }</style>
         <div id="root">
           <button id="b0">Zero</button>
@@ -69,76 +62,66 @@ describe("DOM tabbable walker and focus preservation", () => {
           <input id="noGroup2" type="radio" />
         </div>
       `
-      const root = document.getElementById("root")
-      if (root === null) throw new Error("Expected #root")
-      const list = getTabbables(root)
-      expect(list.map((e) => e.id)).toEqual([
-        "bPos",
-        "b0",
-        "legendBtn",
-        "closedSum",
-        "openSum",
-        "openBodyBtn",
-        "link",
-        "visBackBtn",
-        "player",
-        "a2",
-        "b1",
-        "otherForm",
-        "noGroup1",
-        "noGroup2"
-      ])
+        const root = yield* elementById("root")
+        const list = getTabbables(root)
+        expect(list.map((e) => e.id)).toEqual([
+          "bPos",
+          "b0",
+          "legendBtn",
+          "closedSum",
+          "openSum",
+          "openBodyBtn",
+          "link",
+          "visBackBtn",
+          "player",
+          "a2",
+          "b1",
+          "otherForm",
+          "noGroup1",
+          "noGroup2"
+        ])
 
-      // As in Chromium: one stop per radio group, also from an unchecked button
-      for (const [from, direction, to] of [
-        ["player", "next", "a2"],
-        ["a2", "next", "b1"],
-        ["b1", "next", "otherForm"],
-        ["b2", "next", "otherForm"],
-        ["otherForm", "prev", "b1"],
-        ["b1", "prev", "a2"],
-        ["b2", "prev", "a2"],
-        ["a1", "next", "a2"],
-        ["a1", "prev", "player"],
-        ["a3", "next", "b1"],
-        ["a3", "prev", "a2"]
-      ] as const) {
-        expect(
-          findNextTabbable(root, document.getElementById(from), direction)?.id,
-          `${direction} from ${from}`
-        ).toBe(to)
-      }
-
-      const lastTabbable = list[list.length - 1] ?? null
-      const wrapped = findNextTabbable(root, lastTabbable, "next", {
-        wrap: true
-      })
-      expect(wrapped?.id).toBe("bPos")
-
-      // Preserve focus when a DOM node moves in the tree
-      const b0 = document.getElementById("b0")
-      if (b0 === null) throw new Error("Expected #b0")
-      b0.focus()
-      const restored = preserveFocusAcrossUpdate(
-        document,
-        () => {
-          root.appendChild(b0)
-        },
-        () => document.getElementById("b0")
-      )
-      expect(typeof restored).toBe("boolean")
-      expect(document.activeElement?.id).toBe("b0")
-    } finally {
-      for (const [key, desc] of saved) {
-        if (desc === undefined) {
-          Reflect.deleteProperty(globalThis, key)
-        } else {
-          Object.defineProperty(globalThis, key, desc)
+        // As in Chromium: one stop per radio group, also from an unchecked button
+        for (const [from, direction, to] of [
+          ["player", "next", "a2"],
+          ["a2", "next", "b1"],
+          ["b1", "next", "otherForm"],
+          ["b2", "next", "otherForm"],
+          ["otherForm", "prev", "b1"],
+          ["b1", "prev", "a2"],
+          ["b2", "prev", "a2"],
+          ["a1", "next", "a2"],
+          ["a1", "prev", "player"],
+          ["a3", "next", "b1"],
+          ["a3", "prev", "a2"]
+        ] as const) {
+          expect(
+            findNextTabbable(root, document.getElementById(from), direction)
+              ?.id,
+            `${direction} from ${from}`
+          ).toBe(to)
         }
-      }
-      await win.happyDOM.close()
-    }
-  })
+
+        const lastTabbable = list[list.length - 1] ?? null
+        const wrapped = findNextTabbable(root, lastTabbable, "next", {
+          wrap: true
+        })
+        expect(wrapped?.id).toBe("bPos")
+
+        // Preserve focus when a DOM node moves in the tree
+        const b0 = yield* elementById("b0")
+        b0.focus()
+        const restored = preserveFocusAcrossUpdate(
+          document,
+          () => {
+            root.appendChild(b0)
+          },
+          () => document.getElementById("b0")
+        )
+        expect(restored).toBe(true)
+        expect(document.activeElement?.id).toBe("b0")
+      })
+  )
 })
 
 describe("Form validationMode and server-error focus routing", () => {

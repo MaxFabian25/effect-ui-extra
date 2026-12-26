@@ -1,8 +1,8 @@
 import { Html } from "effect/ui/html"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Exit, Logger, Schema } from "effect"
-import { GlobalWindow } from "happy-dom"
 import { auditServer, checkServer } from "../../src/page/index.js"
+import { installHappyDom } from "./installHappyDom.js"
 
 const CleanComponent = Html.component({
   name: "CleanComponent",
@@ -92,10 +92,25 @@ const FormatsGivenDate = Html.component({
 }).make({
   init: () => {
     const date = new Date(0)
-    return date instanceof Date ? date.toISOString() : "not a Date"
+    return date instanceof Date && date.constructor === Date
+      ? date.toISOString()
+      : "not a Date"
   },
   update: ($) => $.model,
   view: (h, iso) => h.time(iso)
+})
+
+// `Schema.Any` lets a value into the state that JSON can't hold.
+const AnyState: Schema.Codec<unknown> = Schema.Any
+
+const HoldsBigInt = Html.component({
+  name: "HoldsBigInt",
+  model: AnyState,
+  message: Schema.Never
+}).make({
+  init: () => 1n,
+  update: ($) => $.model,
+  view: (h) => h.div("ok")
 })
 
 const fail = (where: string): never => {
@@ -137,31 +152,13 @@ describe("checkServer SSR purity guard (clean baseline + 6 planted SSR faults)",
     "passes clean component and restores pre-existing happy-dom globals untouched",
     () =>
       Effect.gen(function* () {
-        const win = new GlobalWindow({ url: "http://localhost/" })
-        const origWindowDesc = Object.getOwnPropertyDescriptor(
-          globalThis,
-          "window"
-        )
-        Object.defineProperty(globalThis, "window", {
-          configurable: true,
-          writable: true,
-          value: win
+        const win = yield* installHappyDom("window")
+        const rendered = yield* checkServer(CleanComponent, {
+          greeting: "Hello SSR"
         })
-        try {
-          const rendered = yield* checkServer(CleanComponent, {
-            greeting: "Hello SSR"
-          })
-          expect(rendered.html).toContain("Hello SSR")
-          // Global window is restored after checkServer finishes
-          expect<unknown>(globalThis.window).toBe(win)
-        } finally {
-          yield* Effect.promise(() => win.happyDOM.close())
-          if (origWindowDesc === undefined) {
-            Reflect.deleteProperty(globalThis, "window")
-          } else {
-            Object.defineProperty(globalThis, "window", origWindowDesc)
-          }
-        }
+        expect(rendered.html).toContain("Hello SSR")
+        // Global window is restored after checkServer finishes
+        expect<unknown>(globalThis.window).toBe(win)
       })
   )
 
@@ -218,6 +215,13 @@ describe("checkServer SSR purity guard (clean baseline + 6 planted SSR faults)",
     })
   )
 
+  it.effect("fails for state that JSON can't hold", () =>
+    Effect.gen(function* () {
+      const exit = yield* Effect.exit(checkServer(HoldsBigInt, {}))
+      expect(Exit.isFailure(exit)).toBe(true)
+    })
+  )
+
   it.effect.each([
     { component: ThrowsInInit, path: "/ThrowsInInit", where: "init" },
     { component: ThrowsInView, path: "/ThrowsInView", where: "view" }
@@ -245,7 +249,14 @@ describe("checkServer SSR purity guard (clean baseline + 6 planted SSR faults)",
 
   it.live("audits components one after another and restores the globals", () =>
     Effect.gen(function* () {
-      const before = [Date, Date.now, Math.random, "window" in globalThis]
+      const readGlobals = () => [
+        Date,
+        Date.now,
+        Date.prototype.constructor,
+        Math.random,
+        "window" in globalThis
+      ]
+      const before = readGlobals()
       const [first, second, impure] = yield* Effect.all(
         [
           auditServer(CleanComponent, { greeting: "one" }),
@@ -257,9 +268,7 @@ describe("checkServer SSR purity guard (clean baseline + 6 planted SSR faults)",
       expect(first.violations).toEqual([])
       expect(second.violations).toEqual([])
       expect(impure.violations.map((v) => v.symbol)).toEqual(["new Date"])
-      expect([Date, Date.now, Math.random, "window" in globalThis]).toEqual(
-        before
-      )
+      expect(readGlobals()).toEqual(before)
     })
   )
 })

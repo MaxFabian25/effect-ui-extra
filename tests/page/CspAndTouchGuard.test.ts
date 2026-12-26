@@ -1,7 +1,6 @@
 import { describe, expect, it, test } from "@effect/vitest"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
-import { GlobalWindow } from "happy-dom"
 import {
   bindIosModalTouchGuard,
   ColorScheme,
@@ -16,6 +15,7 @@ import {
   resolveInteractiveTapTarget
 } from "../../src/page/index.js"
 import type { IosTouchGuardEvent } from "../../src/page/index.js"
+import { elementById, installHappyDom } from "./installHappyDom.js"
 
 const TouchEv = Data.taggedEnum<IosTouchGuardEvent>()
 
@@ -121,84 +121,65 @@ describe("iOS modal touch jitter guard", () => {
     expect(d.synthesizeClick).toBe(false)
   })
 
-  test("resolves nested icon inside button within modal root and cleans up listeners", async () => {
-    const win = new GlobalWindow({ url: "http://localhost/" })
-    const keys = ["document", "Element", "HTMLElement", "Node"] as const
-    const saved = new Map<string, PropertyDescriptor | undefined>()
-    for (const key of keys) {
-      saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key))
-      Object.defineProperty(globalThis, key, {
-        configurable: true,
-        writable: true,
-        value: Reflect.get(win, key)
-      })
-    }
-    try {
-      document.body.innerHTML = `<div id="modal"><button id="btn"><span id="icon">×</span></button><button id="dis" disabled><span id="disIcon">×</span></button><div id="ariaDis" role="button" aria-disabled="true"><span id="ariaDisIcon">×</span></div><div id="plain">Text</div></div><button id="outside">Out</button>`
-      const modal = document.getElementById("modal")
-      const btn = document.getElementById("btn")
-      const icon = document.getElementById("icon")
-      const disIcon = document.getElementById("disIcon")
-      const ariaDisIcon = document.getElementById("ariaDisIcon")
-      const plain = document.getElementById("plain")
-      const outside = document.getElementById("outside")
-      if (
-        modal === null ||
-        btn === null ||
-        icon === null ||
-        disIcon === null ||
-        ariaDisIcon === null ||
-        plain === null ||
-        outside === null
-      ) {
-        throw new Error("Expected modal DOM elements")
-      }
+  it.effect(
+    "resolves nested icon inside button within modal root and cleans up listeners",
+    () =>
+      Effect.gen(function* () {
+        const win = yield* installHappyDom(
+          "document",
+          "Element",
+          "HTMLElement",
+          "Node"
+        )
+        document.body.innerHTML = `<div id="modal"><button id="btn"><span id="icon">×</span></button><button id="dis" disabled><span id="disIcon">×</span></button><div id="ariaDis" role="button" aria-disabled="true"><span id="ariaDisIcon">×</span></div><div id="plain">Text</div></div><button id="outside">Out</button>`
+        const modal = yield* elementById("modal")
+        const btn = yield* elementById("btn")
+        const icon = yield* elementById("icon")
+        const disIcon = yield* elementById("disIcon")
+        const ariaDisIcon = yield* elementById("ariaDisIcon")
+        const plain = yield* elementById("plain")
+        const outside = yield* elementById("outside")
 
-      expect(resolveInteractiveTapTarget(icon, modal)).toBe(btn)
-      expect(resolveInteractiveTapTarget(disIcon, modal)).toBeNull()
-      expect(resolveInteractiveTapTarget(ariaDisIcon, modal)).toBeNull()
-      expect(resolveInteractiveTapTarget(outside, modal)).toBeNull()
+        expect(resolveInteractiveTapTarget(icon, modal)).toBe(btn)
+        expect(resolveInteractiveTapTarget(disIcon, modal)).toBeNull()
+        expect(resolveInteractiveTapTarget(ariaDisIcon, modal)).toBeNull()
+        expect(resolveInteractiveTapTarget(outside, modal)).toBeNull()
 
-      const unbind = bindIosModalTouchGuard(modal)
-      expect(typeof unbind).toBe("function")
-
-      // A wobbling tap, followed by the click that the browser itself sends.
-      const clicksOfWobblingTap = (target: HTMLElement): number => {
-        let clicks = 0
-        const count = () => {
-          clicks++
-        }
-        const touch = (type: string, clientX: number) =>
-          Object.assign(new win.Event(type, { bubbles: true }), {
-            touches: type === "touchend" ? [] : [{ clientX, clientY: 0 }]
-          })
-        target.addEventListener("click", count)
-        for (const event of [
-          touch("touchstart", 0),
-          touch("touchmove", 3),
-          touch("touchend", 3),
-          new win.MouseEvent("click", { bubbles: true, cancelable: true })
-        ]) {
-          if (event.type === "click") {
-            Object.defineProperty(event, "isTrusted", { value: true })
+        // A wobbling tap, followed by the click that the browser itself sends.
+        const clicksOfWobblingTap = (target: HTMLElement): number => {
+          let clicks = 0
+          const count = () => {
+            clicks++
           }
-          Reflect.apply(Reflect.get(target, "dispatchEvent"), target, [event])
+          const touch = (type: string, clientX: number) =>
+            Object.assign(new win.Event(type, { bubbles: true }), {
+              touches: type === "touchend" ? [] : [{ clientX, clientY: 0 }]
+            })
+          target.addEventListener("click", count)
+          for (const event of [
+            touch("touchstart", 0),
+            touch("touchmove", 3),
+            touch("touchend", 3),
+            new win.MouseEvent("click", { bubbles: true, cancelable: true })
+          ]) {
+            if (event.type === "click") {
+              Object.defineProperty(event, "isTrusted", { value: true })
+            }
+            Reflect.apply(Reflect.get(target, "dispatchEvent"), target, [event])
+          }
+          target.removeEventListener("click", count)
+          return clicks
         }
-        target.removeEventListener("click", count)
-        return clicks
-      }
-      expect(clicksOfWobblingTap(plain)).toBe(1)
-      expect(clicksOfWobblingTap(btn)).toBe(1)
-      unbind()
-    } finally {
-      for (const [key, desc] of saved) {
-        if (desc === undefined) {
-          Reflect.deleteProperty(globalThis, key)
-        } else {
-          Object.defineProperty(globalThis, key, desc)
-        }
-      }
-      await win.happyDOM.close()
-    }
-  })
+        const unbind = bindIosModalTouchGuard(modal)
+        expect(clicksOfWobblingTap(plain)).toBe(1)
+        expect(clicksOfWobblingTap(btn)).toBe(1)
+
+        // A click listener that stays would still drop the browser's click
+        unbind()
+        expect(clicksOfWobblingTap(btn)).toBe(1)
+        // Touch listeners that stay would add a click of their own
+        bindIosModalTouchGuard(modal, { dedupeWindowMs: 0 })()
+        expect(clicksOfWobblingTap(btn)).toBe(1)
+      })
+  )
 })

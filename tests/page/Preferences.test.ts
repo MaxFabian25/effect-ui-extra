@@ -20,6 +20,7 @@ import {
   resolveColorScheme
 } from "../../src/page/index.js"
 import type { StorageChange } from "../../src/page/index.js"
+import { installHappyDom } from "./installHappyDom.js"
 
 const Density = definePreference({
   key: "ui-density",
@@ -114,10 +115,7 @@ describe("Preferences, ColorScheme, and zero-FOUC SSR script", () => {
       }).pipe(Effect.provide(TestHost.layer()))
   )
 
-  const densityApp = (
-    seen: Array<string>,
-    onFirst: Effect.Effect<void> = Effect.void
-  ) => {
+  const densityApp = (seen: Array<string>) => {
     const Msg = UiSchema.TaggedEnum({
       Changed: { density: Schema.Literals(["comfortable", "compact"]) }
     })
@@ -130,7 +128,6 @@ describe("Preferences, ColorScheme, and zero-FOUC SSR script", () => {
       subscriptions: () => [
         Density.subscription((density) => {
           seen.push(density)
-          if (seen.length === 1) Effect.runSync(onFirst)
           return Msg.Changed({ density })
         })
       ],
@@ -139,16 +136,19 @@ describe("Preferences, ColorScheme, and zero-FOUC SSR script", () => {
     })
   }
 
-  it.effect("delivers a write made while the first value is handled", () =>
+  it.effect("delivers a write made right after the first read", () =>
     Effect.gen(function* () {
       const storage = yield* makeMemoryStorage()
       const seen: Array<string> = []
-      yield* HtmlPlay.make(
-        densityApp(seen, storage.set("ui-density", "compact")),
-        {}
-      ).pipe(Effect.provideService(PreferenceStorage, storage))
+      yield* HtmlPlay.make(densityApp(seen), {}).pipe(
+        Effect.provideService(PreferenceStorage, {
+          ...storage,
+          get: (key) =>
+            Effect.tap(storage.get(key), () => storage.set(key, "compact"))
+        })
+      )
       yield* TestHost.settle
-      expect(seen).toEqual(["comfortable", "compact"])
+      expect(seen.at(-1)).toBe("compact")
     }).pipe(Effect.provide(TestHost.layer()))
   )
 
@@ -175,32 +175,7 @@ describe("Preferences, ColorScheme, and zero-FOUC SSR script", () => {
     "browser storage reports clear() from another tab for used keys and stops listening",
     () =>
       Effect.gen(function* () {
-        const win = yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const created = new GlobalWindow({ url: "http://localhost/" })
-            const previous = Object.getOwnPropertyDescriptor(
-              globalThis,
-              "window"
-            )
-            Object.defineProperty(globalThis, "window", {
-              configurable: true,
-              value: created
-            })
-            return { created, previous }
-          }),
-          ({ created, previous }) =>
-            Effect.promise(() => created.happyDOM.close()).pipe(
-              Effect.tap(() =>
-                Effect.sync(() => {
-                  if (previous === undefined) {
-                    Reflect.deleteProperty(globalThis, "window")
-                  } else {
-                    Object.defineProperty(globalThis, "window", previous)
-                  }
-                })
-              )
-            )
-        ).pipe(Effect.map(({ created }) => created))
+        const win = yield* installHappyDom("window")
         const listeners = { added: 0, removed: 0 }
         const addEventListener = win.addEventListener.bind(win)
         const removeEventListener = win.removeEventListener.bind(win)

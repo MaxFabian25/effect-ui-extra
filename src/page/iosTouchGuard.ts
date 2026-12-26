@@ -175,9 +175,7 @@ const INTERACTIVE_SELECTOR = [
   '[role="radio"]',
   '[role="switch"]',
   '[tabindex]:not([tabindex="-1"])'
-]
-  .map((sel) => `${sel}:not(:disabled):not([aria-disabled="true"])`)
-  .join(", ")
+].join(", ")
 
 /**
  * Resolves the nearest interactive ancestor within `modalRoot` so taps that
