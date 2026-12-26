@@ -46,6 +46,94 @@ describe("2D move, 8-handle resize, and drag preview", () => {
     expect(minClamped.height).toBe(30)
   })
 
+  it("snaps only the axes that the drag changes", () => {
+    const offGrid = { x: 103, y: 105, width: 203, height: 107 }
+    const grid = { grid: 10 }
+    const locked = { grid: 10, lockAxis: true }
+    expect(stepMove2D(offGrid, 45, 12, locked)).toMatchObject({
+      x: 150,
+      y: 105
+    })
+    expect(stepMove2D(offGrid, 12, 45, locked)).toMatchObject({
+      x: 103,
+      y: 150
+    })
+
+    for (const [handle, width, height] of [
+      ["e", 220, 107],
+      ["w", 190, 107],
+      ["s", 203, 120],
+      ["n", 203, 90],
+      ["se", 220, 120]
+    ] as const) {
+      expect(
+        stepResizeBox(offGrid, handle, 15, 15, grid),
+        handle
+      ).toMatchObject({ width, height })
+    }
+  })
+
+  it("keeps the center in place when a center-anchored resize reaches a bound", () => {
+    const bounds = { x: 0, y: 0, width: 400, height: 400 }
+    const box = { x: 10, y: 20, width: 200, height: 100 }
+    const far = { x: 190, y: 280, width: 200, height: 100 }
+    for (const [from, handle, dx, dy, expected] of [
+      [box, "e", 50, 0, { x: 0, y: 20, width: 220, height: 100 }],
+      [box, "w", -50, 0, { x: 0, y: 20, width: 220, height: 100 }],
+      [box, "n", 0, -50, { x: 10, y: 0, width: 200, height: 140 }],
+      [far, "e", 50, 0, { x: 180, y: 280, width: 220, height: 100 }],
+      [far, "s", 0, 50, { x: 190, y: 260, width: 200, height: 140 }]
+    ] as const) {
+      expect(
+        stepResizeBox(from, handle, dx, dy, { fromCenter: true, bounds }),
+        handle
+      ).toEqual(expected)
+    }
+
+    // The top edge is outside the bounds, but the east handle leaves the height alone.
+    expect(
+      stepResizeBox({ ...box, y: -10 }, "e", 5, 0, { fromCenter: true, bounds })
+    ).toEqual({
+      x: 5,
+      y: 0,
+      width: 210,
+      height: 100
+    })
+  })
+
+  it("keeps the aspect ratio when a locked resize reaches a bound", () => {
+    const bounds = { x: 0, y: 0, width: 400, height: 400 }
+    const low = { x: 100, y: 280, width: 200, height: 100 }
+    const locked = { preserveAspectRatio: true, bounds }
+    for (const [from, handle, dx, dy, expected] of [
+      [start, "se", 500, 0, { x: 100, y: 100, width: 300, height: 150 }],
+      [start, "nw", -500, 0, { x: 0, y: 50, width: 300, height: 150 }],
+      [low, "e", 100, 0, { x: 100, y: 280, width: 240, height: 120 }],
+      [start, "e", 40, 0, { x: 100, y: 100, width: 240, height: 120 }]
+    ] as const) {
+      expect(stepResizeBox(from, handle, dx, dy, locked), handle).toEqual(
+        expected
+      )
+    }
+
+    expect(
+      stepResizeBox(low, "e", 100, 0, { ...locked, fromCenter: true })
+    ).toEqual({
+      x: 60,
+      y: 260,
+      width: 280,
+      height: 140
+    })
+
+    // A minimum size still wins over the bounds.
+    expect(
+      stepResizeBox({ ...start, x: 390 }, "se", 50, 0, {
+        ...locked,
+        minHeight: 40
+      })
+    ).toEqual({ x: 390, y: 100, width: 80, height: 40 })
+  })
+
   it("computes clamped floating drag preview geometry", () => {
     const ghost = computeDragPreview({
       pointer: { x: 490, y: 20 },
@@ -91,5 +179,44 @@ describe("textEditor caret-preserving helpers", () => {
     expect(prefixed.value).toBe("- one\n- two\nthree")
     const unprefixed = toggleLinePrefix(prefixed.value, 0, 11, "- ")
     expect(unprefixed.value).toBe("one\ntwo\nthree")
+  })
+
+  it("moves over whole words in any script", () => {
+    for (const [text, offset, forward, backward] of [
+      ["हिन्दी भाषा", 0, 6, 0],
+      ["हिन्दी भाषा", 11, 11, 7],
+      ["cafe\u0301s x", 0, 6, 0],
+      ["cafe\u0301s x", 6, 8, 0],
+      ["𝒳𝒴 a", 0, 4, 0],
+      ["𝒳𝒴 a", 4, 6, 0],
+      // Persian writes a zero-width non-joiner inside a word.
+      ["می\u200cخواهم x", 0, 8, 0],
+      // The variation selector and joiner of an emoji don't start a word.
+      ["❤\uFE0F abc", 0, 6, 0],
+      ["a 👩\u200d💻 b", 1, 9, 0],
+      ["a 👩\u200d💻 b", 8, 9, 0],
+      ["snake_case2 --", 11, 14, 0],
+      ["-- ab", 3, 5, 0]
+    ] as const) {
+      const at = `${text} at ${offset}`
+      expect(findWordBoundary(text, offset, "forward"), at).toBe(forward)
+      expect(findWordBoundary(text, offset, "backward"), at).toBe(backward)
+    }
+  })
+
+  it("prefixes exactly the lines that the selection touches", () => {
+    for (const [text, start, end, value, selectionStart, selectionEnd] of [
+      ["\nabc", 0, 0, "- \nabc", 2, 2],
+      ["\nabc", 1, 1, "\n- abc", 3, 3],
+      ["one\ntwo\nthree", 0, 4, "- one\ntwo\nthree", 2, 6],
+      ["one\ntwo\nthree", 4, 4, "one\n- two\nthree", 6, 6],
+      ["one\ntwo\nthree", 0, 5, "- one\n- two\nthree", 2, 9],
+      ["- one\ntwo", 0, 6, "one\ntwo", 0, 4]
+    ] as const) {
+      expect(
+        toggleLinePrefix(text, start, end, "- "),
+        `${JSON.stringify(text)} [${start}, ${end})`
+      ).toEqual({ value, selectionStart, selectionEnd })
+    }
   })
 })

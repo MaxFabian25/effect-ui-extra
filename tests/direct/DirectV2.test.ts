@@ -51,6 +51,26 @@ describe("computeAutoScroll", () => {
     })
     expect(bottomRight).toEqual({ dx: 16, dy: 16, active: true })
   })
+
+  test("follows the nearest edge of a container smaller than both edge zones", () => {
+    const low = { left: 0, top: 0, right: 600, bottom: 40 }
+    const atBottom = {
+      scrollLeft: 0,
+      scrollTop: 500,
+      maxScrollLeft: 0,
+      maxScrollTop: 500
+    }
+    expect(computeAutoScroll({ x: 300, y: 39 }, low).dy).toBe(17.26)
+    expect(computeAutoScroll({ x: 300, y: 1 }, low).dy).toBe(-17.26)
+    expect(
+      computeAutoScroll({ x: 300, y: 39 }, low, { limits: atBottom }).active
+    ).toBe(false)
+    expect(
+      computeAutoScroll({ x: 300, y: 1 }, low, {
+        limits: { ...atBottom, scrollTop: 0 }
+      }).active
+    ).toBe(false)
+  })
 })
 
 describe("TimeSpan manipulation and overlap detection", () => {

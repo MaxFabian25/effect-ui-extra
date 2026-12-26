@@ -50,6 +50,13 @@ export const ratioToValue = (
   return Math.max(min, Math.min(max, raw))
 }
 
+/** Counts the decimals of a number, also when it prints as `2.5e-7`. */
+const decimalsOf = (n: number): number => {
+  const [mantissa = "", exponent = "0"] = String(n).split("e")
+  const fraction = mantissa.split(".")[1] ?? ""
+  return Math.max(0, fraction.length - Number(exponent))
+}
+
 /** Snaps `value` to the nearest step anchored at `min`, clamped to `[min, max]`. */
 export const snapToStep = (
   value: number,
@@ -63,10 +70,8 @@ export const snapToStep = (
   const clamped = Math.max(min, Math.min(max, value))
   const steps = Math.round((clamped - min) / step)
   const snapped = min + steps * step
-  // Normalize IEEE 754 drift to match step decimal precision
-  const stepStr = String(step)
-  const fracPart = stepStr.split(".")[1]
-  const decimals = fracPart === undefined ? 0 : fracPart.length
+  // Normalize IEEE 754 drift; `toFixed` accepts at most 100 decimals
+  const decimals = Math.min(100, Math.max(decimalsOf(min), decimalsOf(step)))
   const rounded = Number(snapped.toFixed(decimals))
   return Math.max(min, Math.min(max, rounded))
 }
@@ -80,7 +85,9 @@ export const formatLocalizedNumber = (
 /**
  * Parses a localized formatted number string (supporting group separators,
  * comma decimals such as `"1.234,56"` in `da-DK`/`de-DE`, currency prefixes,
- * and percentage suffixes). Returns `undefined` if unparseable.
+ * and percentage suffixes). A minus sign before or after the currency and
+ * accounting brackets such as `"($5.00)"` make the number negative. Returns
+ * `undefined` if unparseable.
  */
 export const parseLocalizedNumber = (
   raw: string,
@@ -93,21 +100,26 @@ export const parseLocalizedNumber = (
   const decimal = parts.find((p) => p.type === "decimal")?.value ?? "."
   const isPercent = trimmed.includes("%")
 
-  // Strip currency/whitespace/percent while keeping sign, digits, group, and decimal
-  let cleaned = trimmed
-    .replace(/\s+/g, "")
-    .replace(/\u00a0/g, "")
-    .replace(/%/g, "")
+  const bracketed = /^\p{Sc}?\s*\(([^()]*)\)$/u.exec(trimmed)?.[1]
+  let cleaned = (bracketed ?? trimmed)
+    // The dot of an abbreviated currency ("Rs.500") is no decimal point
+    .replace(/([\p{L}\p{M}])\./gu, "$1")
+    // Intl writes direction marks around the sign and the currency
+    .replace(/[\s%\u061c\u200e\u200f]/g, "")
+    .replace(/\u2212/g, "-")
   if (group.length > 0 && group !== decimal) {
     cleaned = cleaned.split(group).join("")
   }
   if (decimal !== ".") {
     cleaned = cleaned.split(decimal).join(".")
   }
-  // Remove leading/trailing non-numeric currency symbols (e.g. "kr.", "$", "€")
-  cleaned = cleaned.replace(/^[^0-9+\-.]+/, "").replace(/[^0-9]+$/, "")
-  if (!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(cleaned)) return undefined
-  const n = Number(cleaned)
+  const match = /^([+-]?)[^0-9+\-.]*([+-]?)(\d+(?:\.\d+)?|\.\d+)[^0-9]*$/.exec(
+    cleaned
+  )
+  if (match === null) return undefined
+  const [, outerSign = "", innerSign = "", digits = ""] = match
+  const sign = bracketed === undefined ? outerSign + innerSign : "-"
+  const n = Number(sign + digits)
   if (!Number.isFinite(n)) return undefined
   return isPercent ? n / 100 : n
 }

@@ -46,26 +46,28 @@ export const wrapSelection = (
   }
 }
 
-const isWordChar = (ch: string): boolean => /[\p{L}\p{N}_]/u.test(ch)
+// Marks and joiners belong to a word only after a letter, because emoji hold them too.
+const WORD = /[\p{L}\p{N}_][\p{L}\p{N}\p{M}\p{Join_Control}_]*/gu
 
 /**
- * Finds the nearest previous or next word boundary from `offset` across
- * Unicode letters, digits, whitespace, and punctuation.
+ * Finds the start of the previous word or the end of the next one from `offset`
+ * across Unicode letters with their combining marks, digits, whitespace, and
+ * punctuation.
  */
 export const findWordBoundary = (
   text: string,
   offset: number,
   direction: "backward" | "forward"
 ): number => {
-  let i = clampOffset(text, offset)
-  if (direction === "backward") {
-    while (i > 0 && !isWordChar(text.charAt(i - 1))) i--
-    while (i > 0 && isWordChar(text.charAt(i - 1))) i--
-    return i
+  const from = clampOffset(text, offset)
+  let previousStart = 0
+  for (const { 0: word, index } of text.matchAll(WORD)) {
+    if (direction === "forward" && index + word.length > from)
+      return index + word.length
+    if (direction === "backward" && index >= from) break
+    previousStart = index
   }
-  while (i < text.length && !isWordChar(text.charAt(i))) i++
-  while (i < text.length && isWordChar(text.charAt(i))) i++
-  return i
+  return direction === "forward" ? text.length : previousStart
 }
 
 /**
@@ -80,8 +82,9 @@ export const toggleLinePrefix = (
 ): TextEditResult => {
   const s = clampOffset(text, Math.min(start, end))
   const e = clampOffset(text, Math.max(start, end))
-  const blockStart = text.lastIndexOf("\n", Math.max(0, s - 1)) + 1
-  const nextNl = text.indexOf("\n", e)
+  const blockStart = s === 0 ? 0 : text.lastIndexOf("\n", s - 1) + 1
+  const endsAfterNl = e > s && text.charAt(e - 1) === "\n"
+  const nextNl = text.indexOf("\n", endsAfterNl ? e - 1 : e)
   const blockEnd = nextNl === -1 ? text.length : nextNl
 
   const lines = text.slice(blockStart, blockEnd).split("\n")

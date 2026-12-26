@@ -58,6 +58,69 @@ describe("NumberScale and localized number parsing", () => {
     expect(parseLocalizedNumber("25%", "en-US")).toBe(0.25)
     expect(parseLocalizedNumber("abc", "en-US")).toBeUndefined()
   })
+
+  test("snaps with the decimals of both min and step", () => {
+    for (const [value, min, max, step, expected] of [
+      [1.5, 0.5, 10, 1, 1.5],
+      [0.375, 0.125, 1, 0.25, 0.375],
+      [5e-7, 0, 1, 1e-7, 5e-7],
+      [2.5e-7, 0, 1, 2.5e-7, 2.5e-7],
+      [0.3, 0, 1, 0.1, 0.3],
+      [250, 0, 1e21, 100, 300],
+      [1e-120, 0, 1, 1e-120, 0]
+    ] as const) {
+      expect(
+        snapToStep(value, min, max, step),
+        `${value} from ${min} by ${step}`
+      ).toBe(expected)
+    }
+  })
+
+  test("reads the sign and the currency of a localized number", () => {
+    for (const [raw, locale, expected] of [
+      ["\u22125", "sv-SE", -5],
+      ["-$5.00", "en-US", -5],
+      ["$-5.00", "en-US", -5],
+      ["+$5.00", "en-US", 5],
+      ["-5,00 €", "de-DE", -5],
+      ["($5.00)", "en-US", -5],
+      ["$(5.00)", "en-US", -5],
+      ["\u200e-\u200f\u200e$1,234.50", "ur-PK", -1234.5],
+      ["(US) $5", "en-US", 5],
+      ["(US) $5 (net)", "en-US", 5],
+      ["Shipping (5)", "en-US", 5],
+      ["Rs.500", "en-US", 500],
+      ["Rs. 500.25", "en-US", 500.25],
+      ["Rs .50", "en-US", 0.5],
+      ["$.50", "en-US", 0.5],
+      ["-.5", "en-US", -0.5],
+      ["kr. 1.234,50", "da-DK", 1234.5],
+      ["1.234,-", "da-DK", 1234],
+      ["-25%", "en-US", -0.25],
+      ["--5", "en-US", undefined],
+      ["-$-5", "en-US", undefined],
+      ["1-5", "en-US", undefined],
+      ["1.2.3", "en-US", undefined]
+    ] as const) {
+      expect(parseLocalizedNumber(raw, locale), `${raw} ${locale}`).toBe(
+        expected
+      )
+    }
+  })
+
+  test("parses what formatLocalizedNumber writes for a negative amount", () => {
+    for (const locale of ["en-US", "sv-SE", "da-DK", "de-CH", "nl-NL", "he-IL"])
+      for (const options of [
+        {},
+        { style: "currency", currency: "USD" },
+        { style: "currency", currency: "USD", currencySign: "accounting" }
+      ] as const) {
+        const text = formatLocalizedNumber(-1234.5, locale, options)
+        expect(parseLocalizedNumber(text, locale), `${locale} ${text}`).toBe(
+          -1234.5
+        )
+      }
+  })
 })
 
 describe("DraftMove optimistic drag-over state machine", () => {
@@ -134,5 +197,39 @@ describe("CLDR firstDayOfWeek and PlainDate math", () => {
     const next = addDays(d, 1)
     expect(formatPlainDate(next)).toBe("2026-03-01")
     expect(comparePlainDates(d, next)).toBe(-1)
+  })
+
+  test("takes the likely region of a locale without one", () => {
+    for (const [locale, expected] of [
+      ["pt", 0],
+      ["pt-PT", 0],
+      ["fa", 6],
+      ["dv", 5],
+      ["ar", 6],
+      ["he", 0],
+      ["de", 1],
+      ["en", 0],
+      ["en-001", 1],
+      ["zh-Hant-TW", 0],
+      ["pt-u-fw-mon", 1],
+      ["en_US", 1],
+      ["", 1]
+    ] as const) {
+      expect(firstDayOfWeek(locale), locale).toBe(expected)
+    }
+  })
+
+  test("keeps the years 0 to 99", () => {
+    for (const [iso, days, expected] of [
+      ["0050-01-01", 1, "0050-01-02"],
+      ["0099-12-31", 1, "0100-01-01"],
+      ["0100-01-01", -1, "0099-12-31"],
+      ["0004-02-29", 366, "0005-03-01"]
+    ] as const) {
+      const date = parsePlainDate(iso)
+      if (date === undefined) throw new Error(`expected ${iso} to be valid`)
+      expect(formatPlainDate(addDays(date, days))).toBe(expected)
+    }
+    expect(parsePlainDate("0050-02-29")).toBeUndefined()
   })
 })

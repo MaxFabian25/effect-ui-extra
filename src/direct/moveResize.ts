@@ -31,15 +31,10 @@ export const stepMove2D = (
   dy: number,
   options: Move2DOptions = {}
 ): Box2D => {
-  let effDx = dx
-  let effDy = dy
-  if (options.lockAxis === true) {
-    if (Math.abs(dx) >= Math.abs(dy)) effDy = 0
-    else effDx = 0
-  }
-
-  let x = snap(start.x + effDx, options.grid)
-  let y = snap(start.y + effDy, options.grid)
+  const locked = options.lockAxis === true
+  const horizontal = Math.abs(dx) >= Math.abs(dy)
+  let x = locked && !horizontal ? start.x : snap(start.x + dx, options.grid)
+  let y = locked && horizontal ? start.y : snap(start.y + dy, options.grid)
 
   if (options.bounds !== undefined) {
     const b = options.bounds
@@ -67,6 +62,36 @@ export interface ResizeBoxOptions {
 }
 
 /**
+ * Cuts one axis of a box to its bounds, but never below `min`. `anchor` is the
+ * part of the axis that stays in place: `0` its start, `0.5` its center, `1` its
+ * end.
+ */
+const fitAxis = (
+  start: number,
+  size: number,
+  boundStart: number,
+  boundSize: number,
+  min: number,
+  anchor: number
+): { readonly start: number; readonly size: number } => {
+  const boundEnd = boundStart + boundSize
+  if (anchor === 0.5) {
+    const center = start + size / 2
+    const room = 2 * Math.min(center - boundStart, boundEnd - center)
+    if (room < size) {
+      size = Math.max(min, room)
+      start = center - size / 2
+    }
+  }
+  if (start < boundStart) {
+    if (anchor === 1) size = Math.max(min, size - (boundStart - start))
+    start = boundStart
+  }
+  if (start + size > boundEnd) size = Math.max(min, boundEnd - start)
+  return { start, size }
+}
+
+/**
  * Pure 8-handle 2D box resize supporting minimum/maximum dimensions, grid
  * snapping, aspect-ratio locking, center-anchored resize (`Alt`), and bounds
  * clamping.
@@ -89,68 +114,81 @@ export const stepResizeBox = (
   const hasN = handle.includes("n")
   const hasS = handle.includes("s")
 
-  let width = start.width + (hasE ? dx * scale : hasW ? -dx * scale : 0)
-  let height = start.height + (hasS ? dy * scale : hasN ? -dy * scale : 0)
+  let width = start.width
+  let height = start.height
+  if (hasE || hasW)
+    width = snap(width + (hasE ? dx : -dx) * scale, options.grid)
+  if (hasN || hasS)
+    height = snap(height + (hasS ? dy : -dy) * scale, options.grid)
 
-  width = Math.max(minW, Math.min(maxW, snap(width, options.grid)))
-  height = Math.max(minH, Math.min(maxH, snap(height, options.grid)))
+  width = Math.max(minW, Math.min(maxW, width))
+  height = Math.max(minH, Math.min(maxH, height))
 
-  if (
-    options.preserveAspectRatio === true ||
-    options.aspectRatio !== undefined
-  ) {
-    const ratio =
-      options.aspectRatio ?? (start.height > 0 ? start.width / start.height : 1)
-    if (ratio > 0) {
-      if ((hasE || hasW) && !(hasN || hasS)) {
+  const ratio =
+    options.aspectRatio ??
+    (options.preserveAspectRatio !== true
+      ? 0
+      : start.height > 0
+        ? start.width / start.height
+        : 1)
+  if (ratio > 0) {
+    if ((hasE || hasW) && !(hasN || hasS)) {
+      height = Math.max(minH, Math.min(maxH, width / ratio))
+      width = height * ratio
+    } else if ((hasN || hasS) && !(hasE || hasW)) {
+      width = Math.max(minW, Math.min(maxW, height * ratio))
+      height = width / ratio
+    } else {
+      const wDelta = Math.abs(width - start.width)
+      const hDelta = Math.abs(height - start.height)
+      if (wDelta >= hDelta) {
         height = Math.max(minH, Math.min(maxH, width / ratio))
         width = height * ratio
-      } else if ((hasN || hasS) && !(hasE || hasW)) {
+      } else {
         width = Math.max(minW, Math.min(maxW, height * ratio))
         height = width / ratio
-      } else {
-        const wDelta = Math.abs(width - start.width)
-        const hDelta = Math.abs(height - start.height)
-        if (wDelta >= hDelta) {
-          height = Math.max(minH, Math.min(maxH, width / ratio))
-          width = height * ratio
-        } else {
-          width = Math.max(minW, Math.min(maxW, height * ratio))
-          height = width / ratio
-        }
       }
     }
   }
 
-  let x = start.x
-  let y = start.y
-  if (options.fromCenter === true) {
-    x = start.x + (start.width - width) / 2
-    y = start.y + (start.height - height) / 2
-  } else {
-    if (hasW) x = start.x + (start.width - width)
-    if (hasN) y = start.y + (start.height - height)
-  }
+  const centered = options.fromCenter === true
+  const anchorX = centered ? 0.5 : hasW ? 1 : 0
+  const anchorY = centered ? 0.5 : hasN ? 1 : 0
+  const x = start.x + (start.width - width) * anchorX
+  const y = start.y + (start.height - height) * anchorY
+  if (options.bounds === undefined) return { x, y, width, height }
 
-  if (options.bounds !== undefined) {
-    const b = options.bounds
-    if (x < b.x) {
-      if (hasW) width = Math.max(minW, width - (b.x - x))
-      x = b.x
-    }
-    if (y < b.y) {
-      if (hasN) height = Math.max(minH, height - (b.y - y))
-      y = b.y
-    }
-    if (x + width > b.x + b.width) {
-      width = Math.max(minW, b.x + b.width - x)
-    }
-    if (y + height > b.y + b.height) {
-      height = Math.max(minH, b.y + b.height - y)
+  const b = options.bounds
+  const h = fitAxis(
+    x,
+    width,
+    b.x,
+    b.width,
+    minW,
+    hasE || hasW || ratio > 0 ? anchorX : 0
+  )
+  const v = fitAxis(
+    y,
+    height,
+    b.y,
+    b.height,
+    minH,
+    hasN || hasS || ratio > 0 ? anchorY : 0
+  )
+  if (ratio > 0 && (h.size < width || v.size < height)) {
+    width = Math.min(
+      width,
+      Math.max(minW, minH * ratio, Math.min(h.size, v.size * ratio))
+    )
+    height = width / ratio
+    return {
+      x: Math.max(b.x, h.start + (h.size - width) * anchorX),
+      y: Math.max(b.y, v.start + (v.size - height) * anchorY),
+      width,
+      height
     }
   }
-
-  return { x, y, width, height }
+  return { x: h.start, y: v.start, width: h.size, height: v.size }
 }
 
 export interface DragPreviewGeometry {
