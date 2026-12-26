@@ -25,15 +25,9 @@ describe("2D move, 8-handle resize, and drag preview", () => {
     expect(clamped).toEqual({ x: 200, y: 0, width: 200, height: 100 })
   })
 
-  it("resizes from northwest, southeast, center-anchored, and aspect-locked handles", () => {
+  it("resizes from northwest, southeast, and center-anchored handles", () => {
     const nw = stepResizeBox(start, "nw", -20, -10)
     expect(nw).toEqual({ x: 80, y: 90, width: 220, height: 110 })
-
-    const aspect = stepResizeBox(start, "se", 100, 10, {
-      preserveAspectRatio: true
-    })
-    expect(aspect.width).toBe(300)
-    expect(aspect.height).toBe(150)
 
     const centered = stepResizeBox(start, "e", 25, 0, { fromCenter: true })
     expect(centered).toEqual({ x: 75, y: 100, width: 250, height: 100 })
@@ -58,6 +52,10 @@ describe("2D move, 8-handle resize, and drag preview", () => {
       x: 103,
       y: 150
     })
+
+    // An empty number field parses to NaN, which means no grid.
+    const noGrid = { grid: Number.NaN }
+    expect(stepMove2D(offGrid, 1, 2, noGrid)).toMatchObject({ x: 104, y: 107 })
 
     for (const [handle, width, height] of [
       ["e", 220, 107],
@@ -99,6 +97,24 @@ describe("2D move, 8-handle resize, and drag preview", () => {
       width: 210,
       height: 100
     })
+    // The left edge is outside the bounds, but the south handle leaves the width alone.
+    expect(
+      stepResizeBox({ ...box, x: -10 }, "s", 0, 5, { fromCenter: true, bounds })
+    ).toEqual({ x: 0, y: 15, width: 200, height: 110 })
+  })
+
+  it("lets the side that a handle drags most lead a locked aspect ratio", () => {
+    for (const [handle, dx, dy, width, height] of [
+      ["se", 10, 100, 400, 200],
+      ["se", 100, 10, 300, 150],
+      ["e", 100, 0, 300, 150],
+      ["s", 0, 50, 300, 150]
+    ] as const) {
+      expect(
+        stepResizeBox(start, handle, dx, dy, { preserveAspectRatio: true }),
+        handle
+      ).toMatchObject({ width, height })
+    }
   })
 
   it("keeps the aspect ratio when a locked resize reaches a bound", () => {

@@ -71,18 +71,19 @@ describe("2D Spatial focus and Grid focus", () => {
         direction: "rtl"
       })
     ).toEqual({ row: 0, col: 2 })
-    // PageDown jumps by pageSize
-    expect(moveGridFocus({ row: 0, col: 2 }, "PageDown", opts)).toEqual({
-      row: 2,
-      col: 2
-    })
-    // Ctrl+End jumps to bottom-right
-    expect(
-      moveGridFocus({ row: 0, col: 0 }, "End", opts, { ctrl: true })
-    ).toEqual({
-      row: 3,
-      col: 2
-    })
+    for (const [row, col, key, ctrl, expected] of [
+      [0, 2, "PageDown", false, { row: 2, col: 2 }],
+      [3, 0, "PageUp", false, { row: 1, col: 0 }],
+      [1, 2, "Home", false, { row: 1, col: 0 }],
+      [1, 0, "End", false, { row: 1, col: 2 }],
+      [3, 2, "Home", true, { row: 0, col: 0 }],
+      [0, 0, "End", true, { row: 3, col: 2 }]
+    ] as const) {
+      expect(
+        moveGridFocus({ row, col }, key, opts, { ctrl }),
+        `${ctrl ? "Ctrl+" : ""}${key}`
+      ).toEqual(expected)
+    }
   })
 })
 
@@ -245,6 +246,9 @@ describe("TreeReorder", () => {
     // Move "b" before "a"
     const movedBefore = moveTreeNode(tree, "b", "a", "before")
     expect(movedBefore.map((n) => n.id)).toEqual(["b", "a"])
+
+    const movedAfter = moveTreeNode(tree, "a", "b", "after")
+    expect(movedAfter.map((n) => n.id)).toEqual(["b", "a"])
   })
 })
 
