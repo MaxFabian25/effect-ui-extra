@@ -13,6 +13,7 @@ import {
   reduceSheet,
   resolveSnapPoints,
   rubberBand,
+  sectorOf,
   settleTime,
   sheetBackdropProgress,
   solveSpring,
@@ -264,7 +265,23 @@ describe("Draggable Sheet state machine and Presence lifecycle", () => {
       snapIndex: 0,
       velocity: 0
     })
+
+    // A late DragEnd can't dismiss the sheet after the drag was cancelled
+    expect(
+      reduceSheet(cancelled, SheetEv.DragEnd({ velocity: -2500 }), cfg)
+    ).toEqual(cancelled)
+    // A late Settled from the snap that the drag interrupted doesn't end the drag
+    expect(reduceSheet(moved, SheetEv.Settled(), cfg)).toEqual(moved)
   })
+})
+
+describe("Radial sectors", () => {
+  test.each([-1.25, -0.25, 0.75, 1.75, 2.75])(
+    "a start of %d turns selects the same sector as 0.75",
+    (start) => {
+      expect(sectorOf(-10, 30, 4, { start })).toBe(3)
+    }
+  )
 })
 
 describe("safePolygon grace corridor", () => {

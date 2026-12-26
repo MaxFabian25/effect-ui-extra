@@ -15,6 +15,7 @@ import {
   apcaContrast,
   auditThemeContrast,
   clampToGamut,
+  deltaEOK,
   formatHex,
   formatOklch,
   generateScale,
@@ -26,6 +27,7 @@ import {
   meetsWcagAAA,
   mixOklch,
   parseColor,
+  resolveCssNamedColor,
   themeContrastPairs,
   wcagContrast
 } from "../../src/theme/index.js"
@@ -64,6 +66,57 @@ describe("OKLCH / sRGB / Display-P3 color engine", () => {
 
     expect(parseColor("not-a-color")).toBeUndefined()
     expect(parseColor("#12345")).toBeUndefined()
+  })
+
+  test.each([
+    ["oklch(0.5 0.1 -20)", { l: 0.5, c: 0.1, h: 340, alpha: 1 }],
+    ["oklch(+.5 1e-1 -20deg)", { l: 0.5, c: 0.1, h: 340, alpha: 1 }],
+    ["oklch(50% 40% 260)", { l: 0.5, c: 0.16, h: 260, alpha: 1 }],
+    ["oklch(0.5 0.1 0.25turn)", { l: 0.5, c: 0.1, h: 90, alpha: 1 }],
+    ["oklch(0.5 0.1 100grad)", { l: 0.5, c: 0.1, h: 90, alpha: 1 }],
+    ["oklch(0.5 0.1 0rad)", { l: 0.5, c: 0.1, h: 0, alpha: 1 }],
+    ["oklch(1 0 none)", { l: 1, c: 0, h: 0, alpha: 1 }],
+    ["oklch(none none none / none)", { l: 0, c: 0, h: 0, alpha: 0 }],
+    ["oklch(120% -0.1 380 / 150%)", { l: 1, c: 0, h: 20, alpha: 1 }]
+  ])("parseColor reads the CSS form %s", (input, expected) => {
+    expect(parseColor(input)).toEqual(expected)
+  })
+
+  test("parseColor converts a hue in radians to degrees", () => {
+    expect(parseColor(`oklch(0.5 0.1 ${Math.PI / 2}rad)`)?.h).toBeCloseTo(90, 9)
+  })
+
+  test.each([
+    ["#2af", "#22aaff"],
+    ["#2AF8", "#22aaff88"],
+    ["rgb(100% 0% 20%)", "#ff0033"],
+    ["rgb(-20 none 300 / 60%)", "#0000ff99"]
+  ])("parseColor reads %s as %s", (input, hex) => {
+    const parsed = parseColor(input)
+    expect(parsed && formatHex(parsed)).toBe(hex)
+  })
+
+  test.each([
+    "#1g1g1g",
+    "#12345g",
+    "#+1+1+1",
+    "#12g",
+    "#1234567",
+    "oklch(0.5 0.1 20%)",
+    "oklch(0.5 0.1 20px)",
+    "oklch(0.5.5 0.1 20)",
+    "oklch(0.5 0.1)",
+    "oklch(0.5 1e999 20)",
+    "oklch(0.5 0.1 nonedeg)",
+    "rgb(1.2.3 0 0)",
+    "rgb(none, 0, 0)"
+  ])("parseColor rejects the invalid color %s", (input) => {
+    expect(parseColor(input)).toBeUndefined()
+  })
+
+  test("names of Object.prototype properties are not colors", () => {
+    expect(resolveCssNamedColor("constructor")).toBeUndefined()
+    expect(deltaEOK("constructor", "#fff")).toBeUndefined()
   })
 
   test("clampToGamut removes out-of-gamut chroma without hue or lightness drift", () => {
@@ -360,6 +413,31 @@ describe("Default OKLCH theme tokens and @layer effect-ui stylesheet", () => {
       expect(stylesheet).toContain(expected)
     }
   })
+
+  test.each([
+    { pointer: "fine", css: stylesheet.split("@media (pointer: coarse)")[0] },
+    { pointer: "coarse", css: stylesheet.split("@media (pointer: coarse)")[1] }
+  ])(
+    "a switch thumb travels exactly the free width of its track ($pointer pointer)",
+    ({ css = "" }) => {
+      const rem = (pattern: RegExp) => Number(pattern.exec(css)?.[1])
+      const track = rem(/ {2}\[role="switch"\] \{[^}]*?\bwidth: ([\d.]+)rem/)
+      const padding = rem(/ {2}\[role="switch"\] \{[^}]*?padding: ([\d.]+)rem/)
+      const thumb = rem(
+        / {2}\[role="switch"\] > span \{[^}]*?\bwidth: ([\d.]+)rem/
+      )
+      const borders = 2 / 16
+      const travel = track - 2 * padding - borders - thumb
+      expect(travel).toBeGreaterThan(0)
+
+      const checked = '[role="switch"][aria-checked="true"] > span {'
+      const travels = css
+        .split("\n")
+        .filter((line) => line.includes(checked))
+        .map((line) => /translateX\(([-\d.]+)rem\)/.exec(line)?.[1])
+      expect(travels).toEqual([String(travel), String(-travel)])
+    }
+  )
 
   test("generateThemeCss outputs valid @layer light-dark CSS with fallbacks for custom tokens", () => {
     const css = generateThemeCss(DEFAULT_LIGHT_TOKENS, DEFAULT_DARK_TOKENS, {

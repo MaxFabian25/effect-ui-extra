@@ -21,8 +21,8 @@ export const sectorOf = (
     return -1
   }
   const start = options.start ?? 0
-  const turn = (Math.atan2(dx, -dy) / (2 * Math.PI) - start + 2) % 1
-  return Math.round(turn * n) % n
+  const turn = (Math.atan2(dx, -dy) / (2 * Math.PI) - start) % 1
+  return Math.round(((turn + 1) % 1) * n) % n
 }
 
 /** Returns the center angle in degrees (clockwise from 12 o'clock) for sector `index` of `count`. */

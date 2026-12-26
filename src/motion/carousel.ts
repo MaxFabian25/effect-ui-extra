@@ -155,14 +155,21 @@ export const reduceCarousel = (
         }
         const vp = Math.max(1, ev.viewportPx)
         const currentPos = base.index * vp - base.dragOffsetPx
-        const snaps = Array.from({ length: pageCount }, (_, i) => i * vp)
+        // A loop gets one page beyond each end, which clampIndex wraps, unless
+        // that page is the current one: the drag would end where it began
+        const before = loop && base.index < pageCount - 1 ? 1 : 0
+        const after = loop && base.index > 0 ? 1 : 0
+        const snaps = Array.from(
+          { length: before + pageCount + after },
+          (_, i) => (i - before) * vp
+        )
         // Negating drag velocity maps leftward flick (< 0) to positive forward scroll
-        const nextIdx = findSnapIndex(currentPos, -ev.velocityPxPerSec, snaps)
+        const snapIdx = findSnapIndex(currentPos, -ev.velocityPxPerSec, snaps)
         return {
           ...base,
           dragging: false,
           dragOffsetPx: 0,
-          index: clampIndex(nextIdx, pageCount, loop)
+          index: clampIndex(snapIdx - before, pageCount, loop)
         }
       },
       DragCancel: () =>

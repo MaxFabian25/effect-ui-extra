@@ -459,8 +459,8 @@
     input[type="range"] { min-height: 2.75rem; }
     [role="switch"] { width: 3.5rem; height: 2.75rem; min-width: 2.75rem; min-height: 2.75rem; padding: 0.25rem; }
     [role="switch"] > span { width: 1.75rem; height: 1.75rem; }
-    [role="switch"][aria-checked="true"] > span { transform: translateX(1.25rem); }
-    [dir="rtl"] [role="switch"][aria-checked="true"] > span { transform: translateX(-1.25rem); }
+    [role="switch"][aria-checked="true"] > span { transform: translateX(1.125rem); }
+    [dir="rtl"] [role="switch"][aria-checked="true"] > span { transform: translateX(-1.125rem); }
     [role="separator"]:is([data-resize-handle], [data-resizable-handle]) { flex: 0 0 2.75rem; min-width: 2.75rem; min-height: 2.75rem; padding: 0 1.1875rem; }
     [role="separator"]:is([data-resize-handle], [data-resizable-handle])[aria-orientation="horizontal"] { padding: 1.1875rem 0; }
   }

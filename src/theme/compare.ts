@@ -157,8 +157,12 @@ export const CSS_NAMED_COLORS: Readonly<Record<string, string>> = {
 }
 
 /** Resolves a CSS Color 4 named color (case-insensitive) to its hex string. */
-export const resolveCssNamedColor = (name: string): string | undefined =>
-  CSS_NAMED_COLORS[name.trim().toLowerCase()]
+export const resolveCssNamedColor = (name: string): string | undefined => {
+  const key = name.trim().toLowerCase()
+  return Object.hasOwn(CSS_NAMED_COLORS, key)
+    ? CSS_NAMED_COLORS[key]
+    : undefined
+}
 
 const toOklab = (
   input: string
