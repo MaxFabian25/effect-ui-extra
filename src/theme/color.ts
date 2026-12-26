@@ -171,15 +171,12 @@ export const srgbToOklch = (color: SrgbColor): OklchColor => {
 }
 
 const HEX = /^#([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/
-const NUMBER = String.raw`[+-]?(?:\d*\.)?\d+(?:e[+-]?\d+)?`
-const PART = `(${NUMBER}%?|none)`
-const HUE = `(?:none|(${NUMBER})(deg|grad|rad|turn)?)`
-const OKLCH = new RegExp(
-  String.raw`^oklch\(\s*${PART}\s+${PART}\s+${HUE}(?:\s*/\s*${PART})?\s*\)$`
-)
-const RGB = new RegExp(
-  String.raw`^rgba?\(\s*${PART}[,\s]+${PART}[,\s]+${PART}(?:\s*[,/]\s*${PART})?\s*\)$`
-)
+const OKLCH =
+  /^oklch\(\s*([^\s/()]+)\s+([^\s/()]+)\s+([^\s/()]+)(?:\s*\/\s*([^\s/()]+))?\s*\)$/
+const RGB =
+  /^rgba?\(\s*([^\s,/()]+)[,\s]+([^\s,/()]+)[,\s]+([^\s,/()]+)(?:\s*[,/]\s*([^\s,/()]+))?\s*\)$/
+const NUMBER = /^[+-]?(?:\d*\.)?\d+(?:e[+-]?\d+)?%?$/
+const ANGLE = /^[+-]?(?:\d*\.)?\d+(?:e[+-]?\d+)?(deg|grad|rad|turn)?$/
 
 const DEGREES_PER_UNIT: Readonly<Record<string, number>> = {
   deg: 1,
@@ -188,11 +185,20 @@ const DEGREES_PER_UNIT: Readonly<Record<string, number>> = {
   turn: 360
 }
 
-/** Reads a number, a percentage of `whole`, or `none`, which counts as 0. */
+/** Reads a number, a percentage of `whole`, or `none` as 0. Anything else is `NaN`. */
 const parsePart = (raw: string, whole: number): number => {
   if (raw === "none") return 0
+  if (!NUMBER.test(raw)) return Number.NaN
   const value = Number.parseFloat(raw)
   return raw.endsWith("%") ? (value * whole) / 100 : value
+}
+
+/** Reads an angle in degrees, or `none` as 0. Anything else is `NaN`. */
+const parseHue = (raw: string): number => {
+  if (raw === "none") return 0
+  const match = ANGLE.exec(raw)
+  if (match === null) return Number.NaN
+  return Number.parseFloat(raw) * (DEGREES_PER_UNIT[match[1] ?? "deg"] ?? 1)
 }
 
 /**
@@ -216,12 +222,12 @@ export const parseColor = (input: string): OklchColor | undefined => {
 
   const oklchMatch = OKLCH.exec(s)
   if (oklchMatch !== null) {
-    const [, l = "", c = "", h = "0", unit = "deg", alpha = "1"] = oklchMatch
+    const [, l = "", c = "", h = "", alpha = "1"] = oklchMatch
     const color: OklchColor = {
       l: clamp01(parsePart(l, 1)),
       // CSS Color 4: 100% chroma is 0.4
       c: Math.max(0, parsePart(c, 0.4)),
-      h: normalizeHue(Number.parseFloat(h) * (DEGREES_PER_UNIT[unit] ?? 1)),
+      h: normalizeHue(parseHue(h)),
       alpha: clamp01(parsePart(alpha, 1))
     }
     return Object.values(color).every(Number.isFinite) ? color : undefined
@@ -231,12 +237,15 @@ export const parseColor = (input: string): OklchColor | undefined => {
   // The older syntax with commas has no `none`
   if (rgbMatch !== null && !(s.includes(",") && s.includes("none"))) {
     const [, r = "", g = "", b = "", alpha = "1"] = rgbMatch
-    return srgbToOklch({
+    const color: SrgbColor = {
       r: parsePart(r, 255) / 255,
       g: parsePart(g, 255) / 255,
       b: parsePart(b, 255) / 255,
       alpha: parsePart(alpha, 1)
-    })
+    }
+    return Object.values(color).some(Number.isNaN)
+      ? undefined
+      : srgbToOklch(color)
   }
 
   return undefined
