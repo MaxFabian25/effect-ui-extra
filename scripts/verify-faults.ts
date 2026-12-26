@@ -123,9 +123,7 @@ const main = Effect.gen(function* () {
         EFFECT_TSGO_BIN,
         "oxlint",
         "--type-aware",
-        "src/presets/schema.ts",
-        "src/index.ts",
-        "src/a11y/driver.ts"
+        ...new Set(PLANTS.map((plant) => plant.targetFile))
       ],
       cleanDir
     )

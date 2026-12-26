@@ -103,7 +103,7 @@ function* scriptLiterals(text: string) {
 }
 const PROCESS_ARGUMENT =
   /(?<![\w$.])(?:(?:Bun|child_process|childProcess|cp)\.)?(?:exec(?:File)?|spawn)(?:Sync)?\s*\(\s*(?:\{\s*cmd\s*:\s*)?(?:\[\s*)?$/
-const RUN_ARGUMENT = /\brun\s*\(\s*\[\s*$/
+const RUN_ARGUMENT = /\brun(?:Cmd)?\s*\(\s*\[\s*$/
 const SHEBANG = new RegExp(`^#!.*\\b(${OTHER_TOOL})\\b`)
 const FOREIGN_LOCKFILES = new Set([
   "package-lock.json",
@@ -240,6 +240,7 @@ describe("Bun-only tooling", () => {
     ["scripts/pack.ts", 'spawnSync("npm", ["pack"])'],
     ["scripts/pack.ts", 'Bun.spawnSync([\n  "npm", "pack"\n])'],
     ["scripts/pack.ts", 'execFile(\n  "npm", ["pack"])'],
+    ["scripts/verify-faults.ts", 'runCmd(["npm", "pack"], dir)'],
     ["scripts/pack.ts", "$`cd artifacts && npm pack`"],
     ["scripts/pack.ts", "Bun.$`npx tsc`"],
     ["scripts/build.js", "#!/usr/bin/env node"],

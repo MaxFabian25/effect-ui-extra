@@ -8,7 +8,7 @@
  * manifest there (publishConfig's `exports` and `bin`, no lifecycle scripts,
  * no dev dependencies), and packs that folder with Bun.
  *
- * Usage: bun scripts/pack.ts [--out-dir artifacts] [--skip-build]
+ * Usage: bun scripts/pack.ts [--skip-build]
  * Prints the tarball path and its SHA-256.
  */
 import {
@@ -22,7 +22,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 
 const ROOT = resolve(import.meta.dirname, "..")
 
@@ -122,13 +122,16 @@ export const packTarball = (options: {
 }
 
 if (import.meta.main) {
-  const args = process.argv.slice(2)
-  const outIdx = args.indexOf("--out-dir")
-  const outDir = resolve(
-    ROOT,
-    outIdx === -1 ? "artifacts" : (args[outIdx + 1] ?? "artifacts")
+  const args = await Effect.runPromise(
+    Schema.decodeUnknownEffect(
+      Schema.Array(Schema.Literal("--skip-build")),
+      strict
+    )(process.argv.slice(2))
   )
-  const tarball = packTarball({ outDir, build: !args.includes("--skip-build") })
+  const tarball = packTarball({
+    outDir: join(ROOT, "artifacts"),
+    build: !args.includes("--skip-build")
+  })
   console.log(tarball)
   console.log(`sha256 ${sha256File(tarball)}`)
 }
