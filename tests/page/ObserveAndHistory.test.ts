@@ -362,13 +362,15 @@ describe("PageObserver and PageHistory (coalesced Undo/Redo, redaction, and undo
       const { edit, history, observer, state } = yield* makeFields({
         name: "X"
       })
+      yield* edit("name", "agent 0", "agent")
+      yield* history.checkpoint
       yield* edit("name", "agent 1", "agent")
       yield* edit("name", "user 1", "keyboard")
       yield* edit("name", "agent 2", "agent")
       yield* edit("name", "user 2", "keyboard")
       const commits = (yield* observer.log).length
 
-      expect((yield* history.undoAgent).revertedCount).toBe(2)
+      expect((yield* history.undoAgent).revertedCount).toBe(3)
       expect(state.name).toBe("user 2")
       expect((yield* observer.log).length).toBe(commits)
 
