@@ -307,10 +307,15 @@ export const makePageHistory = (
             continue
           }
 
-          const nextIdx = entries.findIndex(
-            (e, j) =>
-              j > i && !e.reverted && e.ref === entry.ref && e.key === entry.key
-          )
+          const findNext = () =>
+            entries.findIndex(
+              (e, j) =>
+                j > i &&
+                !e.reverted &&
+                e.ref === entry.ref &&
+                e.key === entry.key
+            )
+          const nextIdx = findNext()
           const next = entries[nextIdx]
           const replaced =
             next !== undefined && nextIdx < cursor && next.source !== source
@@ -331,8 +336,11 @@ export const makePageHistory = (
           entries[i] = { ...entry, reverted: true }
           revertedCount++
           // Undoing the next edit must not bring back the value reverted here.
-          if (next !== undefined && !next.redacted) {
-            entries[nextIdx] = { ...next, previous: entry.previous }
+          // Search again, because an edit during the restore drops the redo tail.
+          const laterIdx = findNext()
+          const later = entries[laterIdx]
+          if (later !== undefined && !later.redacted) {
+            entries[laterIdx] = { ...later, previous: entry.previous }
           }
           if (!replaced) {
             yield* observer.commit({

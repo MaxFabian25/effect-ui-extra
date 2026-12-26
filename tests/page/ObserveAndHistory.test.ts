@@ -400,6 +400,32 @@ describe("PageObserver and PageHistory (coalesced Undo/Redo, redaction, and undo
     }).pipe(Effect.provide(makeLayer()))
   )
 
+  it.effect("undoAgent keeps an edit that is made while it restores", () =>
+    Effect.gen(function* () {
+      const { edit, history, observer, state } = yield* makeFields({
+        name: "X",
+        note: ""
+      })
+      yield* edit("name", "agent", "agent")
+      yield* edit("name", "user", "keyboard")
+      yield* history.undo
+      yield* observer.registerTarget("name", (_key, value) =>
+        Effect.gen(function* () {
+          state.name = value
+          yield* edit("note", "typed", "keyboard")
+          return true
+        })
+      )
+      yield* history.undoAgent
+      expect(state).toEqual({ name: "X", note: "typed" })
+
+      yield* history.undo
+      expect(state).toEqual({ name: "X", note: "" })
+      yield* history.redo
+      expect(state).toEqual({ name: "X", note: "typed" })
+    }).pipe(Effect.provide(makeLayer()))
+  )
+
   it.effect("undoAgent keeps a later secret and its placeholder", () =>
     Effect.gen(function* () {
       const { edit, history, state } = yield* makeFields({ key: "X" })
