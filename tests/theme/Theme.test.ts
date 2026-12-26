@@ -106,6 +106,7 @@ describe("OKLCH / sRGB / Display-P3 color engine", () => {
     "oklch(0.5 0.1 20px)",
     "oklch(0.5.5 0.1 20)",
     "oklch(0.5 0.1)",
+    "oklch(0.5 1e999 20)",
     "oklch(0.5 0.1 nonedeg)",
     "rgb(1.2.3 0 0)",
     "rgb(none, 0, 0)"
