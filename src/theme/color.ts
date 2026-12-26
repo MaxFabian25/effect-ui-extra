@@ -170,87 +170,72 @@ export const srgbToOklch = (color: SrgbColor): OklchColor => {
   }
 }
 
+const HEX = /^#([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/
+const NUMBER = String.raw`[+-]?(?:\d*\.)?\d+(?:e[+-]?\d+)?`
+const PART = `(${NUMBER}%?|none)`
+const HUE = `(?:none|(${NUMBER})(deg|grad|rad|turn)?)`
+const OKLCH = new RegExp(
+  String.raw`^oklch\(\s*${PART}\s+${PART}\s+${HUE}(?:\s*/\s*${PART})?\s*\)$`
+)
+const RGB = new RegExp(
+  String.raw`^rgba?\(\s*${PART}[,\s]+${PART}[,\s]+${PART}(?:\s*[,/]\s*${PART})?\s*\)$`
+)
+
+const DEGREES_PER_UNIT: Readonly<Record<string, number>> = {
+  deg: 1,
+  grad: 0.9,
+  rad: 180 / Math.PI,
+  turn: 360
+}
+
+/** Reads a number, a percentage of `whole`, or `none`, which counts as 0. */
+const parsePart = (raw: string, whole: number): number => {
+  if (raw === "none") return 0
+  const value = Number.parseFloat(raw)
+  return raw.endsWith("%") ? (value * whole) / 100 : value
+}
+
 /**
  * Parses `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `oklch(...)`, or `rgb(...)`.
+ * `calc()` and relative colors (`from ...`) return `undefined`.
  */
 export const parseColor = (input: string): OklchColor | undefined => {
   const s = input.trim().toLowerCase()
-  if (s.startsWith("#")) {
-    const hex = s.slice(1)
-    if (hex.length === 3 || hex.length === 4) {
-      const h0 = hex.charAt(0)
-      const h1 = hex.charAt(1)
-      const h2 = hex.charAt(2)
-      const h3 = hex.charAt(3)
-      const r = Number.parseInt(h0 + h0, 16)
-      const g = Number.parseInt(h1 + h1, 16)
-      const b = Number.parseInt(h2 + h2, 16)
-      const a = hex.length === 4 ? Number.parseInt(h3 + h3, 16) : 255
-      if ([r, g, b, a].some(Number.isNaN)) return undefined
-      return srgbToOklch({ r: r / 255, g: g / 255, b: b / 255, alpha: a / 255 })
-    }
-    if (hex.length === 6 || hex.length === 8) {
-      const r = Number.parseInt(hex.slice(0, 2), 16)
-      const g = Number.parseInt(hex.slice(2, 4), 16)
-      const b = Number.parseInt(hex.slice(4, 6), 16)
-      const a = hex.length === 8 ? Number.parseInt(hex.slice(6, 8), 16) : 255
-      if ([r, g, b, a].some(Number.isNaN)) return undefined
-      return srgbToOklch({ r: r / 255, g: g / 255, b: b / 255, alpha: a / 255 })
-    }
-    return undefined
-  }
-
-  const oklchMatch =
-    /^oklch\(\s*([\d.]+%?)\s+([\d.]+)\s+([\d.]+)(?:deg)?(?:\s*\/\s*([\d.]+%?))?\s*\)$/.exec(
-      s
-    )
-  if (oklchMatch !== null) {
-    const [, rawL, rawC, rawH, rawA] = oklchMatch
-    if (rawL === undefined || rawC === undefined || rawH === undefined)
-      return undefined
-    const l = rawL.endsWith("%")
-      ? Number.parseFloat(rawL) / 100
-      : Number.parseFloat(rawL)
-    const c = Number.parseFloat(rawC)
-    const h = Number.parseFloat(rawH)
-    const alpha =
-      rawA === undefined
-        ? 1
-        : rawA.endsWith("%")
-          ? Number.parseFloat(rawA) / 100
-          : Number.parseFloat(rawA)
-    if ([l, c, h, alpha].some(Number.isNaN)) return undefined
-    return {
-      l: clamp01(l),
-      c: Math.max(0, c),
-      h: normalizeHue(h),
-      alpha: clamp01(alpha)
-    }
-  }
-
-  const rgbMatch =
-    /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(
-      s
-    )
-  if (rgbMatch !== null) {
-    const [, rawR, rawG, rawB, rawA] = rgbMatch
-    if (rawR === undefined || rawG === undefined || rawB === undefined)
-      return undefined
-    const r = Number.parseFloat(rawR) / 255
-    const g = Number.parseFloat(rawG) / 255
-    const b = Number.parseFloat(rawB) / 255
-    const alpha =
-      rawA === undefined
-        ? 1
-        : rawA.endsWith("%")
-          ? Number.parseFloat(rawA) / 100
-          : Number.parseFloat(rawA)
-    if ([r, g, b, alpha].some(Number.isNaN)) return undefined
+  const digits = HEX.exec(s)?.[1]
+  if (digits !== undefined) {
+    const hex = digits.length <= 4 ? digits.replace(/./g, "$&$&") : digits
+    const channel = (at: number) =>
+      Number.parseInt(hex.slice(at, at + 2), 16) / 255
     return srgbToOklch({
-      r: clamp01(r),
-      g: clamp01(g),
-      b: clamp01(b),
-      alpha: clamp01(alpha)
+      r: channel(0),
+      g: channel(2),
+      b: channel(4),
+      alpha: hex.length === 8 ? channel(6) : 1
+    })
+  }
+
+  const oklchMatch = OKLCH.exec(s)
+  if (oklchMatch !== null) {
+    const [, l = "", c = "", h = "0", unit = "deg", alpha = "1"] = oklchMatch
+    const color: OklchColor = {
+      l: clamp01(parsePart(l, 1)),
+      // CSS Color 4: 100% chroma is 0.4
+      c: Math.max(0, parsePart(c, 0.4)),
+      h: normalizeHue(Number.parseFloat(h) * (DEGREES_PER_UNIT[unit] ?? 1)),
+      alpha: clamp01(parsePart(alpha, 1))
+    }
+    return Object.values(color).every(Number.isFinite) ? color : undefined
+  }
+
+  const rgbMatch = RGB.exec(s)
+  // The older syntax with commas has no `none`
+  if (rgbMatch !== null && !(s.includes(",") && s.includes("none"))) {
+    const [, r = "", g = "", b = "", alpha = "1"] = rgbMatch
+    return srgbToOklch({
+      r: parsePart(r, 255) / 255,
+      g: parsePart(g, 255) / 255,
+      b: parsePart(b, 255) / 255,
+      alpha: parsePart(alpha, 1)
     })
   }
 

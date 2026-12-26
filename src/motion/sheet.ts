@@ -115,6 +115,7 @@ export const reduceSheet = (
         }
       },
       DragEnd: (ev) => {
+        if (state.phase !== "dragging") return state
         const targets = dismissible ? [0, ...snaps] : [...snaps]
         if (targets.length === 0) {
           return {
@@ -147,12 +148,15 @@ export const reduceSheet = (
           velocity: 0
         }
       },
-      Settled: () => ({
-        phase: state.snapIndex < 0 ? ("closed" as const) : ("open" as const),
-        position: state.position,
-        snapIndex: state.snapIndex,
-        velocity: 0
-      })
+      Settled: () => {
+        if (state.phase === "dragging") return state
+        return {
+          phase: state.snapIndex < 0 ? ("closed" as const) : ("open" as const),
+          position: state.position,
+          snapIndex: state.snapIndex,
+          velocity: 0
+        }
+      }
     })
   )
 }
