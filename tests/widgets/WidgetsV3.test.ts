@@ -222,6 +222,25 @@ describe("Rating", () => {
       })
     ))
 
+  it("offers half stars up to the maximum", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Rating, {
+            label: "Satisfaction",
+            value: 3,
+            max: 5,
+            step: 0.5
+          })
+          yield* play.keydown(
+            HtmlLocator.role("radio", { checked: true }),
+            "End"
+          )
+          expect(play.root.emitted.map(({ value }) => value)).toEqual([5])
+        })
+      )
+    ))
+
   it.each([
     { page: "ltr", rating: undefined, mirrored: false },
     { page: "rtl", rating: undefined, mirrored: true },
@@ -305,6 +324,25 @@ describe("ColorPicker", () => {
           })
         )
       })
+    ))
+
+  it("sends the chosen color as OKLCH and as hex", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(ColorPicker, {
+            label: "Brand color",
+            value: "oklch(0.6 0 0)"
+          })
+          yield* play.type(
+            HtmlLocator.role("textbox", { name: "Brand color hex value" }),
+            "#ffffff"
+          )
+          expect(play.root.emitted).toMatchObject([
+            { oklch: "oklch(1 0 0)", hex: "#ffffff" }
+          ])
+        })
+      )
     ))
 
   it("keeps a hue between 359 and 360 inside the slider's range", () =>

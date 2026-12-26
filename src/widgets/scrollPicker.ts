@@ -103,8 +103,8 @@ const jumpEnabledIndex = (
 
 /**
  * Accessible drum/wheel scroll picker (`role="listbox"` with
- * `aria-activedescendant`) paired with `projectScrollPickerIndex` for touch
- * momentum flick projection and pointer drag.
+ * `aria-activedescendant`). A drag moves one option per 36 px and stops on
+ * release. For momentum, callers can use `projectScrollPickerIndex`.
  */
 export const ScrollPicker = Html.component({
   name: "ScrollPicker",
@@ -238,16 +238,14 @@ export const ScrollPicker = Html.component({
             })
           }
           if (key === "Home") {
-            const first = p.options.findIndex((o) => o.disabled !== true)
-            return first >= 0
-              ? ScrollPickerMsg.SelectIndex({ index: first })
-              : undefined
+            return ScrollPickerMsg.SelectIndex({
+              index: nextEnabledIndex(p.options, -1, 1)
+            })
           }
           if (key === "End") {
-            for (let i = p.options.length - 1; i >= 0; i--) {
-              if (p.options[i]?.disabled !== true)
-                return ScrollPickerMsg.SelectIndex({ index: i })
-            }
+            return ScrollPickerMsg.SelectIndex({
+              index: nextEnabledIndex(p.options, p.options.length, -1)
+            })
           }
           return undefined
         },

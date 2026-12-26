@@ -1,5 +1,6 @@
 import { UiSchema } from "effect/ui"
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
+import { ListNavigation } from "effect/ui/kit"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { resolveDir } from "./internal.js"
@@ -78,8 +79,8 @@ const isCollapsed = (pane?: PaneSpec, size = 50): boolean =>
 
 /**
  * Pure layout solver for `Resizable` split panes. Adjusts the pair of panes
- * adjacent to `handleIndex` by `deltaPercent` while enforcing `minSize`,
- * `maxSize`, and exact sum preservation.
+ * adjacent to `handleIndex` by `deltaPercent` within `minSize` and `maxSize`,
+ * and keeps the sum of the pair to two decimals.
  */
 export const resizePanes = (
   sizes: ReadonlyArray<number>,
@@ -332,19 +333,11 @@ export const Resizable = Html.component({
             .on(
               "keydown",
               ({ key, shift }) => {
-                const isRtl = resolveDir(p.dir) === "rtl"
-                const incKey =
-                  orientation === "horizontal"
-                    ? isRtl
-                      ? "ArrowLeft"
-                      : "ArrowRight"
-                    : "ArrowDown"
-                const decKey =
-                  orientation === "horizontal"
-                    ? isRtl
-                      ? "ArrowRight"
-                      : "ArrowLeft"
-                    : "ArrowUp"
+                const { next: incKey, previous: decKey } =
+                  ListNavigation.arrowKeys(
+                    orientation,
+                    resolveDir(p.dir) === "rtl"
+                  )
                 const delta = shift ? largeStep : step
                 if (key === incKey) {
                   return ResizableMsg.Adjusted({ handleIndex: i, delta })

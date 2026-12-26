@@ -35,7 +35,6 @@ export const recoverFocusKey = <K extends string>({
   if (lostKey === null || lostKey === undefined) return nextOrder[0]
   if (nextSet.has(lostKey)) return lostKey
 
-  // 1. Hierarchical ancestor recovery (e.g. collapsed tree branch)
   if (parentOf !== undefined) {
     const visited = new Set<K>([lostKey])
     let ancestor = parentOf(lostKey)
@@ -46,7 +45,6 @@ export const recoverFocusKey = <K extends string>({
     }
   }
 
-  // 2. Sibling recovery from previous position (next surviving, then previous surviving)
   const oldIdx = previousOrder.indexOf(lostKey)
   if (oldIdx !== -1) {
     for (let i = oldIdx + 1; i < previousOrder.length; i++) {
