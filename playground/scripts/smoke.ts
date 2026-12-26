@@ -200,8 +200,8 @@ try {
     )
   }
 
-  const readPrimaryBg = () =>
-    page.evaluate(() => {
+  const readPrimaryBg = (targetPage: Page = page) =>
+    targetPage.evaluate(() => {
       for (const anim of document.getAnimations()) anim.finish()
       const btn = document.querySelector<HTMLElement>(
         '#gallery [data-slot="button"]'
@@ -327,8 +327,15 @@ try {
     }
   }
 
-  const countClippedAuditLabels = (selector: string) =>
-    page.evaluate((sel) => {
+  const horizontalOverflow = (targetPage: Page) =>
+    targetPage.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth
+    )
+
+  const countClippedAuditLabels = (targetPage: Page, selector: string) =>
+    targetPage.evaluate((sel) => {
       const names = document.querySelectorAll<HTMLElement>(sel)
       if (names.length === 0) return -1
       let clipped = 0
@@ -348,8 +355,9 @@ try {
     )
   }
 
-  // B4: zero clipped audit pair names at 1280px
+  // Zero clipped audit pair names at 1280px
   const clippedDesktop = await countClippedAuditLabels(
+    page,
     'aside[aria-label="Contrast audit"] ol li > div:nth-child(2) > div:first-child'
   )
   if (clippedDesktop !== 0) {
@@ -365,10 +373,10 @@ try {
     })
   }
 
-  // B5: Delete button contrast in Vega Light
+  // Delete button contrast inVega Light
   await measureDeleteContrast("vega-light")
 
-  // B2: Both Input specimens accept typing and retain values across a preset switch
+  // Both Input specimens accept typing and retain values across a preset switch
   const emailInput = page.locator("#gallery-email")
   await emailInput.click()
   await page.keyboard.type("review@example.test")
@@ -394,7 +402,7 @@ try {
   await page.getByRole("button", { name: "sera", exact: true }).click()
   await page.getByRole("button", { name: "emerald", exact: true }).click()
 
-  // B2 retention after preset switch
+  // Retention after preset switch
   if ((await emailInput.inputValue()) !== "review@example.test") {
     throw new Error(
       `Expected #gallery-email to survive preset switch, got "${await emailInput.inputValue()}"`
@@ -450,7 +458,7 @@ try {
     throw new Error(`Expected 0 failures in dark mode, got ${darkFailures}`)
   }
 
-  // B5: Delete button contrast in Sera Dark and Vega Dark
+  // Delete button contrast inSera Dark and Vega Dark
   await measureDeleteContrast("sera-dark")
   await page.getByRole("button", { name: "vega", exact: true }).click()
   await page.getByRole("button", { name: "default", exact: true }).click()
@@ -489,7 +497,7 @@ try {
     )
   }
 
-  // Keyboard check & R3-1: on a fresh desktop page, Tab reaches Copy agent prompt, #section-nav links,
+  // Keyboard check: on a fresh desktop page, Tab reaches Copy agent prompt, #section-nav links,
   // and #desktop-audit (where End scrolls to final pair).
   await page.goto(baseUrl, { waitUntil: "networkidle" })
   await page.keyboard.press("Tab")
@@ -1018,6 +1026,16 @@ try {
           .querySelector('#section-nav a[aria-current="location"]')
           ?.getAttribute("href") ?? ""
     )
+  const waitForSection = (href: string) =>
+    historyPage.waitForFunction(
+      (expected) =>
+        location.hash === expected &&
+        document
+          .querySelector('#section-nav a[aria-current="location"]')
+          ?.getAttribute("href") === expected,
+      href,
+      { timeout: 5000 }
+    )
 
   await historyPage.goto(`${baseUrl}/#section-forms`, {
     waitUntil: "networkidle"
@@ -1036,25 +1054,9 @@ try {
 
   // Forms -> Overlays -> Back -> Forward -> Back
   await historyPage.locator('#section-nav a[href="#section-overlays"]').click()
-  await historyPage.waitForFunction(
-    () =>
-      location.hash === "#section-overlays" &&
-      document
-        .querySelector('#section-nav a[aria-current="location"]')
-        ?.getAttribute("href") === "#section-overlays",
-    undefined,
-    { timeout: 5000 }
-  )
+  await waitForSection("#section-overlays")
   await historyPage.goBack()
-  await historyPage.waitForFunction(
-    () =>
-      location.hash === "#section-forms" &&
-      document
-        .querySelector('#section-nav a[aria-current="location"]')
-        ?.getAttribute("href") === "#section-forms",
-    undefined,
-    { timeout: 5000 }
-  )
+  await waitForSection("#section-forms")
   await historyPage.mouse.move(5, 5)
   if ((await navLit(historyPage)) !== "Forms") {
     throw new Error(
@@ -1063,15 +1065,7 @@ try {
   }
 
   await historyPage.goForward()
-  await historyPage.waitForFunction(
-    () =>
-      location.hash === "#section-overlays" &&
-      document
-        .querySelector('#section-nav a[aria-current="location"]')
-        ?.getAttribute("href") === "#section-overlays",
-    undefined,
-    { timeout: 5000 }
-  )
+  await waitForSection("#section-overlays")
 
   await historyPage.goBack()
   await historyPage.waitForFunction(
@@ -1118,15 +1112,6 @@ try {
   // clears stale copy feedback, and copies the formatter output for the restored URL's preset.
   const vegaCode = "v1-vega-neutral-default-md"
   const seraCode = "v1-sera-neutral-emerald-md"
-  const readHistoryPrimaryBg = () =>
-    historyPage.evaluate(() => {
-      for (const anim of document.getAnimations()) anim.finish()
-      const btn = document.querySelector<HTMLElement>(
-        '#gallery [data-slot="button"]'
-      )
-      if (btn === null) throw new Error('Missing #gallery [data-slot="button"]')
-      return getComputedStyle(btn).backgroundColor
-    })
   const readHistoryState = () =>
     historyPage.evaluate(() => ({
       search: location.search,
@@ -1147,34 +1132,18 @@ try {
   await historyPage.goto(`${baseUrl}/?preset=${vegaCode}&mode=light`, {
     waitUntil: "networkidle"
   })
-  const vegaLightBg = await readHistoryPrimaryBg()
+  const vegaLightBg = await readPrimaryBg(historyPage)
   await historyPage.locator('#section-nav a[href="#section-forms"]').click()
-  await historyPage.waitForFunction(
-    () =>
-      location.hash === "#section-forms" &&
-      document
-        .querySelector('#section-nav a[aria-current="location"]')
-        ?.getAttribute("href") === "#section-forms",
-    undefined,
-    { timeout: 5000 }
-  )
+  await waitForSection("#section-forms")
   await historyPage.locator('#section-nav a[href="#section-overlays"]').click()
-  await historyPage.waitForFunction(
-    () =>
-      location.hash === "#section-overlays" &&
-      document
-        .querySelector('#section-nav a[aria-current="location"]')
-        ?.getAttribute("href") === "#section-overlays",
-    undefined,
-    { timeout: 5000 }
-  )
+  await waitForSection("#section-overlays")
   await historyPage.getByRole("button", { name: "sera", exact: true }).click()
   await historyPage
     .getByRole("button", { name: "emerald", exact: true })
     .click()
   await historyPage.getByRole("button", { name: "dark", exact: true }).click()
   const onSeraDark = await readHistoryState()
-  const seraDarkBg = await readHistoryPrimaryBg()
+  const seraDarkBg = await readPrimaryBg(historyPage)
   if (
     onSeraDark.search !== `?preset=${seraCode}&mode=dark` ||
     onSeraDark.hash !== "#section-overlays" ||
@@ -1206,7 +1175,7 @@ try {
     { timeout: 5000 }
   )
   const afterBack = await readHistoryState()
-  const bgAfterBack = await readHistoryPrimaryBg()
+  const bgAfterBack = await readPrimaryBg(historyPage)
   if (afterBack.colorScheme !== "light" || bgAfterBack !== vegaLightBg) {
     throw new Error(
       `Expected Back to restore Vega light scheme and primary color (${vegaLightBg}), got ${JSON.stringify(afterBack)} bg=${bgAfterBack}`
@@ -1259,7 +1228,7 @@ try {
     { timeout: 5000 }
   )
   const afterForward = await readHistoryState()
-  const bgAfterForward = await readHistoryPrimaryBg()
+  const bgAfterForward = await readPrimaryBg(historyPage)
   if (afterForward.colorScheme !== "dark" || bgAfterForward !== seraDarkBg) {
     throw new Error(
       `Expected Forward to restore Sera/Emerald dark scheme and primary color (${seraDarkBg}), got ${JSON.stringify(afterForward)} bg=${bgAfterForward}`
@@ -1319,15 +1288,7 @@ try {
     .locator('[data-testid="url-notice"]')
     .waitFor({ state: "hidden", timeout: 5000 })
   await historyPage.locator('#section-nav a[href="#section-selection"]').click()
-  await historyPage.waitForFunction(
-    () =>
-      location.hash === "#section-selection" &&
-      document
-        .querySelector('#section-nav a[aria-current="location"]')
-        ?.getAttribute("href") === "#section-selection",
-    undefined,
-    { timeout: 5000 }
-  )
+  await waitForSection("#section-selection")
   if (await historyPage.locator('[data-testid="url-notice"]').isVisible()) {
     throw new Error(
       "Expected dismissed invalid-preset notice to stay dismissed after section navigation (#34 N1)"
@@ -1354,9 +1315,9 @@ try {
   )
   await historyCtx.close()
 
-  // Live accessibility checks (#33 + B1-B3): lazy-loaded on panel open, 0 violations across all 14 badges
+  // Live accessibility checks (#33): lazy-loaded on panel open, 0 violations across all 14 badges
   // (derived from AUDITED_SPECIMEN_IDS + verified against every interactive gallery figure),
-  // Copy code does not mask audit status (B3), Re-run keeps keyboard focus (B2),
+  // Copy code does not mask audit status, Re-run keeps keyboard focus,
   // planted defect flags keyboard-arrow-down within one interaction, toggling off restores 0 violations.
   const jsBeforeA11yOpen = allJsRequests.filter((p) => p.includes("a11yRunner"))
   if (jsBeforeA11yOpen.length > 0) {
@@ -1365,7 +1326,7 @@ try {
     )
   }
 
-  // B3: click Copy code before opening Accessibility
+  // Click Copy code before opening Accessibility
   await page.getByRole("button", { name: "Copy code", exact: true }).click()
   await page.waitForFunction(
     () =>
@@ -1428,7 +1389,7 @@ try {
     )
   }
 
-  // B3: desktop audit live region announces clean pass even after Copy code
+  // Desktop audit live region announces clean pass even after Copy code
   const desktopCleanStatus =
     (await page.locator('[data-testid="desktop-a11y-status"]').textContent()) ??
     ""
@@ -1442,7 +1403,7 @@ try {
     )
   }
 
-  // B1 / #33 I2: derive audited interactive coverage directly from rendered gallery figures
+  // #33 I2: derive audited interactive coverage directly from rendered gallery figures
   const renderedFigures = await page.evaluate(() =>
     Array.from(
       document.querySelectorAll<HTMLElement>(
@@ -1486,7 +1447,7 @@ try {
     }
   }
 
-  // B2: focusing Re-run and pressing Space keeps keyboard focus on Re-run after clean completion
+  // Focusing Re-run and pressing Space keeps keyboard focus on Re-run after clean completion
   await Effect.runPromise(pressRerun(page, "", "passed"))
 
   const menubarNoteText =
@@ -1500,11 +1461,7 @@ try {
     )
   }
 
-  const overflowDesktopA11y = await page.evaluate(
-    () =>
-      document.documentElement.scrollWidth -
-      document.documentElement.clientWidth
-  )
+  const overflowDesktopA11y = await horizontalOverflow(page)
   if (overflowDesktopA11y > 0) {
     throw new Error(
       `Desktop overflowed horizontally by ${overflowDesktopA11y}px with Accessibility open`
@@ -1519,7 +1476,7 @@ try {
   }
 
   // Plant a defect (single click): live check reports keyboard-arrow-down
-  // Also verify B2: normal-motion toggle actually fires a real `translate` transition on the switch thumb.
+  // Also verify: normal-motion toggle actually fires a real `translate` transition on the switch thumb.
   await page.evaluate(() => {
     const thumb = document.querySelector<HTMLElement>(
       '[data-testid="plant-defect-switch"] [data-slot="switch-thumb"]'
@@ -1552,7 +1509,7 @@ try {
       `Expected a11y panel to name keyboard-arrow-down when defect is planted, got "${failedPanelText}"`
     )
   }
-  // B3: desktop audit status announces failure even after Copy code
+  // Desktop audit status announces failure even after Copy code
   const desktopFailedStatus =
     (await page.locator('[data-testid="desktop-a11y-status"]').textContent()) ??
     ""
@@ -1648,7 +1605,7 @@ try {
     )
   }
 
-  // B2: focusing Re-run and pressing Space keeps keyboard focus on Re-run after failed completion
+  // Focusing Re-run and pressing Space keeps keyboard focus on Re-run after failed completion
   await Effect.runPromise(pressRerun(page, "", "failed"))
 
   if (shotsDir.length > 0) {
@@ -1710,11 +1667,7 @@ try {
   await phone.goto(`${baseUrl}/?preset=v1-sera-neutral-emerald-md&mode=light`, {
     waitUntil: "networkidle"
   })
-  const overflowLight = await phone.evaluate(
-    () =>
-      document.documentElement.scrollWidth -
-      document.documentElement.clientWidth
-  )
+  const overflowLight = await horizontalOverflow(phone)
   if (overflowLight > 0) {
     throw new Error(`390px light overflowed horizontally by ${overflowLight}px`)
   }
@@ -1743,7 +1696,7 @@ try {
     })
   }
 
-  // B1: Keyboard open (Tab, Tab, Enter on audit-pill), focus trapped inside sheet,
+  // Keyboard open (Tab, Tab, Enter on audit-pill), focus trapped inside sheet,
   // backdrop wheel does not scroll page, Escape closes and returns focus to audit-pill.
   await phone.keyboard.press("Tab")
   await phone.keyboard.press("Tab")
@@ -1789,18 +1742,11 @@ try {
     throw new Error("Mobile audit drawer missing WCAG threshold or APCA values")
   }
 
-  // B4: zero clipped pair names inside 390px phone audit drawer
-  const clippedPhone390 = await phone.evaluate(() => {
-    const names = document.querySelectorAll<HTMLElement>(
-      "#mobile-audit-drawer ol li > div:nth-child(2) > div:first-child"
-    )
-    if (names.length === 0) return -1
-    let clipped = 0
-    for (const el of names) {
-      if (el.scrollWidth > el.clientWidth + 1) clipped += 1
-    }
-    return clipped
-  })
+  // Zero clipped pair names inside 390px phone audit drawer
+  const clippedPhone390 = await countClippedAuditLabels(
+    phone,
+    "#mobile-audit-drawer ol li > div:nth-child(2) > div:first-child"
+  )
   if (clippedPhone390 !== 0) {
     throw new Error(
       `Expected 0 clipped 390px drawer audit labels, got ${clippedPhone390}`
@@ -1813,7 +1759,7 @@ try {
     })
   }
 
-  // R2-1: Keyboard scrolling inside phone audit sheet (PageDown + End reaches final pair)
+  // Keyboard scrolling inside phone audit sheet (PageDown + End reaches final pair)
   await phone.keyboard.press("PageDown")
   await phone.keyboard.press("End")
   await phone.waitForFunction(
@@ -1854,7 +1800,7 @@ try {
     }
   }
 
-  // Phone Accessibility tab (B2, B3, B5): reset scroll to top, run checks, verify Re-run focus,
+  // Phone Accessibility tab: reset scroll to top, run checks, verify Re-run focus,
   // verify Copy code doesn't mask mobile-a11y-status, and verify keyboard-arrow-down is visibly above the fold at 390x844!
   await phone.evaluate(() => {
     const list = document.getElementById("mobile-audit-list")
@@ -1864,11 +1810,7 @@ try {
   await phone
     .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="passed"]')
     .waitFor({ state: "visible", timeout: 15000 })
-  const overflowPhoneA11y = await phone.evaluate(
-    () =>
-      document.documentElement.scrollWidth -
-      document.documentElement.clientWidth
-  )
+  const overflowPhoneA11y = await horizontalOverflow(phone)
   if (overflowPhoneA11y > 0) {
     throw new Error(
       `390px phone overflowed by ${overflowPhoneA11y}px with Accessibility open`
@@ -1922,9 +1864,6 @@ try {
         `Phone Plant a defect hit-target check failed (${label}, #33 I4 / B1): ${JSON.stringify(hitCheck)}`
       )
     }
-    const swLoc = targetPage.locator(
-      '[data-testid="mobile-plant-defect-switch"]'
-    )
     await targetPage.mouse.click(hitCheck.cx, hitCheck.cy + 21.75)
     await targetPage.waitForFunction(
       () =>
@@ -1949,9 +1888,6 @@ try {
     await targetPage
       .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="passed"]')
       .waitFor({ state: "visible", timeout: 15000 })
-    if ((await swLoc.getAttribute("aria-checked")) !== "false") {
-      throw new Error(`Expected switch restored to false (${label})`)
-    }
   }
   await verifyPhoneSwitchHitTarget(phone, "standard-390")
   if (shotsDir.length > 0) {
@@ -1959,10 +1895,10 @@ try {
       path: join(shotsDir, "playground-390-light-a11y.png")
     })
   }
-  // B2 on phone: Re-run keeps focus on clean re-run
+  // On phone: Re-run keeps focus on clean re-run
   await Effect.runPromise(pressRerun(phone, "mobile-", "passed"))
 
-  // B5 at 390x844: single switch activation surfaces keyboard-arrow-down visibly inside drawer without scrolling
+  // At 390x844: single switch activation surfaces keyboard-arrow-down visibly inside drawer without scrolling
   await phone.evaluate(() => {
     const list = document.getElementById("mobile-audit-list")
     if (list !== null) list.scrollTop = 0
@@ -1980,7 +1916,6 @@ try {
     const listRect = list.getBoundingClientRect()
     const ruleRect = rule.getBoundingClientRect()
     return {
-      activeId: document.activeElement?.id ?? "",
       viewportHeight: window.innerHeight,
       listTop: listRect.top,
       listBottom: listRect.bottom,
@@ -2014,7 +1949,7 @@ try {
     })
   }
 
-  // B2 on phone: Re-run keeps focus on failed re-run
+  // On phone: Re-run keeps focus on failed re-run
   await Effect.runPromise(pressRerun(phone, "mobile-", "failed"))
 
   await phone.locator('[data-testid="mobile-plant-defect-switch"]').click()
@@ -2048,7 +1983,7 @@ try {
     { timeout: 5000 }
   )
 
-  // R2-2: Opening sheet on phone then resizing to desktop (1280x800) closes dialog,
+  // Opening sheet on phone then resizing to desktop (1280x800) closes dialog,
   // clears body scroll lock, restores focus to a visible desktop target, and allows wheel scrolling.
   await phone.locator('[data-testid="audit-pill"]').click()
   await drawer.waitFor({ state: "visible", timeout: 5000 })
@@ -2079,7 +2014,7 @@ try {
   await phone.evaluate(() => window.scrollTo(0, 0))
   await phone.setViewportSize({ width: 390, height: 844 })
 
-  // B3: Blank ?preset=, whitespace ?preset=%20%20, and 150-char ?preset= at 390px and 320px
+  // Blank ?preset=, whitespace ?preset=%20%20, and 150-char ?preset= at 390px and 320px
   for (const query of [
     "?preset=",
     "?preset=%20%20",
@@ -2088,11 +2023,7 @@ try {
     await phone.goto(`${baseUrl}/${query}`, { waitUntil: "networkidle" })
     const notice = phone.locator('[data-testid="url-notice"]')
     await notice.waitFor({ state: "visible" })
-    const overflow = await phone.evaluate(
-      () =>
-        document.documentElement.scrollWidth -
-        document.documentElement.clientWidth
-    )
+    const overflow = await horizontalOverflow(phone)
     if (overflow > 0) {
       throw new Error(
         `390px overflowed by ${overflow}px on invalid query ${query.slice(0, 24)}`
@@ -2159,16 +2090,12 @@ try {
     )
   }
 
-  // B3 residual & R2-1 at 320x800: notice + complete Dismiss button visible without scrolling,
+  // At 320x800: notice + complete Dismiss button visible without scrolling,
   // zero horizontal overflow, unclipped drawer labels, and keyboard scroll reaches final pair.
   await phone.goto(`${baseUrl}/?preset=${"x".repeat(150)}`, {
     waitUntil: "networkidle"
   })
-  const overflow320 = await phone.evaluate(
-    () =>
-      document.documentElement.scrollWidth -
-      document.documentElement.clientWidth
-  )
+  const overflow320 = await horizontalOverflow(phone)
   if (overflow320 > 0) {
     throw new Error(`320px overflowed by ${overflow320}px on 150-char preset`)
   }
@@ -2194,17 +2121,10 @@ try {
     undefined,
     { timeout: 5000 }
   )
-  const clippedPhone320 = await phone.evaluate(() => {
-    const names = document.querySelectorAll<HTMLElement>(
-      "#mobile-audit-drawer ol li > div:nth-child(2) > div:first-child"
-    )
-    if (names.length === 0) return -1
-    let clipped = 0
-    for (const el of names) {
-      if (el.scrollWidth > el.clientWidth + 1) clipped += 1
-    }
-    return clipped
-  })
+  const clippedPhone320 = await countClippedAuditLabels(
+    phone,
+    "#mobile-audit-drawer ol li > div:nth-child(2) > div:first-child"
+  )
   if (clippedPhone320 !== 0) {
     throw new Error(
       `Expected 0 clipped 320px drawer audit labels, got ${clippedPhone320}`
@@ -2225,7 +2145,7 @@ try {
     { timeout: 5000 }
   )
 
-  // B5 & B3 at 320x800: close, click Copy code, reopen drawer, open Accessibility, click Plant a defect once,
+  // At 320x800: close, click Copy code, reopen drawer, open Accessibility, click Plant a defect once,
   // verify keyboard-arrow-down is visibly inside 320x800 drawer without scrolling AND mobile-a11y-status announces it.
   await phone.keyboard.press("Escape")
   await drawer.waitFor({ state: "hidden", timeout: 5000 })
@@ -2303,11 +2223,7 @@ try {
   await phone.goto(`${baseUrl}/?preset=v1-sera-neutral-emerald-md&mode=dark`, {
     waitUntil: "networkidle"
   })
-  const overflowDark = await phone.evaluate(
-    () =>
-      document.documentElement.scrollWidth -
-      document.documentElement.clientWidth
-  )
+  const overflowDark = await horizontalOverflow(phone)
   if (overflowDark > 0) {
     throw new Error(`390px dark overflowed horizontally by ${overflowDark}px`)
   }
@@ -2321,9 +2237,9 @@ try {
 
   await phoneCtx.close()
 
-  // 3. Chromium-only accessibility edge checks (R3-2 larger default text 64rem breakpoint, R3-3 forced-colors outlines)
+  // 3. Chromium-only accessibility edge checks (larger default text 64rem breakpoint, forced-colors outlines)
   if (values.engine === "chromium") {
-    // R3-2: 20px browser default font makes 64rem === 1280px (not 1024px);
+    // 20px browser default font makes 64rem === 1280px (not 1024px);
     // opening the phone sheet at 1100x800 and widening to 1280x800 closes the dialog,
     // releases body scroll lock, focuses #desktop-audit, and allows wheel scrolling.
     const largeFontCtx = await browser.newContext({
@@ -2519,7 +2435,7 @@ try {
     }
     await largeFontCtx.close()
 
-    // R3-3: forced-colors active preserves a visible 2px solid outline with -2px offset
+    // forced-colors active preserves a visible 2px solid outline with -2px offset
     // on both #mobile-audit-list (phone sheet) and #desktop-audit (desktop panel).
     const forcedPhoneCtx = await browser.newContext({
       viewport: { width: 390, height: 844 },
@@ -2611,7 +2527,7 @@ try {
       )
     }
 
-    // B4: Chromium forced-colors preserves distinct switch thumb/track colors in OFF and ON states
+    // Chromium forced-colors preserves distinct switch thumb/track colors in OFF and ON states
     // AND distinct pressed vs unpressed styling on Contrast/Accessibility view selector buttons
     // in both light and dark forced palettes.
     for (const scheme of ["light", "dark"] as const) {

@@ -1,7 +1,6 @@
 import { Context, Effect, Schema } from "effect"
 
 export const A11yCheckKindSchema = Schema.Literals(["apg", "names", "markup"])
-export type A11yCheckKind = typeof A11yCheckKindSchema.Type
 
 export const A11yViolationItemSchema = Schema.Struct({
   check: A11yCheckKindSchema,
@@ -72,10 +71,5 @@ export const A11yAuditRunner: Context.Reference<A11yAuditFn> =
           catch: (cause) =>
             `Failed to load live checker chunk: ${String(cause)}`
         })
-      ).pipe(
-        Effect.flatMap((mod) => mod.runLiveA11yAudit(options)),
-        Effect.mapError((cause) =>
-          typeof cause === "string" ? cause : String(cause)
-        )
-      )
+      ).pipe(Effect.flatMap((mod) => mod.runLiveA11yAudit(options)))
   })

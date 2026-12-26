@@ -174,91 +174,32 @@ export const auditSpecimen = <Model, Msg, Events, Props>(entry: {
 const auditEntry = (
   meta: SpecimenMeta,
   plantedDefect: boolean
-): Effect.Effect<ComponentA11yResult, string> =>
-  Match.value(meta.id).pipe(
-    Match.when("button", () =>
-      auditSpecimen({
-        ...meta,
-        mount: HtmlPlay.make(ButtonSpecimen, {})
-      })
-    ),
-    Match.when("card", () =>
-      auditSpecimen({
-        ...meta,
-        mount: HtmlPlay.make(CardSpecimen, {})
-      })
-    ),
-    Match.when("input", () =>
-      auditSpecimen({
-        ...meta,
-        mount: HtmlPlay.make(InputSpecimen, {})
-      })
-    ),
-    Match.when("checkbox", () =>
-      auditSpecimen({
-        ...meta,
-        mount: HtmlPlay.make(CheckboxSpecimen, {})
-      })
-    ),
-    Match.when("switch", () =>
-      auditSpecimen({
-        ...meta,
-        mount: HtmlPlay.make(SwitchSpecimen, {})
-      })
-    ),
+): Effect.Effect<ComponentA11yResult, string> => {
+  const audit = <Model, Msg, Events, Props>(
+    mount: Parameters<
+      typeof auditSpecimen<Model, Msg, Events, Props>
+    >[0]["mount"]
+  ) => auditSpecimen({ ...meta, mount })
+  return Match.value(meta.id).pipe(
+    Match.when("button", () => audit(HtmlPlay.make(ButtonSpecimen, {}))),
+    Match.when("card", () => audit(HtmlPlay.make(CardSpecimen, {}))),
+    Match.when("input", () => audit(HtmlPlay.make(InputSpecimen, {}))),
+    Match.when("checkbox", () => audit(HtmlPlay.make(CheckboxSpecimen, {}))),
+    Match.when("switch", () => audit(HtmlPlay.make(SwitchSpecimen, {}))),
     Match.when("radio-group", () =>
       plantedDefect
-        ? auditSpecimen({
-            ...meta,
-            mount: HtmlPlay.make(BrokenRadioGroupSpecimen, {})
-          })
-        : auditSpecimen({
-            ...meta,
-            mount: HtmlPlay.make(CleanRadioGroupSpecimen, {})
-          })
+        ? audit(HtmlPlay.make(BrokenRadioGroupSpecimen, {}))
+        : audit(HtmlPlay.make(CleanRadioGroupSpecimen, {}))
     ),
-    Match.when("tabs", () =>
-      auditSpecimen({
-        ...meta,
-        mount: HtmlPlay.make(TabsSpecimen, {})
-      })
-    ),
-    Match.when("select", () =>
-      auditSpecimen({
-        ...meta,
-        mount: HtmlPlay.make(SelectSpecimen, {})
-      })
-    ),
-    Match.when("combobox", () =>
-      auditSpecimen({
-        ...meta,
-        mount: HtmlPlay.make(ComboboxSpecimen, {})
-      })
-    ),
-    Match.when("slider", () =>
-      auditSpecimen({
-        ...meta,
-        mount: HtmlPlay.make(SliderSpecimen, {})
-      })
-    ),
-    Match.when("dialog", () =>
-      auditSpecimen({
-        ...meta,
-        mount: HtmlPlay.make(DialogSpecimen, {})
-      })
-    ),
+    Match.when("tabs", () => audit(HtmlPlay.make(TabsSpecimen, {}))),
+    Match.when("select", () => audit(HtmlPlay.make(SelectSpecimen, {}))),
+    Match.when("combobox", () => audit(HtmlPlay.make(ComboboxSpecimen, {}))),
+    Match.when("slider", () => audit(HtmlPlay.make(SliderSpecimen, {}))),
+    Match.when("dialog", () => audit(HtmlPlay.make(DialogSpecimen, {}))),
     Match.when("dropdown-menu", () =>
-      auditSpecimen({
-        ...meta,
-        mount: HtmlPlay.make(DropdownMenuSpecimen, {})
-      })
+      audit(HtmlPlay.make(DropdownMenuSpecimen, {}))
     ),
-    Match.when("menubar", () =>
-      auditSpecimen({
-        ...meta,
-        mount: HtmlPlay.make(MenubarSpecimen, {})
-      })
-    ),
+    Match.when("menubar", () => audit(HtmlPlay.make(MenubarSpecimen, {}))),
     Match.when("toast", () =>
       auditSpecimen({
         ...meta,
@@ -280,6 +221,7 @@ const auditEntry = (
     ),
     Match.exhaustive
   )
+}
 
 /**
  * Runs `effect-ui-extra/a11y`'s real APG pattern, accessible-name, and markup
@@ -305,6 +247,6 @@ export const runLiveA11yAudit = (options: {
     return {
       results,
       totalViolations,
-      durationMs: Math.max(0, Math.round(finishedAt - startedAt))
+      durationMs: Math.max(0, finishedAt - startedAt)
     }
   })

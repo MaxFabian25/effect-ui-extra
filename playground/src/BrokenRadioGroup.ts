@@ -15,9 +15,8 @@ const BrokenRadioMessage = UiSchema.TaggedEnum({
 
 const stepValue = (current: string, delta: 1 | -1): string => {
   const index = DENSITY_ITEMS.findIndex((item) => item.value === current)
-  const start = index === -1 ? 0 : index
   const nextIndex =
-    (start + delta + DENSITY_ITEMS.length) % DENSITY_ITEMS.length
+    (index + delta + DENSITY_ITEMS.length) % DENSITY_ITEMS.length
   return DENSITY_ITEMS[nextIndex]?.value ?? "default"
 }
 
