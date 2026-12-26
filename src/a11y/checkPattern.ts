@@ -241,10 +241,6 @@ const readSliderBound = (
   return Number.isFinite(num) ? num : fallback
 }
 
-// ---------------------------------------------------------------------------
-// Pattern 1: switch
-// ---------------------------------------------------------------------------
-
 const checkSwitch = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const apg = "APG Switch"
   const root = ctx.driver.root()
@@ -287,7 +283,6 @@ const checkSwitch = Effect.fnUntraced(function* (ctx: AuditCtx) {
           `Pressing Space did not toggle aria-checked (remained "${checked}").`
         )
       } else {
-        // Toggle back via Enter or click to verify restoration
         yield* ctx.driver.click(sw)
         const afterClick = readChecked(sw)
         if (afterClick !== checked) {
@@ -302,10 +297,6 @@ const checkSwitch = Effect.fnUntraced(function* (ctx: AuditCtx) {
     }
   }
 })
-
-// ---------------------------------------------------------------------------
-// Pattern 2: checkbox
-// ---------------------------------------------------------------------------
 
 const checkCheckbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const apg = "APG Checkbox"
@@ -381,10 +372,6 @@ const checkCheckbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
     }
   }
 })
-
-// ---------------------------------------------------------------------------
-// Pattern 3: disclosure
-// ---------------------------------------------------------------------------
 
 const checkDisclosure = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const apg = "APG Disclosure"
@@ -466,10 +453,6 @@ const checkDisclosure = Effect.fnUntraced(function* (ctx: AuditCtx) {
     }
   }
 })
-
-// ---------------------------------------------------------------------------
-// Pattern 4: accordion
-// ---------------------------------------------------------------------------
 
 const checkAccordion = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const apg = "APG Accordion"
@@ -588,10 +571,6 @@ const checkAccordion = Effect.fnUntraced(function* (ctx: AuditCtx) {
     yield* checkTriggerKeys(ctx, apg, triggers)
   }
 })
-
-// ---------------------------------------------------------------------------
-// Pattern 5: tabs
-// ---------------------------------------------------------------------------
 
 const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const apg = "APG Tabs"
@@ -757,7 +736,6 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
       }).`
     )
   } else {
-    // Move backward back to start
     yield* press(ctx.driver, afterForward, prevKey)
     const afterBack = currentFocusedOrTabStop(ctx.driver, focusableTabs)
     if (afterBack !== start) {
@@ -770,7 +748,6 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
     }
   }
 
-  // End and Home keys
   const current = currentFocusedOrTabStop(ctx.driver, focusableTabs) ?? start
   yield* press(ctx.driver, current, "End")
   const afterEnd = currentFocusedOrTabStop(ctx.driver, focusableTabs)
@@ -809,10 +786,6 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
     }
   }
 })
-
-// ---------------------------------------------------------------------------
-// Pattern 6: radio-group
-// ---------------------------------------------------------------------------
 
 const checkRadioGroup = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const apg = "APG Radio Group"
@@ -908,8 +881,8 @@ const checkRadioGroup = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const startIdx = enabledRadios.indexOf(start)
   const expectedNext =
     enabledRadios[(startIdx + 1) % enabledRadios.length] ?? firstRadio
-  const hNext = ctx.direction === "rtl" ? "ArrowLeft" : "ArrowRight"
-  const hPrev = ctx.direction === "rtl" ? "ArrowRight" : "ArrowLeft"
+  const hNext = forwardKey("horizontal", ctx.direction)
+  const hPrev = backwardKey("horizontal", ctx.direction)
 
   yield* ctx.driver.focus(start)
   yield* press(ctx.driver, start, hNext)
@@ -962,10 +935,6 @@ const checkRadioGroup = Effect.fnUntraced(function* (ctx: AuditCtx) {
     )
   }
 })
-
-// ---------------------------------------------------------------------------
-// Pattern 7: toolbar
-// ---------------------------------------------------------------------------
 
 const checkToolbar = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const apg = "APG Toolbar"
@@ -1092,10 +1061,6 @@ const checkToolbar = Effect.fnUntraced(function* (ctx: AuditCtx) {
   }
 })
 
-// ---------------------------------------------------------------------------
-// Pattern 8: slider
-// ---------------------------------------------------------------------------
-
 const checkSlider = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const apg = "APG Slider"
   const root = ctx.driver.root()
@@ -1163,15 +1128,11 @@ const checkSlider = Effect.fnUntraced(function* (ctx: AuditCtx) {
     const incKey =
       orientation === "vertical"
         ? "ArrowUp"
-        : ctx.direction === "rtl"
-          ? "ArrowLeft"
-          : "ArrowRight"
+        : forwardKey("horizontal", ctx.direction)
     const decKey =
       orientation === "vertical"
         ? "ArrowDown"
-        : ctx.direction === "rtl"
-          ? "ArrowRight"
-          : "ArrowLeft"
+        : backwardKey("horizontal", ctx.direction)
 
     yield* ctx.driver.focus(slider)
 
@@ -1204,7 +1165,6 @@ const checkSlider = Effect.fnUntraced(function* (ctx: AuditCtx) {
       )
     }
 
-    // Home -> min, End -> max
     yield* press(ctx.driver, slider, "End")
     const atEnd = readSliderValue(slider)
     if (atEnd !== max) {
@@ -1227,10 +1187,6 @@ const checkSlider = Effect.fnUntraced(function* (ctx: AuditCtx) {
     }
   }
 })
-
-// ---------------------------------------------------------------------------
-// Pattern 9 & 10: dialog / alertdialog
-// ---------------------------------------------------------------------------
 
 const checkDialogLike = Effect.fnUntraced(function* (
   ctx: AuditCtx,
@@ -1360,10 +1316,6 @@ const checkDialogLike = Effect.fnUntraced(function* (
   }
 })
 
-// ---------------------------------------------------------------------------
-// Pattern 11: listbox
-// ---------------------------------------------------------------------------
-
 const checkListbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const apg = "APG Listbox"
   const root = ctx.driver.root()
@@ -1481,10 +1433,6 @@ const checkListbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   }
 })
 
-// ---------------------------------------------------------------------------
-// Pattern 12: combobox
-// ---------------------------------------------------------------------------
-
 const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const apg = "APG Combobox"
   let root = ctx.driver.root()
@@ -1547,7 +1495,6 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
     return
   }
 
-  // Open if closed
   if (initialExpanded !== "true") {
     yield* ctx.driver.focus(combobox)
     yield* ctx.driver.keydown(combobox, "ArrowDown")
@@ -1652,7 +1599,6 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
 
   if (fixed) return
 
-  // Escape closes popup
   yield* ctx.driver.keydown(navTarget, "Escape")
   if (getAttr(combobox, "aria-expanded") !== "false") {
     ctx.add(
@@ -1663,10 +1609,6 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
     )
   }
 })
-
-// ---------------------------------------------------------------------------
-// Pattern 13: menu
-// ---------------------------------------------------------------------------
 
 const checkMenu = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const apg = "APG Menu"
@@ -1792,10 +1734,6 @@ const checkMenu = Effect.fnUntraced(function* (ctx: AuditCtx) {
   }
 })
 
-// ---------------------------------------------------------------------------
-// Pattern 14: menubar
-// ---------------------------------------------------------------------------
-
 const checkMenubar = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const apg = "APG Menubar"
   const root = ctx.driver.root()
@@ -1884,10 +1822,6 @@ const checkMenubar = Effect.fnUntraced(function* (ctx: AuditCtx) {
     }
   }
 })
-
-// ---------------------------------------------------------------------------
-// Pattern 15: tree
-// ---------------------------------------------------------------------------
 
 const checkTree = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const apg = "APG Tree View"

@@ -23,36 +23,10 @@ const ApgPatternSchema = Schema.Literals([
 /**
  * Supported WAI-ARIA Authoring Practices Guide (APG) widget patterns.
  */
-export type ApgPattern =
-  | "switch"
-  | "checkbox"
-  | "disclosure"
-  | "accordion"
-  | "tabs"
-  | "radio-group"
-  | "toolbar"
-  | "slider"
-  | "dialog"
-  | "alertdialog"
-  | "listbox"
-  | "combobox"
-  | "menu"
-  | "menubar"
-  | "tree"
+export type ApgPattern = typeof ApgPatternSchema.Type
 
 export type Direction = "ltr" | "rtl"
 export type Orientation = "horizontal" | "vertical"
-
-/**
- * A single WAI-ARIA APG violation found during an audit.
- */
-export interface PatternViolation {
-  readonly pattern: ApgPattern
-  readonly rule: string
-  readonly apg: string
-  readonly message: string
-  readonly element: string
-}
 
 const PatternViolationSchema = Schema.Struct({
   pattern: ApgPatternSchema,
@@ -61,6 +35,11 @@ const PatternViolationSchema = Schema.Struct({
   message: Schema.String,
   element: Schema.String
 })
+
+/**
+ * A single WAI-ARIA APG violation found during an audit.
+ */
+export type PatternViolation = typeof PatternViolationSchema.Type
 
 /**
  * Raised by `checkPattern` and `checkDirection` with every violation collected

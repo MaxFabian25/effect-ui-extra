@@ -24,9 +24,6 @@ import { checkDirection, checkPattern } from "../../src/a11y/index.js"
 import type { Direction } from "../../src/a11y/index.js"
 import { runPlay } from "../play.js"
 
-// ---------------------------------------------------------------------------
-// 1. Switch
-// ---------------------------------------------------------------------------
 const SwitchMsg = UiSchema.TaggedEnum({ Toggled: { checked: Schema.Boolean } })
 const SwitchDemo = Html.component({
   name: "SwitchDemo",
@@ -48,9 +45,6 @@ const SwitchDemo = Html.component({
     })
 })
 
-// ---------------------------------------------------------------------------
-// 2. Checkbox
-// ---------------------------------------------------------------------------
 const CheckboxMsg = UiSchema.TaggedEnum({
   Toggled: { checked: Schema.Boolean }
 })
@@ -77,9 +71,6 @@ const CheckboxDemo = Html.component({
     })
 })
 
-// ---------------------------------------------------------------------------
-// 3. Collapsible (disclosure)
-// ---------------------------------------------------------------------------
 const CollapsibleMsg = UiSchema.TaggedEnum({
   Toggled: { open: Schema.Boolean }
 })
@@ -107,9 +98,6 @@ const CollapsibleDemo = Html.component({
     })
 })
 
-// ---------------------------------------------------------------------------
-// 4. Accordion
-// ---------------------------------------------------------------------------
 const AccordionMsg = UiSchema.TaggedEnum({
   Toggled: { value: Schema.String, open: Schema.Boolean }
 })
@@ -158,9 +146,6 @@ const AccordionDemo = Html.component({
     })
 })
 
-// ---------------------------------------------------------------------------
-// 5. Tabs (with DirectionProvider + orientation)
-// ---------------------------------------------------------------------------
 const TabsMsg = UiSchema.TaggedEnum({ Selected: { value: Schema.String } })
 const TabsDemo = Html.component({
   name: "TabsDemo",
@@ -219,9 +204,6 @@ const TabsDemo = Html.component({
     })
 })
 
-// ---------------------------------------------------------------------------
-// 6. RadioGroup (with DirectionProvider)
-// ---------------------------------------------------------------------------
 const RadioMsg = UiSchema.TaggedEnum({ Picked: { value: Schema.String } })
 const RadioDemo = Html.component({
   name: "RadioDemo",
@@ -266,9 +248,6 @@ const RadioDemo = Html.component({
     })
 })
 
-// ---------------------------------------------------------------------------
-// 7. Toolbar (with DirectionProvider + orientation)
-// ---------------------------------------------------------------------------
 const ToolbarDemo = Html.component({
   name: "ToolbarDemo",
   props: Schema.Struct({
@@ -311,9 +290,6 @@ const ToolbarDemo = Html.component({
     })
 })
 
-// ---------------------------------------------------------------------------
-// 8. Slider (with DirectionProvider + orientation)
-// ---------------------------------------------------------------------------
 const SliderMsg = UiSchema.TaggedEnum({ Moved: { value: Schema.Finite } })
 const SliderDemo = Html.component({
   name: "SliderDemo",
@@ -363,9 +339,6 @@ const SliderDemo = Html.component({
     })
 })
 
-// ---------------------------------------------------------------------------
-// 9. Dialog
-// ---------------------------------------------------------------------------
 const DialogMsg = UiSchema.TaggedEnum({ Opened: {}, Closed: {} })
 const DialogDemo = Html.component({
   name: "DialogDemo",
@@ -402,9 +375,6 @@ const DialogDemo = Html.component({
     })
 })
 
-// ---------------------------------------------------------------------------
-// 10. AlertDialog
-// ---------------------------------------------------------------------------
 const AlertDialogDemo = Html.component({
   name: "AlertDialogDemo",
   model: Schema.Boolean,
@@ -438,9 +408,6 @@ const AlertDialogDemo = Html.component({
     })
 })
 
-// ---------------------------------------------------------------------------
-// 11. Select (combobox + listbox)
-// ---------------------------------------------------------------------------
 const SelectMsg = UiSchema.TaggedEnum({
   Opened: {},
   Closed: {},
@@ -494,9 +461,6 @@ const SelectDemo = Html.component({
     })
 })
 
-// ---------------------------------------------------------------------------
-// 12. Combobox
-// ---------------------------------------------------------------------------
 const ComboMsg = UiSchema.TaggedEnum({
   Opened: {},
   Closed: {},
@@ -576,9 +540,6 @@ const ComboboxDemo = Html.component({
     })
 })
 
-// ---------------------------------------------------------------------------
-// 13. Menu
-// ---------------------------------------------------------------------------
 const MenuMsg = UiSchema.TaggedEnum({
   Opened: {},
   Closed: {},

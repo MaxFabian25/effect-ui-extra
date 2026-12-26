@@ -8,16 +8,7 @@ const MarkupViolationRuleSchema = Schema.Literals([
   "nested-interactive"
 ])
 
-export type MarkupViolationRule =
-  "duplicate-id" | "broken-aria-ref" | "broken-label-for" | "nested-interactive"
-
-export interface MarkupViolation {
-  readonly rule: MarkupViolationRule
-  readonly message: string
-  readonly tag?: string | undefined
-  readonly id?: string | undefined
-  readonly attr?: string | undefined
-}
+export type MarkupViolationRule = typeof MarkupViolationRuleSchema.Type
 
 const MarkupViolationSchema = Schema.Struct({
   rule: MarkupViolationRuleSchema,
@@ -26,6 +17,8 @@ const MarkupViolationSchema = Schema.Struct({
   id: Schema.optional(Schema.String),
   attr: Schema.optional(Schema.String)
 })
+
+export type MarkupViolation = typeof MarkupViolationSchema.Type
 
 export class MarkupViolationError extends Schema.TaggedError<
   MarkupViolationError,
@@ -88,8 +81,7 @@ const parseAttributes = (raw: string): ReadonlyMap<string, string> => {
   const attrs = new Map<string, string>()
   const re =
     /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
-  let m: RegExpExecArray | null
-  while ((m = re.exec(raw)) !== null) {
+  for (const m of raw.matchAll(re)) {
     const rawName = m[1]
     if (rawName === undefined) continue
     const name = rawName.toLowerCase()
@@ -164,9 +156,7 @@ export const auditMarkup = (html: string): ReadonlyArray<MarkupViolation> => {
       const rawVal = attrs.get(attr)?.trim()
       if (rawVal === undefined || rawVal.length === 0) continue
       for (const token of rawVal.split(/\s+/)) {
-        if (token.length > 0) {
-          ariaRefs.push({ tag, attr, refId: token })
-        }
+        ariaRefs.push({ tag, attr, refId: token })
       }
     }
 

@@ -3,7 +3,7 @@ import type { TestHost } from "effect/ui/testing"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
-import * as Predicate from "effect/Predicate"
+import { isTestElement } from "./aria.js"
 import type { NodeLike } from "./types.js"
 
 export interface FocusTrackerService {
@@ -22,9 +22,6 @@ export class FocusTracker extends Context.Service<
   FocusTracker,
   FocusTrackerService
 >()("effect-ui-extra/a11y/focus/FocusTracker") {}
-
-const isTestElement = (value: unknown): value is TestHost.TestElement =>
-  Predicate.isTagged(value, "Element")
 
 const tryFireOwn = (
   element: TestHost.TestElement,
