@@ -37,7 +37,7 @@ export const formatDurationMs = (ms: number): string => {
   if (!Number.isFinite(ms)) return "0ms"
   const abs = Math.abs(ms)
   if (abs < 1) return `${Math.round(ms * 100) / 100}ms`
-  if (abs < 1000) return `${Math.round(ms)}ms`
+  if (Math.round(abs) < 1000) return `${Math.round(ms)}ms`
   return `${(ms / 1000).toFixed(2)}s`
 }
 

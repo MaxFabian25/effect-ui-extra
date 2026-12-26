@@ -1,6 +1,6 @@
 import { UiSchema } from "effect/ui"
 import { Html, HtmlServer } from "effect/ui/html"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay, TestHtmlHost } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { Effect, Layer, Redacted, Schema } from "effect"
@@ -10,16 +10,19 @@ import { checkServer } from "../../src/page/index.js"
 import {
   Command,
   computeListboxRange,
+  formatDurationMs,
   fuzzyFilter,
   fuzzyMatch,
+  ImageCropper,
   Listbox,
   PasswordInput,
   recoverFocusKey,
   Resizable,
   resizePanes,
-  Tree
+  Tree,
+  zoomCropRect
 } from "../../src/widgets/index.js"
-import type { TreeNode } from "../../src/widgets/index.js"
+import type { PaneSpec, TreeNode } from "../../src/widgets/index.js"
 
 class TestAssertionError extends Schema.TaggedError<
   TestAssertionError,
@@ -484,6 +487,114 @@ describe("Resizable", () => {
         yield* checkServer(ResizableHost, {})
       })
     ))
+
+  const pane = (id: string, spec: Partial<PaneSpec> = {}) => ({
+    id,
+    label: id,
+    ...spec
+  })
+  const collapsible = pane("side", { minSize: 15, collapsible: true })
+  const drag = { button: 0, pointerId: 1, x: 100, y: 0 }
+
+  it("keeps a collapsed pane closed until its handle moves the other way", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const left = {
+            panes: [collapsible, pane("main")],
+            sizes: [0, 100],
+            handle: "Resize side",
+            shrink: "ArrowLeft",
+            edge: "Home",
+            grow: "ArrowRight",
+            opened: [15, 85]
+          }
+          const right = {
+            panes: [pane("list"), collapsible, pane("main")],
+            sizes: [50, 0, 50],
+            handle: "Resize list",
+            shrink: "ArrowRight",
+            edge: "End",
+            grow: "ArrowLeft",
+            opened: [35, 15, 50]
+          }
+          for (const { edge, grow, handle, opened, panes, shrink, sizes } of [
+            left,
+            right
+          ]) {
+            const play = yield* HtmlPlay.make(Resizable, { panes, sizes })
+            const sep = HtmlLocator.role("separator", { name: handle })
+            yield* play.keydown(sep, shrink)
+            yield* play.keydown(sep, edge)
+            yield* play.keydown(sep, grow)
+            expect(play.root.emitted.map((event) => event.sizes)).toEqual([
+              sizes,
+              sizes,
+              opened
+            ])
+          }
+        })
+      )
+    ))
+
+  it("closes a pane again when a drag returns to where it was collapsed", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Resizable, {
+            panes: [collapsible, pane("main")],
+            sizes: [0, 100]
+          })
+          const sep = HtmlLocator.role("separator")
+          yield* play.fire(sep, "pointerdown", drag)
+          yield* TestHost.settle
+          for (const x of [99, 160, 100])
+            yield* play.fire(sep, "pointermove", { ...drag, x })
+          expect(play.root.emitted.map((event) => event.sizes)).toEqual([
+            [0, 100],
+            [30, 70],
+            [0, 100]
+          ])
+        }).pipe(
+          Effect.provide(
+            TestHtmlHost.layer({
+              measure: () => ({
+                x: 0,
+                y: 0,
+                width: 200,
+                height: 100,
+                top: 0,
+                right: 200,
+                bottom: 100,
+                left: 0
+              })
+            })
+          )
+        )
+      )
+    ))
+
+  it.each([
+    ["the neighbour's minimum", [30, 30, 40], {}, "5", "55"],
+    ["the neighbour's maximum", [30, 30, 40], { maxSize: 40 }, "20", "55"],
+    ["a collapsed neighbour", [60, 0, 40], collapsible, "5", "60"]
+  ])("announces the range that %s leaves", (_, sizes, spec, min, max) =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Resizable, {
+            panes: [pane("a"), pane("b", { ...spec, id: "b" }), pane("c")],
+            sizes
+          })
+          const sep = HtmlLocator.role("separator", { name: "Resize a" })
+          yield* play.expect(sep).toHaveAttribute("aria-valuemin", min)
+          yield* play.expect(sep).toHaveAttribute("aria-valuemax", max)
+          yield* play.keydown(sep, "End")
+          expect(play.root.emitted[0]?.sizes[0]).toBe(Number(max))
+        })
+      )
+    )
+  )
 })
 
 // ---------------------------------------------------------------------------
@@ -602,4 +713,51 @@ describe("Command", () => {
         yield* checkServer(CommandHost, {})
       })
     ))
+})
+
+// ---------------------------------------------------------------------------
+// 7. Crop and duration math
+// ---------------------------------------------------------------------------
+
+describe("ImageCropper", () => {
+  it("resizes a fixed ratio by its height with Shift+ArrowDown and Shift+ArrowUp", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          // 1:2 on a 200x100 image is a normalized ratio of 1 to 4.
+          const play = yield* HtmlPlay.make(ImageCropper, {
+            label: "Photo",
+            src: "photo.png",
+            alt: "",
+            imageWidth: 200,
+            imageHeight: 100,
+            aspectRatio: 0.5,
+            crop: { x: 0.1, y: 0.1, width: 0.1, height: 0.4 },
+            step: 0.2
+          })
+          const region = HtmlLocator.role("application")
+          yield* play.keydown(region, "ArrowDown", { shift: true })
+          yield* play.keydown(region, "ArrowUp", { shift: true })
+          expect(play.root.emitted.map(({ crop }) => crop)).toEqual([
+            { x: 0.1, y: 0.1, width: 0.15, height: 0.6 },
+            { x: 0.1, y: 0.1, width: 0.05, height: 0.2 }
+          ])
+        })
+      )
+    ))
+
+  it("keeps the center when zooming in at the minimum size", () => {
+    const crop = { x: 0.5, y: 0.5, width: 0.05, height: 0.05 }
+    expect(zoomCropRect(crop, 1.1)).toEqual(crop)
+  })
+})
+
+describe("formatDurationMs", () => {
+  it.each([
+    [999.4, "999ms"],
+    [999.6, "1.00s"],
+    [-999.6, "-1.00s"]
+  ])("rounds %d to %s", (ms, text) => {
+    expect(formatDurationMs(ms)).toBe(text)
+  })
 })

@@ -6,17 +6,15 @@ import { closeIcon, resolveDir } from "./internal.js"
 export const parseTokenText = (
   raw: string,
   delimiters: ReadonlyArray<string> = [",", "\n", "\t"]
-): ReadonlyArray<string> => {
-  if (raw.trim() === "") return []
-  const escaped = delimiters.map((d) =>
-    d.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  )
-  const re = new RegExp(`[${escaped.join("")}]+`)
-  return raw
-    .split(re)
+): ReadonlyArray<string> =>
+  delimiters
+    .filter((delimiter) => delimiter !== "")
+    .reduce<ReadonlyArray<string>>(
+      (parts, delimiter) => parts.flatMap((part) => part.split(delimiter)),
+      [raw]
+    )
     .map((part) => part.trim())
     .filter((part) => part.length > 0)
-}
 
 export const addTokens = (
   current: ReadonlyArray<string>,
@@ -106,7 +104,9 @@ export const TokenInput = Html.component({
   init: () => ({ draft: "", highlightedIndex: null, announcement: "" }),
   update: {
     InputChanged: ($, { value }) => {
-      if (value.includes(",") || value.includes("\n")) {
+      // A refused draft keeps its commas, so only a new comma commits.
+      const commas = value.split(",").length
+      if (commas > $.model.draft.split(",").length || value.includes("\n")) {
         const parsed = parseTokenText(value)
         const nextTokens = addTokens($.props.tokens, parsed, {
           allowDuplicates: $.props.allowDuplicates,
@@ -120,9 +120,12 @@ export const TokenInput = Html.component({
           }).emit(TokenInputEvents.TokensChanged({ tokens: [...nextTokens] }))
         }
         return $.evolve({
-          draft: value.replace(/[,\n]+/g, ""),
+          draft: parsed.join(", "),
           highlightedIndex: null,
-          announcement: rejectionReason($.props.tokens, $.props.maxTokens)
+          announcement:
+            parsed.length === 0
+              ? ""
+              : rejectionReason($.props.tokens, $.props.maxTokens)
         })
       }
       return $.evolve({ draft: value, highlightedIndex: null })
