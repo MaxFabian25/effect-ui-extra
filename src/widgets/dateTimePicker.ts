@@ -24,10 +24,10 @@ export const parseDateTimeString = (
 export const formatDateTimeString = (date: string, time: string): string =>
   `${date}T${time}`
 
-const DEFAULT_TIME = "09:00"
+const NOTHING_CHOSEN: ParsedDateTime = { date: "", time: "09:00" }
 
-const shownParts = (value: string, pendingTime: string): ParsedDateTime =>
-  parseDateTimeString(value) ?? { date: "", time: pendingTime }
+const shownParts = (value: string, pending: ParsedDateTime): ParsedDateTime =>
+  parseDateTimeString(value) ?? pending
 
 export const DateTimePickerProps = Schema.Struct({
   label: Schema.String,
@@ -56,19 +56,21 @@ const DateTimePickerMsg = UiSchema.TaggedEnum({
  * Combines a native date input and `TimeInput` spinbuttons into one local
  * datetime value, with locale-specific week-start metadata. While no date is
  * chosen, the picker keeps a changed time itself and emits nothing. Choosing a
- * date then emits it with the time that the picker shows, 09:00 by default.
+ * date then emits it with the time that the picker shows, 09:00 by default. A
+ * date that the parent doesn't store stays visible until the user changes it or
+ * the parent passes another `value`.
  */
 export const DateTimePicker = Html.component({
   name: "DateTimePicker",
   props: DateTimePickerProps,
   model: Schema.Struct({
-    /** The time to show and emit while `value` holds none. */
-    pendingTime: Schema.String
+    /** What the user chose while `value` holds no date. A date stays here when the parent refuses it. */
+    pending: Schema.Struct({ date: Schema.String, time: Schema.String })
   }),
   message: DateTimePickerMsg,
   events: DateTimePickerEvents
 }).make({
-  init: () => ({ pendingTime: DEFAULT_TIME }),
+  init: () => ({ pending: NOTHING_CHOSEN }),
   onPropsChange: (props, previous) =>
     props.value === previous.value
       ? undefined
@@ -76,9 +78,14 @@ export const DateTimePicker = Html.component({
   update: {
     DateChanged: ($, { date }) => {
       if ($.props.disabled) return $.model
-      if (parsePlainDate(date) === undefined) return $.model
-      const { time } = shownParts($.props.value, $.model.pendingTime)
-      return $.emit(
+      const { time } = shownParts($.props.value, $.model.pending)
+      if (parsePlainDate(date) === undefined) {
+        // A cleared field drops a refused date, but not the date in `value`.
+        return parseDateTimeString($.props.value) === undefined
+          ? $.evolve({ pending: { date: "", time } })
+          : $.model
+      }
+      return $.evolve({ pending: { date, time } }).emit(
         DateTimePickerEvents.ValueChanged({
           value: formatDateTimeString(date, time)
         })
@@ -86,19 +93,20 @@ export const DateTimePicker = Html.component({
     },
     TimeChanged: ($, { time }) => {
       if ($.props.disabled) return $.model
-      const { date } = shownParts($.props.value, $.model.pendingTime)
-      if (date === "") return $.evolve({ pendingTime: time })
-      return $.emit(
+      const { date } = shownParts($.props.value, $.model.pending)
+      const next = $.evolve({ pending: { date, time } })
+      if (date === "") return next
+      return next.emit(
         DateTimePickerEvents.ValueChanged({
           value: formatDateTimeString(date, time)
         })
       )
     },
-    ValueReplaced: ($) => $.evolve({ pendingTime: DEFAULT_TIME })
+    ValueReplaced: ($) => $.evolve({ pending: NOTHING_CHOSEN })
   },
   view: (h, model) => {
     const p = h.props
-    const shown = shownParts(p.value, model.pendingTime)
+    const shown = shownParts(p.value, model.pending)
     const prefix = p.idPrefix ?? "datetime"
     const weekStart = firstDayOfWeek(p.locale ?? "en-US")
 

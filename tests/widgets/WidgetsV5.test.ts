@@ -319,11 +319,35 @@ describe("DateTimePicker and StructuredTokens", () => {
         })
         yield* play.keydown(hourField, "End")
         yield* play.type(dateField, "0002-11-29")
+        yield* play.expect(dateField).toHaveValue("0002-11-29")
         yield* play.expect(hourField).toHaveAttribute("aria-valuetext", "23")
         yield* play.type(dateField, "2026-11-29")
         yield* play
           .expect(eventLog)
           .toHaveText("0002-11-29T23:00 2026-11-29T23:00")
+      }).pipe(Effect.scoped)
+    ))
+
+  it("emits a refused date again with a new time, but not once the user clears it", () =>
+    runPlay(
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(EmptyDateTimeHost, {
+          initial: "",
+          minYear: 2000
+        })
+        yield* play.type(dateField, "1999-11-29")
+        yield* play.keydown(hourField, "ArrowUp")
+        yield* play
+          .expect(eventLog)
+          .toHaveText("1999-11-29T09:00 1999-11-29T10:00")
+
+        yield* play.type(dateField, "")
+        yield* play.keydown(hourField, "ArrowUp")
+        yield* play.expect(hourField).toHaveAttribute("aria-valuetext", "11")
+        yield* play.expect(dateField).toHaveValue("")
+        yield* play
+          .expect(eventLog)
+          .toHaveText("1999-11-29T09:00 1999-11-29T10:00")
       }).pipe(Effect.scoped)
     ))
 
@@ -358,6 +382,7 @@ describe("DateTimePicker and StructuredTokens", () => {
         yield* off.keydown(hourField, "ArrowUp")
         yield* off.expectIgnored()
         yield* off.expect(hourField).toHaveAttribute("aria-valuetext", "09")
+        yield* off.expect(dateField).toHaveAttribute("disabled", "")
         yield* off.expect(eventLog).toHaveText("")
       }).pipe(Effect.scoped)
     ))

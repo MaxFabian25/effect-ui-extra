@@ -53,11 +53,11 @@ These functions now return something else for the same input:
 - **`upsertStructuredToken` with two mentions of one file:** updating one mention removes the other, also when it has another id.
 - **`computeTreeCheckStates`, `toggleTreeNodeCheck` and `getCheckedByStrategy`:** a branch with only disabled leaves no longer counts toward its parent. Before, the parent stayed `"mixed"` and could not be unchecked.
 
-- **`parseDateTimeString`:** a time out of range, such as `"2026-11-28T25:61"`, a second `T` and a space before the `T` give `undefined`. Before, the first came back unchanged, and the text after a second `T` was ignored.
+- **`parseDateTimeString`:** a time out of range, such as `"2026-11-28T25:61"`, a second `T` and a space before the `T` give `undefined`. Before, the wrong time and the space came back unchanged, and the text after a second `T` was ignored.
 
 The markup, the keys or the events of these widgets changed:
 
-- **`DateTimePicker` without a valid `value`, such as `""`:** the date field is empty. Before, it showed 2026-01-01, and changing the time emitted that date. Now a changed time emits nothing until the user chooses a date. The picker keeps that time and emits it with the date. It starts at 09:00, and goes back to 09:00 when the parent passes another `value`.
+- **`DateTimePicker` without a valid `value`, such as `""`:** the date field is empty. Before, it showed 2026-01-01, and changing the time emitted that date. Now a changed time emits nothing until the user chooses a date. The picker keeps that time and emits it with the date. It starts at 09:00, and goes back to 09:00 when the parent passes another `value`. A chosen date that the parent doesn't store stays visible until the user changes or clears it or the parent passes another `value`, and a changed time emits it again.
 - **`ScrollPicker`:** a value that matches no option selects nothing: no option has `aria-selected="true"`, `aria-activedescendant` is absent and `data-active-index` is `-1`. Before, the first option looked selected, even a disabled one. The first ArrowDown then selects the first enabled option.
 - **`ScrollPicker` without an enabled option:** Home and End no longer scroll the page while it has the focus, as the arrow keys do already.
 - **`Carousel`:** the autoplay button no longer has `aria-pressed`, because its name already changes between "Pause slide show" and "Play slide show".
