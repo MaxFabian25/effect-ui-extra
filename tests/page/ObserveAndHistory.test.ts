@@ -7,9 +7,41 @@ import {
   pageObserverLayer,
   REDACTED_PLACEHOLDER
 } from "../../src/page/index.js"
+import type { ChangeSource } from "../../src/page/index.js"
 
 const makeLayer = (options?: Parameters<typeof pageHistoryLayer>[0]) =>
   pageHistoryLayer(options).pipe(Layer.provideMerge(pageObserverLayer))
+
+const makeFields = Effect.fnUntraced(function* (
+  initial: Readonly<Record<string, unknown>>
+) {
+  const observer = yield* PageObserver
+  const history = yield* PageHistory
+  const state = { ...initial }
+  for (const ref of Object.keys(initial)) {
+    yield* observer.registerTarget(ref, (_key, value) =>
+      Effect.sync(() => {
+        state[ref] = value
+        return true
+      })
+    )
+  }
+  const edit = (ref: string, value: unknown, source: ChangeSource) =>
+    Effect.suspend(() => {
+      const previous = state[ref]
+      state[ref] = value
+      return observer.commit({
+        ref,
+        label: ref,
+        key: "value",
+        previous,
+        value,
+        source,
+        reason: "edit"
+      })
+    })
+  return { edit, history, observer, state }
+})
 
 describe("PageObserver and PageHistory (coalesced Undo/Redo, redaction, and undoAgent)", () => {
   it.effect(
@@ -287,5 +319,120 @@ describe("PageObserver and PageHistory (coalesced Undo/Redo, redaction, and undo
         expect(state.apiKey).toBe("new-secret-value")
         expect(secretRestoreCalls).toBe(0)
       }).pipe(Effect.provide(makeLayer()))
+  )
+
+  it.effect("folds no edit into the entry before a checkpoint", () =>
+    Effect.gen(function* () {
+      const { edit, history, state } = yield* makeFields({ t: 0 })
+      yield* edit("t", 1, "keyboard")
+      yield* history.checkpoint
+      yield* edit("t", 2, "keyboard")
+      yield* edit("t", 1, "keyboard")
+      yield* edit("t", 3, "keyboard")
+
+      yield* history.undo
+      expect(state.t).toBe(1)
+      yield* history.undo
+      expect(state.t).toBe(0)
+    }).pipe(Effect.provide(makeLayer()))
+  )
+
+  it.effect("redo leaves out the changes that undoAgent reverted", () =>
+    Effect.gen(function* () {
+      const { edit, history, state } = yield* makeFields({ a: 0, b: 0, c: 0 })
+      yield* edit("a", 1, "keyboard")
+      yield* edit("b", 1, "agent")
+      yield* edit("c", 1, "keyboard")
+      yield* edit("b", 2, "agent")
+      yield* history.undoAgent
+      yield* history.undo
+      yield* history.undo
+      expect(state).toEqual({ a: 0, b: 0, c: 0 })
+
+      yield* history.redo
+      yield* history.redo
+      expect(state).toEqual({ a: 1, b: 0, c: 1 })
+      expect((yield* history.snapshot).canRedo).toBe(false)
+      expect((yield* history.redo).applied).toBe(false)
+    }).pipe(Effect.provide(makeLayer()))
+  )
+
+  it.effect("undoAgent keeps a later edit of the same field", () =>
+    Effect.gen(function* () {
+      const { edit, history, observer, state } = yield* makeFields({
+        name: "X"
+      })
+      yield* edit("name", "agent 1", "agent")
+      yield* edit("name", "user 1", "keyboard")
+      yield* edit("name", "agent 2", "agent")
+      yield* edit("name", "user 2", "keyboard")
+      const commits = (yield* observer.log).length
+
+      expect((yield* history.undoAgent).revertedCount).toBe(2)
+      expect(state.name).toBe("user 2")
+      expect((yield* observer.log).length).toBe(commits)
+
+      yield* history.undo
+      expect(state.name).toBe("user 1")
+      yield* history.undo
+      expect(state.name).toBe("X")
+      yield* history.redo
+      yield* history.redo
+      expect(state.name).toBe("user 2")
+    }).pipe(Effect.provide(makeLayer()))
+  )
+
+  it.effect("undoAgent also corrects an undone edit of the same field", () =>
+    Effect.gen(function* () {
+      const { edit, history, state } = yield* makeFields({ name: "X" })
+      yield* edit("name", "agent", "agent")
+      yield* edit("name", "user", "keyboard")
+      yield* history.undo
+      yield* history.undoAgent
+      expect(state.name).toBe("X")
+
+      yield* history.redo
+      expect(state.name).toBe("user")
+      yield* history.undo
+      expect(state.name).toBe("X")
+    }).pipe(Effect.provide(makeLayer()))
+  )
+
+  it.effect("undoAgent keeps a later secret and its placeholder", () =>
+    Effect.gen(function* () {
+      const { edit, history, state } = yield* makeFields({ key: "X" })
+      yield* edit("key", "agent", "agent")
+      yield* edit("key", Redacted.make("secret"), "keyboard")
+      yield* history.undoAgent
+      expect(state.key).toEqual(Redacted.make("secret"))
+      expect((yield* history.snapshot).entries[1]?.previous).toBe(
+        REDACTED_PLACEHOLDER
+      )
+    }).pipe(Effect.provide(makeLayer()))
+  )
+
+  it.effect("undoAgent reports every change of a field without a target", () =>
+    Effect.gen(function* () {
+      const observer = yield* PageObserver
+      const history = yield* PageHistory
+      const base = { ref: "gone", label: "Gone", key: "value", reason: "edit" }
+      yield* observer.commit({
+        ...base,
+        previous: 0,
+        value: 1,
+        source: "agent"
+      })
+      yield* history.checkpoint
+      yield* observer.commit({
+        ...base,
+        previous: 1,
+        value: 2,
+        source: "agent"
+      })
+
+      const result = yield* history.undoAgent
+      expect(result.revertedCount).toBe(0)
+      expect(result.missingTargets.map((e) => e.value)).toEqual([2, 1])
+    }).pipe(Effect.provide(makeLayer()))
   )
 })

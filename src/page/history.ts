@@ -69,11 +69,13 @@ export interface PageHistoryService {
   readonly checkpoint: Effect.Effect<void>
   /** Steps back one non-reverted entry and restores its `previous` value (never restoring redacted values). */
   readonly undo: Effect.Effect<HistoryActionResult>
-  /** Re-applies the next undone entry forward. */
+  /** Re-applies the next undone entry forward, skipping entries that `undoSource` reverted. */
   readonly redo: Effect.Effect<HistoryActionResult>
   /**
    * Reverts every non-reverted entry made by `source` in reverse chronological
    * order, leaving edits by other sources intact and never writing redacted values.
+   * A field that another source edited later keeps that later value, and undoing
+   * the later edit then restores the value from before the reverted one.
    */
   readonly undoSource: (source: ChangeSource) => Effect.Effect<UndoSourceResult>
   /** Convenience wrapper for `undoSource("agent")`: rolls back every AI agent change. */
@@ -103,7 +105,7 @@ export const makePageHistory = (
 
     const getSnapshot = (): HistorySnapshot => {
       const canUndo = entries.slice(0, cursor).some((e) => !e.reverted)
-      const canRedo = cursor < entries.length
+      const canRedo = entries.slice(cursor).some((e) => !e.reverted)
       return {
         entries: [...entries],
         cursor,
@@ -139,9 +141,12 @@ export const makePageHistory = (
           prev.source === change.source &&
           prev.transactionKey === change.transactionKey
 
+        sealed = false
         if (canCoalesce) {
           if (Object.is(prev.previous, change.value)) {
             entries.pop()
+            // The next edit must not fold into the entry before the dropped one.
+            sealed = true
           } else {
             entries[entries.length - 1] = {
               ...prev,
@@ -172,7 +177,6 @@ export const makePageHistory = (
         }
 
         cursor = entries.length
-        sealed = false
         yield* notify()
       })
 
@@ -232,7 +236,11 @@ export const makePageHistory = (
     })
 
     const redo: Effect.Effect<HistoryActionResult> = Effect.gen(function* () {
-      const entry = entries[cursor]
+      let idx = cursor
+      while (entries[idx]?.reverted === true) {
+        idx++
+      }
+      const entry = entries[idx]
       if (entry === undefined) {
         return {
           applied: false,
@@ -240,7 +248,7 @@ export const makePageHistory = (
           missingTarget: false
         }
       }
-      cursor = cursor + 1
+      cursor = idx + 1
       sealed = true
 
       if (entry.redacted) {
@@ -299,15 +307,34 @@ export const makePageHistory = (
             continue
           }
 
-          const ok = yield* observer.restoreTarget(
-            entry.ref,
-            entry.key,
-            entry.previous,
-            "undo"
+          const nextIdx = entries.findIndex(
+            (e, j) =>
+              j > i && !e.reverted && e.ref === entry.ref && e.key === entry.key
           )
-          if (ok) {
-            entries[i] = { ...entry, reverted: true }
-            revertedCount++
+          const next = entries[nextIdx]
+          const replaced =
+            next !== undefined && nextIdx < cursor && next.source !== source
+
+          const ok =
+            replaced ||
+            (yield* observer.restoreTarget(
+              entry.ref,
+              entry.key,
+              entry.previous,
+              "undo"
+            ))
+          if (!ok) {
+            missingTargets.push(entry)
+            continue
+          }
+
+          entries[i] = { ...entry, reverted: true }
+          revertedCount++
+          // Undoing the next edit must not bring back the value reverted here.
+          if (next !== undefined && !next.redacted) {
+            entries[nextIdx] = { ...next, previous: entry.previous }
+          }
+          if (!replaced) {
             yield* observer.commit({
               ref: entry.ref,
               label: entry.label,
@@ -317,8 +344,6 @@ export const makePageHistory = (
               source: "history",
               reason: `undo-${source}`
             })
-          } else {
-            missingTargets.push(entry)
           }
         }
 

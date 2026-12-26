@@ -88,13 +88,21 @@ export interface MarkRegistry {
   ) => ObserveMark
   readonly getMark: (name: string) => ObserveMark | undefined
   readonly listMarks: () => ReadonlyArray<ObserveMark>
-  /** Returns active history entries recorded after the named mark's cursor. */
+  /** Returns the active history entries that were added, extended or redone since the named mark. */
   readonly changesSince: (
     name: string,
     snapshot: HistorySnapshot
   ) => ReadonlyArray<HistoryEntry>
   readonly clear: () => void
 }
+
+// Compares no `previous`, because `undoSource` rewrites it on edits that stay,
+// and not `id` alone, because staged changes carry an id that the caller chose.
+const isSameEdit = (a: HistoryEntry, b: HistoryEntry): boolean =>
+  a.id === b.id &&
+  a.ref === b.ref &&
+  a.key === b.key &&
+  Object.is(a.value, b.value)
 
 /**
  * Tracks named semantic bookmarks over `PageHistory` snapshots so workflows
@@ -103,6 +111,7 @@ export interface MarkRegistry {
  */
 export const createMarkRegistry = (): MarkRegistry => {
   const marks = new Map<string, ObserveMark>()
+  const activeAtMark = new Map<string, ReadonlyArray<HistoryEntry>>()
 
   return {
     mark: (name, snapshot, note, nowMs = Date.now()) => {
@@ -113,20 +122,24 @@ export const createMarkRegistry = (): MarkRegistry => {
         ...(note !== undefined ? { note } : {})
       }
       marks.set(name, entry)
+      activeAtMark.set(name, snapshot.entries.slice(0, snapshot.cursor))
       return entry
     },
     getMark: (name) => marks.get(name),
     listMarks: () => [...marks.values()],
     changesSince: (name, snapshot) => {
-      const m = marks.get(name)
-      if (m === undefined) return []
-      const start = Math.max(0, Math.min(m.cursor, snapshot.cursor))
-      return snapshot.entries
-        .slice(start, snapshot.cursor)
-        .filter((e) => !e.reverted)
+      const marked = activeAtMark.get(name)
+      if (marked === undefined) return []
+      const unmatched = [...marked]
+      return snapshot.entries.slice(0, snapshot.cursor).filter((entry) => {
+        const known = unmatched.findIndex((e) => isSameEdit(e, entry))
+        if (known !== -1) unmatched.splice(known, 1)
+        return known === -1 && !entry.reverted
+      })
     },
     clear: () => {
       marks.clear()
+      activeAtMark.clear()
     }
   }
 }
