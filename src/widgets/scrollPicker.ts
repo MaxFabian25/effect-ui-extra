@@ -111,7 +111,9 @@ export const ScrollPicker = Html.component({
   props: ScrollPickerProps,
   model: Schema.Struct({
     value: Schema.NullOr(Schema.String),
-    drag: Schema.NullOr(ScrollDragSchema)
+    drag: Schema.NullOr(ScrollDragSchema),
+    /** Whether the last press turned the wheel, so its click selects nothing. */
+    dragged: Schema.Boolean
   }),
   message: ScrollPickerMsg,
   events: ScrollPickerEvents
@@ -121,7 +123,8 @@ export const ScrollPicker = Html.component({
       $.props.value ??
       $.props.options.find((o) => o.disabled !== true)?.value ??
       null,
-    drag: null
+    drag: null,
+    dragged: false
   }),
   subscriptions: ($) =>
     $.model.drag === null
@@ -144,27 +147,25 @@ export const ScrollPicker = Html.component({
       )
     },
     DragStart: ($, { pointerId, startIndex, y }) =>
-      $.evolve({ drag: { pointerId, startY: y, startIndex } }),
+      $.evolve({ drag: { pointerId, startY: y, startIndex }, dragged: false }),
     DragMove: ($, { pointerId, y }) => {
       const drag = $.model.drag
       if (drag === null || drag.pointerId !== pointerId) return $.model
-      const dy = drag.startY - y
-      if (Math.abs(dy) < 18) return $.model
-      const deltaItems = Math.round(dy / 36)
-      const targetIdx = jumpEnabledIndex(
-        $.props.options,
-        drag.startIndex,
-        deltaItems
-      )
+      const deltaItems = Math.round((drag.startY - y) / 36)
+      const targetIdx =
+        deltaItems === 0
+          ? drag.startIndex
+          : jumpEnabledIndex($.props.options, drag.startIndex, deltaItems)
       const opt = $.props.options[targetIdx]
+      const dragged = $.model.dragged || deltaItems !== 0
       if (
         opt === undefined ||
         opt.disabled === true ||
         opt.value === ($.props.value ?? $.model.value)
       ) {
-        return $.model
+        return $.evolve({ dragged })
       }
-      return $.evolve({ value: opt.value }).emit(
+      return $.evolve({ value: opt.value, dragged }).emit(
         ScrollPickerEvents.ValueChanged({ value: opt.value })
       )
     },
@@ -178,11 +179,12 @@ export const ScrollPicker = Html.component({
     const p = h.props
     const prefix = p.idPrefix ?? "scroll-picker"
     const activeVal = p.value ?? model.value
-    const activeIdx = Math.max(
-      0,
-      p.options.findIndex((o) => o.value === activeVal)
-    )
+    const activeIdx = p.options.findIndex((o) => o.value === activeVal)
     const activeOpt = p.options[activeIdx]
+    const startDrag = ({ button, pointerId, y }: Html.PointerPayload) =>
+      button === 0
+        ? ScrollPickerMsg.DragStart({ pointerId, y, startIndex: activeIdx })
+        : undefined
 
     return h.div
       .attrs({
@@ -196,14 +198,7 @@ export const ScrollPicker = Html.component({
         "data-active-index": String(activeIdx),
         ...(model.drag !== null ? { "data-dragging": "true" } : {})
       })
-      .on(
-        "pointerdown",
-        ({ button, pointerId, y }) =>
-          button === 0
-            ? ScrollPickerMsg.DragStart({ pointerId, y, startIndex: activeIdx })
-            : undefined,
-        { capturePointer: true }
-      )
+      .on("pointerdown", startDrag, { capturePointer: true })
       .on("pointermove", ({ pointerId, y }) =>
         model.drag !== null && model.drag.pointerId === pointerId
           ? ScrollPickerMsg.DragMove({ pointerId, y })
@@ -261,6 +256,8 @@ export const ScrollPicker = Html.component({
       .children(
         ...p.options.map((opt, idx) => {
           const selected = idx === activeIdx
+          // The click goes to the element that captured the pointer, so the option
+          // captures it. A screen reader clicks without a press: clickCount 0.
           return h.div
             .key(opt.value)
             .attrs({
@@ -272,8 +269,9 @@ export const ScrollPicker = Html.component({
                 : {}),
               ...(selected ? { "data-selected": "" } : {})
             })
-            .on("click", () =>
-              opt.disabled === true
+            .on("pointerdown", startDrag, { capturePointer: true })
+            .on("click", ({ clickCount }) =>
+              opt.disabled === true || (model.dragged && clickCount > 0)
                 ? undefined
                 : ScrollPickerMsg.SelectIndex({ index: idx })
             )

@@ -49,6 +49,7 @@ export const stepTimeSegment = (
   segment: TimeSegment,
   delta: number
 ): ParsedTime => {
+  if (delta === 0) return time
   const step =
     delta >= 0 ? Math.max(1, Math.floor(delta)) : Math.min(-1, Math.ceil(delta))
   switch (segment) {
@@ -94,7 +95,7 @@ const TimeInputMsg = UiSchema.TaggedEnum({
     y: Schema.Finite
   },
   DragMoved: { pointerId: Schema.Finite, y: Schema.Finite },
-  DragEnded: { pointerId: Schema.Finite },
+  DragEnded: { pointerId: Schema.optional(Schema.Finite) },
   FocusDone: {}
 })
 
@@ -160,7 +161,7 @@ export const TimeInput = Html.component({
           HtmlSubscription.onDocument("pointercancel", ({ pointerId }) =>
             TimeInputMsg.DragEnded({ pointerId })
           ),
-          HtmlSubscription.onWindow("blur", () => TimeInputMsg.ClearedBuffer())
+          HtmlSubscription.onWindow("blur", () => TimeInputMsg.DragEnded({}))
         ],
   update: {
     Stepped: ($, { delta, segment }) => {
@@ -266,8 +267,7 @@ export const TimeInput = Html.component({
       $.evolve({ bufferSeg: null, bufferDigits: "" }).run(
         HtmlCommand.focus(segmentRef(segment), () => TimeInputMsg.FocusDone())
       ),
-    ClearedBuffer: ($) =>
-      $.evolve({ bufferSeg: null, bufferDigits: "", drag: null }),
+    ClearedBuffer: ($) => $.evolve({ bufferSeg: null, bufferDigits: "" }),
     DragStarted: ($, { pointerId, segment, y }) =>
       $.props.disabled
         ? $.model
@@ -292,7 +292,8 @@ export const TimeInput = Html.component({
       }).emit(TimeInputEvents.ValueChanged({ value: formatted }))
     },
     DragEnded: ($, { pointerId }) =>
-      $.model.drag !== null && $.model.drag.pointerId === pointerId
+      $.model.drag !== null &&
+      (pointerId === undefined || $.model.drag.pointerId === pointerId)
         ? $.evolve({ drag: null })
         : $.model,
     FocusDone: ($) => $.model

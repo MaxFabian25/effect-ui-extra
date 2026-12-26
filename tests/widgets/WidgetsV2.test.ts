@@ -1,6 +1,6 @@
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay, TestGlobalEvents } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "@effect/vitest"
 import { Deferred, Duration, Effect, Fiber, Layer, Schema } from "effect"
@@ -15,6 +15,7 @@ import {
   addTokens,
   applyTriggerSelection,
   buildPaginationRange,
+  Carousel,
   computeIndicatorGeometry,
   computeTreeCheckStates,
   detectTrigger,
@@ -27,13 +28,20 @@ import {
   onStickScroll,
   Pagination,
   parseTokenText,
+  ScrollPicker,
   SegmentedControl,
+  stepTimeSegment,
+  TimeInput,
   TokenInput,
   toggleTreeNodeCheck,
   TriggerMenu,
   TriggerMenuEvents
 } from "../../src/widgets/index.js"
-import type { AsyncOptionsState, TreeNode } from "../../src/widgets/index.js"
+import type {
+  AsyncOptionsState,
+  ScrollPickerProps,
+  TreeNode
+} from "../../src/widgets/index.js"
 
 class TestAssertionError extends Schema.TaggedError<
   TestAssertionError,
@@ -728,6 +736,194 @@ describe("TriggerMenu and caret parser", () => {
             .toExist()
           yield* play.keydown(input, "Enter")
           yield* play.expect(input).toHaveValue("Hi @alice ")
+        })
+      )
+    ))
+})
+
+const press = { button: 0, pointerId: 1, x: 100, y: 100 }
+
+describe("ScrollPicker", () => {
+  const options = ["a", "b", "c", "d"].map((value) => ({ value, label: value }))
+  const picker = Effect.fnUntraced(function* (
+    props: Partial<ScrollPickerProps>
+  ) {
+    const play = yield* HtmlPlay.make(ScrollPicker, {
+      label: "Wheel",
+      options,
+      ...props
+    })
+    const values = () => play.root.emitted.map(({ value }) => value).join("")
+    const drag = Effect.fnUntraced(function* (
+      name: string,
+      ys: ReadonlyArray<number>
+    ) {
+      const option = HtmlLocator.role("option", { name })
+      yield* play.fire(option, "pointerdown", press)
+      for (const y of ys)
+        yield* play.fire(option, "pointermove", { ...press, y })
+      yield* play.fire(option, "pointerup", press)
+      yield* play.fire(option, "click", { ...press, clickCount: 1 })
+      if (!values().endsWith(name)) yield* play.expectIgnored()
+    })
+    return { play, drag, values }
+  })
+
+  it("selects a clicked option", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { play, values } = yield* picker({})
+          yield* play.click(HtmlLocator.role("option", { name: "c" }))
+          expect(values()).toBe("c")
+        })
+      )
+    ))
+
+  it.each([
+    ["a shaky click selects the option", "c", [94], "c"],
+    ["a drag keeps the dragged option", "d", [60], "b"],
+    ["dragging back returns to the start", "c", [60, 100], "ba"],
+    ["a drag against the end is no click", "c", [120], ""]
+  ])("%s", (_, name, ys, expected) =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { drag, values } = yield* picker({})
+          yield* drag(name, ys)
+          expect(values()).toBe(expected)
+        })
+      )
+    )
+  )
+
+  it("still takes a screen reader's click after a drag", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { drag, play, values } = yield* picker({})
+          yield* drag("d", [60])
+          yield* play.fire(HtmlLocator.role("option", { name: "c" }), "click", {
+            ...press,
+            clickCount: 0
+          })
+          expect(values()).toBe("bc")
+        })
+      )
+    ))
+
+  it("selects nothing for an unknown value, and a small move keeps it so", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { play, values } = yield* picker({ value: "gone" })
+          const wheel = HtmlLocator.role("listbox")
+          yield* play.expect(Locator.attr("aria-selected", "true")).toBeAbsent()
+          yield* play
+            .expect(wheel)
+            .toHaveAttribute("aria-activedescendant", false)
+          yield* play.fire(wheel, "pointerdown", press)
+          yield* play.fire(wheel, "pointermove", { ...press, y: 99 })
+          expect(values()).toBe("")
+          yield* play.keydown(wheel, "ArrowDown")
+          expect(values()).toBe("a")
+        })
+      )
+    ))
+})
+
+describe("TimeInput", () => {
+  it("drags a segment while another one loses focus", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(TimeInput, {
+            label: "Start",
+            value: "10:30"
+          })
+          const minute = HtmlLocator.role("spinbutton", { name: "Minute" })
+          yield* play.fire(minute, "pointerdown", press)
+          yield* play.fire(
+            HtmlLocator.role("spinbutton", { name: "Hour" }),
+            "blur",
+            {}
+          )
+          yield* play.fire(minute, "pointermove", { ...press, y: 60 })
+          expect(play.root.emitted.map(({ value }) => value)).toEqual(["10:32"])
+        })
+      )
+    ))
+
+  it("ends a drag when the window loses focus", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(TimeInput, {
+        label: "Start",
+        value: "10:30"
+      })
+      const minute = HtmlLocator.role("spinbutton", { name: "Minute" })
+      yield* play.fire(minute, "pointerdown", press)
+      yield* TestHost.settle
+      expect(play.root.model()?.drag).not.toBeNull()
+      yield* TestGlobalEvents.fire("window", "blur")
+      yield* TestHost.settle
+      expect(play.root.model()?.drag).toBeNull()
+    }).pipe(
+      Effect.provide(Layer.merge(TestHost.layer(), TestGlobalEvents.layer)),
+      Effect.scoped,
+      Effect.runPromise
+    ))
+
+  it.each(["minute", "period"] as const)("steps %s by 0 nowhere", (segment) => {
+    const time = { hours: 1, minutes: 0, seconds: 0 }
+    expect(stepTimeSegment(time, segment, 0)).toEqual(time)
+  })
+})
+
+describe("Carousel", () => {
+  const slides = ["one", "two", "three"].map((id) => ({
+    id,
+    label: id,
+    content: id
+  }))
+
+  it.each(["ltr", "rtl"] as const)(
+    "moves the track with the pointer in %s",
+    (dir) =>
+      runPlay(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const play = yield* HtmlPlay.make(Carousel, {
+              label: "Slides",
+              slides,
+              index: 1,
+              dir
+            })
+            const track = Locator.attr("data-carousel-track", "")
+            yield* play.fire(track, "pointerdown", press)
+            yield* play.fire(track, "pointermove", { ...press, x: 110 })
+            yield* play
+              .expect(track)
+              .toHaveStyle({ transform: "translate3d(10px, 0, 0)" })
+          })
+        )
+      )
+  )
+
+  it("names the paused button for what it does, without a pressed state", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Carousel, {
+            label: "Slides",
+            slides,
+            autoplay: true
+          })
+          yield* play.click(
+            HtmlLocator.role("button", { name: "Pause slide show" })
+          )
+          yield* play
+            .expect(HtmlLocator.role("button", { name: "Play slide show" }))
+            .toHaveAttribute("aria-pressed", false)
         })
       )
     ))
