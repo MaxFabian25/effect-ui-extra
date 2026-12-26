@@ -302,7 +302,7 @@
   [data-rating] [role="radio"] { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75rem; min-height: 1.75rem; padding: 0.125rem; border: 1px solid transparent; border-radius: var(--eui-radius-xs); background-color: transparent; color: var(--eui-fg-muted); cursor: pointer; }
   [data-rating] [data-half="start"] { justify-content: flex-end; min-width: 1.5rem; padding-inline-end: 0; border-inline-end: 0; border-start-end-radius: 0; border-end-end-radius: 0; }
   [data-rating] [data-half="end"] { justify-content: flex-start; min-width: 1.5rem; padding-inline-start: 0; border-inline-start: 0; border-start-start-radius: 0; border-end-start-radius: 0; }
-  [dir="rtl"] [data-rating] [data-half] svg { transform: scaleX(-1); }
+  [dir="rtl"] [data-rating]:not([dir="ltr"]) [data-half] svg, [data-rating][dir="rtl"] [data-half] svg { transform: scaleX(-1); }
   [data-rating] [role="radio"][data-filled="true"] { color: var(--eui-primary); }
 
   [role="tabpanel"] { padding-block-start: 0.75rem; }

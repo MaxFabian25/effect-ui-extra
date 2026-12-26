@@ -25,15 +25,11 @@ const normalizeWithMap = (input: string): NormalizedMap => {
   let i = 0
   while (i < input.length) {
     const start = i
-    i += 1
+    i += String.fromCodePoint(input.codePointAt(i) ?? 0).length
     while (i < input.length && COMBINING_CHAR_RE.test(input.charAt(i))) {
       i += 1
     }
-    const cluster = input.slice(start, i)
-    const stripped = cluster
-      .normalize("NFD")
-      .replace(COMBINING_RE, "")
-      .toLowerCase()
+    const stripped = normalizeText(input.slice(start, i))
     for (let j = 0; j < stripped.length; j++) {
       text += stripped[j]
       spanMap.push({ start, end: i })
@@ -43,10 +39,16 @@ const normalizeWithMap = (input: string): NormalizedMap => {
 }
 
 /**
- * Lowercases and strips accents for accent-insensitive search matching.
+ * Lowercases and strips accents for accent-insensitive search matching. A
+ * word-final Greek `ς` becomes `σ`, because lowercasing picks between them by
+ * the letters around it.
  */
 export const normalizeText = (input: string): string =>
-  input.normalize("NFD").replace(COMBINING_RE, "").toLowerCase()
+  input
+    .normalize("NFD")
+    .replace(COMBINING_RE, "")
+    .toLowerCase()
+    .replace(/ς/g, "σ")
 
 const isWordBoundary = (text: string, index: number): boolean => {
   if (index <= 0) return true

@@ -30,7 +30,7 @@ export const detectTrigger = (
     if (/\s/.test(ch)) return undefined
     if (triggers.includes(ch)) {
       const prev = i === 0 ? undefined : before[i - 1]
-      if (prev !== undefined && !/\s/.test(prev)) return undefined
+      if (prev !== undefined && !/\s/.test(prev)) continue
       return {
         trigger: ch,
         query: before.slice(i + 1, pos),
@@ -112,19 +112,21 @@ export const TriggerMenu = Html.component({
   props: TriggerMenuProps,
   model: Schema.Struct({
     choice: Schema.NullOr(TriggerChoice),
-    dismissedAt: Schema.NullOr(Schema.Finite)
+    /** Text before the caret when the user pressed Escape. */
+    dismissedText: Schema.NullOr(Schema.String)
   }),
   message: TriggerMenuMsg,
   events: TriggerMenuEvents
 }).make({
-  init: () => ({ choice: null, dismissedAt: null }),
+  init: () => ({ choice: null, dismissedText: null }),
   update: {
     InputEdited: ($, { caret, value }) =>
-      $.evolve({ choice: null, dismissedAt: null }).emit(
+      $.evolve({ choice: null, dismissedText: null }).emit(
         TriggerMenuEvents.TextChanged({ text: value, caret })
       ),
     MovedActive: ($, { choice }) => $.evolve({ choice }),
-    Dismissed: ($) => $.evolve({ dismissedAt: $.props.caret }),
+    Dismissed: ($) =>
+      $.evolve({ dismissedText: $.props.text.slice(0, $.props.caret) }),
     PickedSuggestion: ($, { value }) => {
       const match = detectTrigger(
         $.props.text,
@@ -136,7 +138,7 @@ export const TriggerMenu = Html.component({
       if (item === undefined) return $.model
       const replacement = item.insertText ?? `${match.trigger}${item.value}`
       const applied = applyTriggerSelection($.props.text, match, replacement)
-      return $.evolve({ choice: null, dismissedAt: null }).emit(
+      return $.evolve({ choice: null, dismissedText: null }).emit(
         TriggerMenuEvents.SuggestionApplied({
           trigger: match.trigger,
           value: item.value,
@@ -151,7 +153,8 @@ export const TriggerMenu = Html.component({
     const prefix = p.idPrefix ?? "trigger"
     const triggers = p.triggers ?? ["@", "/", "#"]
     const match = detectTrigger(p.text, p.caret, triggers)
-    const isOpen = match !== undefined && model.dismissedAt !== p.caret
+    const isOpen =
+      match !== undefined && model.dismissedText !== p.text.slice(0, p.caret)
     const filtered = isOpen
       ? fuzzyFilter(p.suggestions, match.query, (s) => `${s.label} ${s.value}`)
       : []

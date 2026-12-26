@@ -11,7 +11,10 @@ export interface StructuredToken {
   readonly status: StructuredTokenStatus
 }
 
-/** Inserts or replaces a structured token by `id` (or by `type + value` when deduplicating). */
+/**
+ * Inserts a structured token, or replaces the one with its `id` (else with its
+ * `type + value`) and drops the others that match either way.
+ */
 export const upsertStructuredToken = (
   tokens: ReadonlyArray<StructuredToken>,
   token: Omit<StructuredToken, "status"> & {
@@ -22,13 +25,15 @@ export const upsertStructuredToken = (
     ...token,
     status: token.status ?? "ready"
   }
-  const idx = tokens.findIndex(
-    (t) =>
-      t.id === normalized.id ||
-      (t.type === normalized.type && t.value === normalized.value)
+  const isSame = (t: StructuredToken) =>
+    t.id === normalized.id ||
+    (t.type === normalized.type && t.value === normalized.value)
+  const replaced =
+    tokens.find((t) => t.id === normalized.id) ?? tokens.find(isSame)
+  if (replaced === undefined) return [...tokens, normalized]
+  return tokens.flatMap((t) =>
+    t === replaced ? [normalized] : isSame(t) ? [] : [t]
   )
-  if (idx === -1) return [...tokens, normalized]
-  return tokens.map((t, i) => (i === idx ? normalized : t))
 }
 
 /** Updates the resolution status (and optionally `value`/`label`) of an existing structured token. */
