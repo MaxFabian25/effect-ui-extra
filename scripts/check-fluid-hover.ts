@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { parseArgs } from "node:util"
+import { Effect, Schema } from "effect"
 import { chromium, webkit } from "playwright"
 import type { Browser, BrowserContextOptions, Page } from "playwright"
 
@@ -16,7 +17,18 @@ const { values } = parseArgs({
 })
 const ROOT = resolve(import.meta.dirname, "..")
 const css = readFileSync(resolve(ROOT, values.css), "utf8")
-const fault = values["fixture-fault"]
+const { engineNames, fault } = await Effect.runPromise(
+  Schema.decodeUnknownEffect(
+    Schema.Struct({
+      engineNames: Schema.Array(Schema.Literals(["chromium", "webkit"])),
+      fault: Schema.Literals(["", "gap", "listeners"])
+    }),
+    { onExcessProperty: "error" }
+  )({
+    engineNames: values.engines.split(",").map((name) => name.trim()),
+    fault: values["fixture-fault"]
+  })
+)
 
 // The page follows the README contract: the highlight span is the container's last child, and the
 // visual gap between pills lives in the links' padding, matched by the two inset variables.
@@ -266,9 +278,8 @@ const checks: Record<string, Check> = {
 
 const engines = { chromium, webkit } as const
 let failed = 0
-for (const name of values.engines.split(",")) {
-  const engine = name === "webkit" ? engines.webkit : engines.chromium
-  const browser: Browser = await engine.launch()
+for (const name of engineNames) {
+  const browser: Browser = await engines[name].launch()
   for (const [check, run] of Object.entries(checks)) {
     const contexts: Array<{ close: () => Promise<void> }> = []
     const open = async (o: BrowserContextOptions = {}, siteCss = "") => {
