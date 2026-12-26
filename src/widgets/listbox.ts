@@ -62,6 +62,14 @@ const enabledValues = (
   items: ReadonlyArray<ListboxItem>
 ): ReadonlyArray<string> => items.filter((i) => !i.disabled).map((i) => i.value)
 
+const toggleValue = (
+  selected: ReadonlyArray<string>,
+  value: string
+): ReadonlyArray<string> =>
+  selected.includes(value)
+    ? selected.filter((v) => v !== value)
+    : [...selected, value]
+
 const resolveTabStop = (
   items: ReadonlyArray<ListboxItem>,
   focused: string | null,
@@ -101,7 +109,7 @@ export const Listbox = Html.component({
   events: ListboxEvents
 }).make({
   init: ($) => {
-    const order = [...enabledValues($.props.items)]
+    const order = enabledValues($.props.items)
     const initial = resolveTabStop($.props.items, null, $.props.selected, order)
     return { focused: initial, anchor: initial, lastOrder: order }
   },
@@ -110,32 +118,27 @@ export const Listbox = Html.component({
       $.evolve({
         focused: value,
         anchor: $.model.anchor ?? value,
-        lastOrder: [...enabledValues($.props.items)]
+        lastOrder: enabledValues($.props.items)
       }),
     ClickedOption: ($, { shift, value }) => {
       const item = $.props.items.find((i) => i.value === value)
       if (item === undefined || item.disabled) return $.model
       const mode = $.props.selectionMode ?? "single"
-      let nextSelected: Array<string>
+      let nextSelected: ReadonlyArray<string>
       let nextAnchor = $.model.anchor
       if (mode === "single") {
         nextSelected = [value]
         nextAnchor = value
       } else if (shift && $.model.anchor !== null) {
-        nextSelected = [
-          ...computeListboxRange($.props.items, $.model.anchor, value)
-        ]
+        nextSelected = computeListboxRange($.props.items, $.model.anchor, value)
       } else {
-        const has = $.props.selected.includes(value)
-        nextSelected = has
-          ? $.props.selected.filter((v) => v !== value)
-          : [...$.props.selected, value]
+        nextSelected = toggleValue($.props.selected, value)
         nextAnchor = value
       }
       return $.evolve({
         focused: value,
         anchor: nextAnchor,
-        lastOrder: [...enabledValues($.props.items)]
+        lastOrder: enabledValues($.props.items)
       })
         .emit(ListboxEvents.Selected({ values: nextSelected }))
         .run(
@@ -150,14 +153,14 @@ export const Listbox = Html.component({
       const next = $.evolve({
         focused: value,
         anchor: selectRange ? anchor : value,
-        lastOrder: [...enabledValues($.props.items)]
+        lastOrder: enabledValues($.props.items)
       }).run(
         HtmlCommand.focus(optionRef(value), () => ListboxMsg.FocusCommandDone())
       )
       if (selectRange && mode === "multiple") {
         return next.emit(
           ListboxEvents.Selected({
-            values: [...computeListboxRange($.props.items, anchor, value)]
+            values: computeListboxRange($.props.items, anchor, value)
           })
         )
       }
@@ -168,11 +171,7 @@ export const Listbox = Html.component({
       if (item === undefined || item.disabled) return $.model
       const mode = $.props.selectionMode ?? "single"
       const nextSelected =
-        mode === "single"
-          ? [value]
-          : $.props.selected.includes(value)
-            ? $.props.selected.filter((v) => v !== value)
-            : [...$.props.selected, value]
+        mode === "single" ? [value] : toggleValue($.props.selected, value)
       return $.evolve({ anchor: value }).emit(
         ListboxEvents.Selected({ values: nextSelected })
       )
@@ -180,7 +179,7 @@ export const Listbox = Html.component({
     SelectedAll: ($) => {
       if (($.props.selectionMode ?? "single") !== "multiple") return $.model
       return $.emit(
-        ListboxEvents.Selected({ values: [...enabledValues($.props.items)] })
+        ListboxEvents.Selected({ values: enabledValues($.props.items) })
       )
     },
     FocusCommandDone: ($) => $.model
@@ -215,7 +214,7 @@ export const Listbox = Html.component({
               id: `${prefix}-opt-${safeIdToken(item.value)}`,
               role: "option",
               "aria-selected": isSelected ? "true" : "false",
-              tabindex: item.disabled ? "-1" : isStop ? "0" : "-1",
+              tabindex: isStop ? "0" : "-1",
               ...(item.disabled
                 ? { "aria-disabled": "true", "data-disabled": "" }
                 : {}),

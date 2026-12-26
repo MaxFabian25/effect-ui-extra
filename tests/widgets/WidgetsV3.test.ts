@@ -4,12 +4,9 @@ import { UiSchema } from "effect/ui"
 import { GlobalWindow } from "happy-dom"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
-import { Effect, Layer, Schema } from "effect"
-import { TestClock } from "effect/testing"
+import { Effect, Schema } from "effect"
 import {
-  A11yFocus,
   checkAccessibleNames,
   checkDirection,
   checkPattern
@@ -18,13 +15,17 @@ import { checkServer } from "../../src/page/index.js"
 import {
   ColorPicker,
   Command,
+  CommandEvents,
   computeTreeCheckStates,
   detectTrigger,
   fuzzyMatch,
   InlineEdit,
+  InlineEditEvents,
   TokenInput,
+  TokenInputEvents,
   toggleTreeNodeCheck,
   TriggerMenu,
+  TriggerMenuEvents,
   formatTimeString,
   initialInputHistoryState,
   inputHints,
@@ -36,25 +37,12 @@ import {
   syncInputHistory,
   TimeInput
 } from "../../src/widgets/index.js"
+import { runPlay } from "../play.js"
 
 const stylesheet = readFileSync(
   resolve(import.meta.dirname, "../../styles/effect-ui.css"),
   "utf8"
 )
-
-const playLayer = Layer.mergeAll(
-  TestHost.layer(),
-  A11yFocus.layer,
-  TestClock.layer()
-)
-
-const runPlay = <A, E>(
-  eff: Effect.Effect<
-    A,
-    E,
-    TestHost.TestHost | A11yFocus.FocusTracker | Html.Host | TestClock.TestClock
-  >
-) => Effect.runPromise(eff.pipe(Effect.provide(playLayer)))
 
 const TimeHostMsg = UiSchema.TaggedEnum({ Set: { value: Schema.String } })
 const TimeHost = Html.component({
@@ -153,6 +141,12 @@ describe("InputHistory and inputHints", () => {
 
   it.each([
     ["an entry is appended", 2, ["ls", "pwd", "ls", "new"], 2],
+    [
+      "an entry is appended after the oldest copy",
+      0,
+      ["ls", "pwd", "ls", "new"],
+      0
+    ],
     ["the oldest entry is dropped", 2, ["pwd", "ls", "new"], 1],
     ["older entries are loaded", 1, ["old", "older", "pwd"], 2],
     ["the entry is gone", 1, ["ls", "ls"], null]
@@ -206,7 +200,7 @@ const RatingHost = Html.component({
 })
 
 describe("Rating", () => {
-  it("passes effect-ui-a11y radio-group, checkDirection (LTR/RTL), and checkAccessibleNames", () =>
+  it("passes the a11y radio-group check, checkDirection (LTR/RTL), and checkAccessibleNames", () =>
     runPlay(
       Effect.gen(function* () {
         yield* Effect.scoped(
@@ -214,6 +208,11 @@ describe("Rating", () => {
             const play = yield* HtmlPlay.make(RatingHost, {})
             yield* checkPattern(play, "radio-group")
             yield* checkAccessibleNames(play)
+            const checked = HtmlLocator.role("radio", { checked: true })
+            yield* play.keydown(checked, "Home")
+            yield* play.expect(checked).toHaveAccessibleName("1 out of 5")
+            yield* play.keydown(checked, "End")
+            yield* play.expect(checked).toHaveAccessibleName("5 out of 5")
           })
         )
         yield* checkDirection(
@@ -266,7 +265,7 @@ const ColorHost = Html.component({
     })
 })
 
-describe("ColorPicker (dogfooding effect-ui-theme)", () => {
+describe("ColorPicker", () => {
   it("clamps OKLCH sliders to sRGB gamut, updates hex, computes WCAG contrast, and passes a11y + SSR", () =>
     runPlay(
       Effect.gen(function* () {
@@ -441,182 +440,67 @@ describe("TreeChecked with disabled nodes", () => {
 describe("IME-safe Enter handling across text-input widgets", () => {
   it("ignores Enter while composing in InlineEdit, TokenInput, Command, and TriggerMenu", () =>
     runPlay(
-      Effect.gen(function* () {
-        // 1. InlineEdit
-        let inlineCommitted: string | undefined
-        const InlineHost = Html.component({
-          name: "InlineImeHost",
-          model: Schema.Struct({ value: Schema.String }),
-          message: UiSchema.TaggedEnum({ Set: { value: Schema.String } })
-        }).make({
-          init: () => ({ value: "Initial" }),
-          update: {
-            Set: (_, { value }) => {
-              inlineCommitted = value
-              return { value }
-            }
-          },
-          view: (h, model) =>
-            InlineEdit(h, {
-              props: { label: "Title", value: model.value },
-              onEmit: {
-                Committed: ({ value }) => ({ _tag: "Set" as const, value }),
-                Cancelled: () => undefined
-              }
-            })
-        })
-        yield* Effect.scoped(
-          Effect.gen(function* () {
-            const play = yield* HtmlPlay.make(InlineHost, {})
-            yield* play.click(
-              HtmlLocator.role("button", { name: "Title: Initial" })
-            )
-            const input = HtmlLocator.role("textbox", { name: "Title" })
-            yield* play.type(input, "東京")
-            yield* play.keydown(input, "Enter", { composing: true })
-            yield* play.expectIgnored()
-            expect(inlineCommitted).toBeUndefined()
-            yield* play.keydown(input, "Enter", { composing: false })
-            expect(inlineCommitted).toBe("東京")
+      Effect.scoped(
+        Effect.gen(function* () {
+          const inline = yield* HtmlPlay.make(InlineEdit, {
+            label: "Title",
+            value: "Initial"
           })
-        )
+          yield* inline.click(HtmlLocator.role("button"))
+          const title = HtmlLocator.role("textbox")
+          yield* inline.type(title, "東京")
+          yield* inline.keydown(title, "Enter", { composing: true })
+          yield* inline.expectIgnored()
+          yield* inline.keydown(title, "Enter", { composing: false })
+          expect(inline.root.emitted).toEqual([
+            InlineEditEvents.Committed({ value: "東京" })
+          ])
 
-        // 2. TokenInput
-        let tokens: ReadonlyArray<string> = []
-        const TokenHost = Html.component({
-          name: "TokenImeHost",
-          model: Schema.Struct({ tokens: Schema.Array(Schema.String) }),
-          message: UiSchema.TaggedEnum({
-            Set: { tokens: Schema.Array(Schema.String) }
+          const tokens = yield* HtmlPlay.make(TokenInput, {
+            label: "Tags",
+            tokens: []
           })
-        }).make({
-          init: () => ({ tokens: [] }),
-          update: {
-            Set: (_, { tokens: next }) => {
-              tokens = next
-              return { tokens: next }
-            }
-          },
-          view: (h, model) =>
-            TokenInput(h, {
-              props: { label: "Tags", tokens: [...model.tokens] },
-              onEmit: {
-                TokensChanged: ({ tokens: next }) => ({
-                  _tag: "Set" as const,
-                  tokens: [...next]
-                })
-              }
-            })
-        })
-        yield* Effect.scoped(
-          Effect.gen(function* () {
-            const play = yield* HtmlPlay.make(TokenHost, {})
-            const input = HtmlLocator.role("textbox", { name: "Tags" })
-            yield* play.type(input, "設計")
-            yield* play.keydown(input, "Enter", { composing: true })
-            yield* play.expectIgnored()
-            expect(tokens).toEqual([])
-            yield* play.keydown(input, "Enter", { composing: false })
-            expect(tokens).toEqual(["設計"])
-          })
-        )
+          const tags = HtmlLocator.role("textbox")
+          yield* tokens.type(tags, "設計")
+          yield* tokens.keydown(tags, "Enter", { composing: true })
+          yield* tokens.expectIgnored()
+          yield* tokens.keydown(tags, "Enter", { composing: false })
+          expect(tokens.root.emitted).toEqual([
+            TokenInputEvents.TokensChanged({ tokens: ["設計"] })
+          ])
 
-        // 3. Command
-        let commandPicked: string | undefined
-        const CommandHost = Html.component({
-          name: "CommandImeHost",
-          model: Schema.Struct({ open: Schema.Boolean }),
-          message: UiSchema.TaggedEnum({ Picked: { value: Schema.String } })
-        }).make({
-          init: () => ({ open: true }),
-          update: {
-            Picked: ($, { value }) => {
-              commandPicked = value
-              return $.evolve({ open: false })
-            }
-          },
-          view: (h, model) =>
-            Command(h, {
-              props: {
-                open: model.open,
-                label: "Commands",
-                items: [{ value: "deploy", label: "Deploy" }]
-              },
-              onEmit: {
-                Selected: ({ value }) => ({ _tag: "Picked" as const, value }),
-                RequestedOpen: () => undefined,
-                RequestedClose: () => undefined
-              }
-            })
-        })
-        yield* Effect.scoped(
-          Effect.gen(function* () {
-            const play = yield* HtmlPlay.make(CommandHost, {})
-            const combobox = HtmlLocator.role("combobox", { name: "Commands" })
-            yield* play.keydown(combobox, "Enter", { composing: true })
-            yield* play.expectIgnored()
-            expect(commandPicked).toBeUndefined()
-            yield* play.keydown(combobox, "Enter", { composing: false })
-            expect(commandPicked).toBe("deploy")
+          const command = yield* HtmlPlay.make(Command, {
+            open: true,
+            label: "Commands",
+            items: [{ value: "deploy", label: "Deploy" }]
           })
-        )
+          const combobox = HtmlLocator.role("combobox")
+          yield* command.keydown(combobox, "Enter", { composing: true })
+          yield* command.expectIgnored()
+          yield* command.keydown(combobox, "Enter", { composing: false })
+          expect(command.root.emitted).toEqual([
+            CommandEvents.Selected({ value: "deploy" }),
+            CommandEvents.RequestedClose()
+          ])
 
-        // 4. TriggerMenu
-        let triggerPicked: string | undefined
-        const TriggerHost = Html.component({
-          name: "TriggerImeHost",
-          model: Schema.Struct({ text: Schema.String, caret: Schema.Finite }),
-          message: UiSchema.TaggedEnum({
-            Edited: { text: Schema.String, caret: Schema.Finite },
-            Applied: {
-              value: Schema.String,
-              text: Schema.String,
-              caret: Schema.Finite
-            }
+          const trigger = yield* HtmlPlay.make(TriggerMenu, {
+            label: "Message",
+            text: "@al",
+            caret: 3,
+            suggestions: [{ value: "alice", label: "Alice" }]
           })
-        }).make({
-          init: () => ({ text: "@al", caret: 3 }),
-          update: {
-            Edited: (_, { text, caret }) => ({ text, caret }),
-            Applied: (_, { value, text, caret }) => {
-              triggerPicked = value
-              return { text, caret }
-            }
-          },
-          view: (h, model) =>
-            TriggerMenu(h, {
-              props: {
-                label: "Message",
-                text: model.text,
-                caret: model.caret,
-                suggestions: [{ value: "alice", label: "Alice" }]
-              },
-              onEmit: {
-                TextChanged: ({ text, caret }) => ({
-                  _tag: "Edited" as const,
-                  text,
-                  caret
-                }),
-                SuggestionApplied: ({ value, text, caret }) => ({
-                  _tag: "Applied" as const,
-                  value,
-                  text,
-                  caret
-                })
-              }
+          yield* trigger.keydown(combobox, "Enter", { composing: true })
+          yield* trigger.expectIgnored()
+          yield* trigger.keydown(combobox, "Enter", { composing: false })
+          expect(trigger.root.emitted).toEqual([
+            TriggerMenuEvents.SuggestionApplied({
+              trigger: "@",
+              value: "alice",
+              text: "@alice ",
+              caret: 7
             })
+          ])
         })
-        yield* Effect.scoped(
-          Effect.gen(function* () {
-            const play = yield* HtmlPlay.make(TriggerHost, {})
-            const combobox = HtmlLocator.role("combobox", { name: "Message" })
-            yield* play.keydown(combobox, "Enter", { composing: true })
-            yield* play.expectIgnored()
-            expect(triggerPicked).toBeUndefined()
-            yield* play.keydown(combobox, "Enter", { composing: false })
-            expect(triggerPicked).toBe("alice")
-          })
-        )
-      })
+      )
     ))
 })

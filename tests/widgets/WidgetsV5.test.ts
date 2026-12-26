@@ -1,11 +1,9 @@
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
-import { Effect, Layer, Schema } from "effect"
-import { TestClock } from "effect/testing"
-import { A11yFocus, checkAccessibleNames } from "../../src/a11y/index.js"
+import { Effect, Schema } from "effect"
+import { checkAccessibleNames } from "../../src/a11y/index.js"
 import { checkServer } from "../../src/page/index.js"
 import {
   AreaPicker,
@@ -18,20 +16,7 @@ import {
   serializeStructuredPrompt,
   upsertStructuredToken
 } from "../../src/widgets/index.js"
-
-const playLayer = Layer.mergeAll(
-  TestHost.layer(),
-  A11yFocus.layer,
-  TestClock.layer()
-)
-
-const runPlay = <A, E>(
-  eff: Effect.Effect<
-    A,
-    E,
-    TestHost.TestHost | A11yFocus.FocusTracker | Html.Host | TestClock.TestClock
-  >
-) => Effect.runPromise(eff.pipe(Effect.provide(playLayer)))
+import { runPlay } from "../play.js"
 
 const AreaHost = Html.component({
   name: "AreaHost",
@@ -166,7 +151,7 @@ describe("ScrollPicker momentum wheel widget", () => {
 })
 
 describe("DateTimePicker and StructuredTokens", () => {
-  it("combines CLDR PlainDate stepping with TimeInput spinbuttons and passes a11y + SSR", () =>
+  it("combines date entry and the CLDR week start with TimeInput spinbuttons and passes a11y + SSR", () =>
     runPlay(
       Effect.gen(function* () {
         expect(parseDateTimeString("2026-11-28T09:30")).toEqual({
@@ -185,6 +170,10 @@ describe("DateTimePicker and StructuredTokens", () => {
               .toHaveAttribute("data-first-day-of-week", "1")
             const hour = HtmlLocator.role("spinbutton", { name: "Hour" })
             yield* play.keydown(hour, "ArrowUp")
+            yield* play.expect(hour).toHaveAttribute("aria-valuetext", "10")
+            const date = HtmlLocator.label("Appointment date")
+            yield* play.type(date, "2026-11-29")
+            yield* play.expect(date).toHaveValue("2026-11-29")
             yield* play.expect(hour).toHaveAttribute("aria-valuetext", "10")
           })
         )

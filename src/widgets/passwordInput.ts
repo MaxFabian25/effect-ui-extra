@@ -71,8 +71,8 @@ export const PasswordInput = Html.component({
       ? (p.hideLabel ?? "Hide password")
       : (p.showLabel ?? "Show password")
     const toggleText = model.revealed
-      ? (p.hideText ?? (p.hideLabel !== undefined ? p.hideLabel : "Hide"))
-      : (p.showText ?? (p.showLabel !== undefined ? p.showLabel : "Show"))
+      ? (p.hideText ?? p.hideLabel ?? "Hide")
+      : (p.showText ?? p.showLabel ?? "Show")
     return h.div
       .attrs({
         "data-password-input": "",

@@ -134,7 +134,7 @@ const HINT_PRESETS: Readonly<Record<InputHintKind, InputHintAttrs>> = {
  */
 export const inputHints = (
   kind: InputHintKind,
-  overrides: Partial<InputHintAttrs> = {}
+  overrides: InputHintAttrs = {}
 ): Readonly<Record<string, string | undefined>> => {
   const merged = { ...HINT_PRESETS[kind], ...overrides }
   const out: Record<string, string | undefined> = {}

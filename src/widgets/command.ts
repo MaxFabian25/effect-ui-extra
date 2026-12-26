@@ -47,7 +47,6 @@ const renderHighlighted = (
   text: string,
   ranges: ReadonlyArray<FuzzyRange>
 ): ReadonlyArray<View.Content<typeof CommandMsg.Type>> => {
-  if (ranges.length === 0) return [h.text(text)]
   const out: Array<View.Content<typeof CommandMsg.Type>> = []
   let cursor = 0
   for (const r of ranges) {

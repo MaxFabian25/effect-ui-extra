@@ -80,7 +80,7 @@ const mergeSpans = (
 }
 
 const coverageBonus = (needleLen: number, haystackLen: number): number =>
-  haystackLen === 0 ? 0 : (0.09 * needleLen) / haystackLen
+  (0.09 * needleLen) / haystackLen
 
 /**
  * Accent-insensitive fuzzy scorer returning both a `0..1` score and highlight
@@ -98,7 +98,6 @@ export const fuzzyMatch = (
     return { score: 1, ranges: [] }
   }
   const { spanMap, text: haystack } = normalizeWithMap(candidate)
-  if (haystack.length === 0) return undefined
 
   // 1. Exact match
   if (haystack === needle) {
@@ -112,10 +111,7 @@ export const fuzzyMatch = (
   if (haystack.startsWith(needle)) {
     const origSpans = spanMap.slice(0, needle.length)
     return {
-      score: Math.min(
-        0.99,
-        0.9 + coverageBonus(needle.length, haystack.length)
-      ),
+      score: 0.9 + coverageBonus(needle.length, haystack.length),
       ranges: mergeSpans(origSpans)
     }
   }
@@ -129,10 +125,7 @@ export const fuzzyMatch = (
     if (isWordBoundary(haystack, idx)) {
       const origSpans = spanMap.slice(idx, idx + needle.length)
       return {
-        score: Math.min(
-          0.89,
-          0.8 + coverageBonus(needle.length, haystack.length)
-        ),
+        score: 0.8 + coverageBonus(needle.length, haystack.length),
         ranges: mergeSpans(origSpans)
       }
     }
@@ -143,10 +136,7 @@ export const fuzzyMatch = (
   if (subIdx !== -1) {
     const origSpans = spanMap.slice(subIdx, subIdx + needle.length)
     return {
-      score: Math.min(
-        0.79,
-        0.7 + coverageBonus(needle.length, haystack.length)
-      ),
+      score: 0.7 + coverageBonus(needle.length, haystack.length),
       ranges: mergeSpans(origSpans)
     }
   }
@@ -179,13 +169,10 @@ export const fuzzyMatch = (
     pos = found + 1
   }
 
-  if (matchedNorm.length === 0) return undefined
   const maxBonus = matchedNorm.length * 2
   const quality = bonus / maxBonus
-  const score = Math.min(
-    0.69,
+  const score =
     0.25 + quality * 0.35 + coverageBonus(matchedNorm.length, haystack.length)
-  )
   return {
     score,
     ranges: mergeSpans(

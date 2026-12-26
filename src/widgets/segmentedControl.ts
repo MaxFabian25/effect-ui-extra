@@ -118,7 +118,7 @@ export const SegmentedControl = Html.component({
               type: "button",
               role: "radio",
               "aria-checked": checked ? "true" : "false",
-              tabindex: opt.disabled ? "-1" : isStop ? "0" : "-1",
+              tabindex: isStop ? "0" : "-1",
               ...(opt.disabled
                 ? { "aria-disabled": "true", "data-disabled": "" }
                 : {})
