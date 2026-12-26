@@ -34,10 +34,15 @@ const escapeAttr = (value: string): string =>
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
 
+const CLOSING_TAG = {
+  script: /<\/(?=script)/gi,
+  style: /<\/(?=style)/gi
+}
+
 const escapeInlineTagBody = (
   body: string,
   tagName: "script" | "style"
-): string => body.replace(new RegExp(`</${tagName}`, "gi"), `<\\/${tagName}`)
+): string => body.replace(CLOSING_TAG[tagName], "<\\/")
 
 const nonceAttribute = (nonce: string | undefined): string =>
   nonce !== undefined && nonce.length > 0 ? ` nonce="${escapeAttr(nonce)}"` : ""

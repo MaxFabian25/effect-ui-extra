@@ -139,13 +139,29 @@ export const ariaKeyshortcuts = (binding: ShortcutBinding): string => {
   return ariaSingleCombo(binding, key)
 }
 
-const signatureOf = (binding: ShortcutBinding): string => {
+type ModifierName = "mod" | "ctrl" | "meta"
+
+/** The modifiers that press `binding`: `mod` answers to Ctrl alone and to Meta alone. */
+const pressesOf = (
+  binding: ShortcutBinding
+): ReadonlyArray<ReadonlyArray<ModifierName>> => {
+  if (binding.mod) return [["ctrl"], ["meta"]]
+  const own: Array<ModifierName> = []
+  if (binding.ctrl) own.push("ctrl")
+  if (binding.meta) own.push("meta")
+  return [own]
+}
+
+const signatureOf = (
+  binding: ShortcutBinding,
+  pressed: ReadonlyArray<ModifierName>
+): string => {
   const mods = [
-    binding.mod ? "mod" : "",
-    binding.ctrl ? "ctrl" : "",
+    pressed.includes("mod") ? "mod" : "",
+    pressed.includes("ctrl") ? "ctrl" : "",
     binding.alt ? "alt" : "",
     binding.shift ? "shift" : "",
-    binding.meta ? "meta" : ""
+    pressed.includes("meta") ? "meta" : ""
   ]
     .filter(Boolean)
     .join("+")
@@ -163,7 +179,11 @@ export interface ShortcutRegistryService {
   ) => Effect.Effect<void, never, Scope>
   /** Lists all currently active shortcuts in registration order. */
   readonly list: Effect.Effect<ReadonlyArray<ShortcutMetadata>>
-  /** Reports any duplicate key bindings registered in the same scope. */
+  /**
+   * Reports the bindings of one scope that the same key press fires, such as
+   * `mod+k` and `ctrl+k`. `signature` names that press, with `mod` when every
+   * binding in the conflict uses it.
+   */
   readonly conflicts: Effect.Effect<ReadonlyArray<ShortcutConflict>>
 }
 
@@ -199,27 +219,37 @@ export const makeShortcutRegistry: Effect.Effect<ShortcutRegistryService> =
       Effect.sync(() => {
         const grouped = new Map<
           string,
-          { scope: string; signature: string; ids: Array<string> }
+          {
+            scope: string
+            signature: string
+            rows: Array<ShortcutMetadata>
+          }
         >()
         for (const entry of entries.values()) {
           const scope = entry.scope ?? "global"
-          const sig = signatureOf(entry)
-          const mapKey = `${scope}::${sig}`
-          const bucket = grouped.get(mapKey) ?? {
+          for (const pressed of pressesOf(entry)) {
+            const signature = signatureOf(entry, pressed)
+            const mapKey = `${scope}::${signature}`
+            const bucket = grouped.get(mapKey) ?? { scope, signature, rows: [] }
+            bucket.rows.push(entry)
+            grouped.set(mapKey, bucket)
+          }
+        }
+        const out = new Map<string, ShortcutConflict>()
+        for (const { rows, scope, signature: pressed } of grouped.values()) {
+          const [first] = rows
+          if (first === undefined || rows.length < 2) continue
+          // Rows that all use `mod` clash on Ctrl and on Meta: report them once.
+          const signature = rows.every((row) => row.mod)
+            ? signatureOf(first, ["mod"])
+            : pressed
+          out.set(`${scope}::${signature}`, {
             scope,
-            signature: sig,
-            ids: []
-          }
-          bucket.ids.push(entry.id)
-          grouped.set(mapKey, bucket)
+            signature,
+            ids: rows.map((row) => row.id)
+          })
         }
-        const out: Array<ShortcutConflict> = []
-        for (const bucket of grouped.values()) {
-          if (bucket.ids.length > 1) {
-            out.push(bucket)
-          }
-        }
-        return out
+        return [...out.values()]
       })
 
     return { register, list, conflicts }

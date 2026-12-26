@@ -188,18 +188,25 @@ export const browserStorageLayer = (
         }
       }
 
+      const usedKeys = new Set<string>()
+      const readItem = (key: string): string | undefined => {
+        try {
+          return getWebStorage()?.getItem(key) ?? undefined
+        } catch {
+          return undefined
+        }
+      }
+
       const get = (key: string) =>
         Effect.sync(() => {
-          try {
-            return getWebStorage()?.getItem(key) ?? undefined
-          } catch {
-            return undefined
-          }
+          usedKeys.add(key)
+          return readItem(key)
         })
 
       const set = (key: string, value: string) =>
         Effect.gen(function* () {
           yield* Effect.sync(() => {
+            usedKeys.add(key)
             try {
               getWebStorage()?.setItem(key, value)
             } catch {
@@ -221,24 +228,25 @@ export const browserStorageLayer = (
           yield* PubSub.publish(pubsub, { key, value: undefined })
         })
 
-      const external = Stream.callback<StorageChange>((queue) =>
-        Effect.sync(() => {
-          if (typeof window === "undefined") return undefined
-          const target = getWebStorage()
-          const onStorage = (event: StorageEvent) => {
-            if (target !== undefined && event.storageArea !== target) return
-            if (event.key === null) return
-            Queue.offerUnsafe(queue, {
-              key: event.key,
-              value: event.newValue ?? undefined
-            })
-          }
-          window.addEventListener("storage", onStorage)
-          return Effect.sync(() =>
-            window.removeEventListener("storage", onStorage)
-          )
-        })
-      )
+      const external = Stream.callback<StorageChange>((queue) => {
+        if (typeof window === "undefined") return Effect.void
+        const view = window
+        const target = getWebStorage()
+        const onStorage = (event: StorageEvent) => {
+          if (target !== undefined && event.storageArea !== target) return
+          // Another tab's `clear()` names no key.
+          const changes =
+            event.key === null
+              ? Array.from(usedKeys, (key) => ({ key, value: readItem(key) }))
+              : [{ key: event.key, value: event.newValue ?? undefined }]
+          for (const change of changes) Queue.offerUnsafe(queue, change)
+        }
+        return Effect.acquireRelease(
+          Effect.sync(() => view.addEventListener("storage", onStorage)),
+          () =>
+            Effect.sync(() => view.removeEventListener("storage", onStorage))
+        )
+      })
 
       return {
         kind,
@@ -380,14 +388,21 @@ export const definePreference = <const Value extends string>(
       `effect-ui-page/preference/${spec.key}`,
       Stream.unwrap(
         PreferenceStorage.use((storage) =>
-          Effect.map(storage.get(spec.key), (initialRaw) => {
-            const initial = parse(initialRaw)
-            const initialStream = Stream.make(initial)
+          Effect.sync(() => {
+            let changed = false
             const updates = storage.changes.pipe(
               Stream.filter((ev) => ev.key === spec.key),
-              Stream.map((ev) => parse(ev.value))
+              Stream.map((ev) => {
+                changed = true
+                return ev.value
+              })
             )
-            return Stream.concat(initialStream, updates).pipe(
+            const saved = Stream.fromEffect(storage.get(spec.key)).pipe(
+              Stream.filter(() => !changed)
+            )
+            // `merge` starts `updates` first, so no write after the read is lost.
+            return Stream.merge(updates, saved).pipe(
+              Stream.map(parse),
               Stream.changes,
               Stream.tap((val) => Effect.sync(() => applyToDocument(val))),
               Stream.map(onChange)
@@ -498,7 +513,7 @@ export const preferencesScriptBody = (
     s.defaultValue,
     s.storageKind ?? "local"
   ])
-  return `(function(){try{var d=document.documentElement,c=null,s=${safeJson(payload)};for(var i=0;i<s.length;i++){var p=s[i],v=null;if(p[4]==="cookie"){if(c===null){c={};var parts=document.cookie.split(";");for(var j=0;j<parts.length;j++){var eq=parts[j].indexOf("=");if(eq>0){try{c[decodeURIComponent(parts[j].slice(0,eq).trim())]=decodeURIComponent(parts[j].slice(eq+1).trim())}catch(e){}}}}v=c[p[0]]}else{var st=p[4]==="session"?window.sessionStorage:window.localStorage;v=st?st.getItem(p[0]):null}var out=v!==null&&p[2].indexOf(v)!==-1?v:p[3];d.setAttribute(p[1],out);if(p[1]==="data-color-scheme"){var m=document.querySelector('meta[name="color-scheme"]');if(m){m.content=out==="light"||out==="dark"?out:"light dark"}}}}catch(e){}})();`
+  return `(function(){try{var d=document.documentElement,c=null,s=${safeJson(payload)};for(var i=0;i<s.length;i++){var p=s[i],v=null;try{if(p[4]==="cookie"){if(c===null){c={};var parts=document.cookie.split(";");for(var j=0;j<parts.length;j++){var eq=parts[j].indexOf("=");if(eq>0){try{c[decodeURIComponent(parts[j].slice(0,eq).trim())]=decodeURIComponent(parts[j].slice(eq+1).trim())}catch(e){}}}}v=c[p[0]]}else{var st=p[4]==="session"?window.sessionStorage:window.localStorage;v=st?st.getItem(p[0]):null}}catch(e){}var out=v!==null&&p[2].indexOf(v)!==-1?v:p[3];d.setAttribute(p[1],out);if(p[1]==="data-color-scheme"){var m=document.querySelector('meta[name="color-scheme"]');if(m){m.content=out==="light"||out==="dark"?out:"light dark"}}}}catch(e){}})();`
 }
 
 /**

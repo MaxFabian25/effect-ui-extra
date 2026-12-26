@@ -4,9 +4,10 @@ import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "@effect/vitest"
 import { runInNewContext } from "node:vm"
-import { Effect, Schema } from "effect"
+import { Deferred, Effect, Fiber, Layer, Schema, Stream } from "effect"
 import { GlobalWindow } from "happy-dom"
 import {
+  browserStorageLayer,
   ColorScheme,
   colorSchemeFromHeaders,
   cookieStorageLayer,
@@ -18,6 +19,7 @@ import {
   PreferenceStorage,
   resolveColorScheme
 } from "../../src/page/index.js"
+import type { StorageChange } from "../../src/page/index.js"
 
 const Density = definePreference({
   key: "ui-density",
@@ -112,6 +114,141 @@ describe("Preferences, ColorScheme, and zero-FOUC SSR script", () => {
       }).pipe(Effect.provide(TestHost.layer()))
   )
 
+  const densityApp = (
+    seen: Array<string>,
+    onFirst: Effect.Effect<void> = Effect.void
+  ) => {
+    const Msg = UiSchema.TaggedEnum({
+      Changed: { density: Schema.Literals(["comfortable", "compact"]) }
+    })
+    return Html.component({
+      name: "DensityApp",
+      model: Schema.String,
+      message: Msg
+    }).make({
+      init: () => "none",
+      subscriptions: () => [
+        Density.subscription((density) => {
+          seen.push(density)
+          if (seen.length === 1) Effect.runSync(onFirst)
+          return Msg.Changed({ density })
+        })
+      ],
+      update: { Changed: (_, { density }) => density },
+      view: (h, model) => h.div(model)
+    })
+  }
+
+  it.effect("delivers a write made while the first value is handled", () =>
+    Effect.gen(function* () {
+      const storage = yield* makeMemoryStorage()
+      const seen: Array<string> = []
+      yield* HtmlPlay.make(
+        densityApp(seen, storage.set("ui-density", "compact")),
+        {}
+      ).pipe(Effect.provideService(PreferenceStorage, storage))
+      yield* TestHost.settle
+      expect(seen).toEqual(["comfortable", "compact"])
+    }).pipe(Effect.provide(TestHost.layer()))
+  )
+
+  it.effect("drops a slow first read when a newer change came before it", () =>
+    Effect.gen(function* () {
+      const storage = yield* makeMemoryStorage()
+      const reading = yield* Deferred.make<string | undefined>()
+      const seen: Array<string> = []
+      yield* HtmlPlay.make(densityApp(seen), {}).pipe(
+        Effect.provideService(PreferenceStorage, {
+          ...storage,
+          get: () => Deferred.await(reading)
+        })
+      )
+      yield* storage.simulateExternalChange("ui-density", "compact")
+      yield* TestHost.settle
+      yield* Deferred.succeed(reading, "comfortable")
+      yield* TestHost.settle
+      expect(seen).toEqual(["compact"])
+    }).pipe(Effect.provide(TestHost.layer()))
+  )
+
+  it.effect(
+    "browser storage reports clear() from another tab for used keys and stops listening",
+    () =>
+      Effect.gen(function* () {
+        const win = yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const created = new GlobalWindow({ url: "http://localhost/" })
+            const previous = Object.getOwnPropertyDescriptor(
+              globalThis,
+              "window"
+            )
+            Object.defineProperty(globalThis, "window", {
+              configurable: true,
+              value: created
+            })
+            return { created, previous }
+          }),
+          ({ created, previous }) =>
+            Effect.promise(() => created.happyDOM.close()).pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  if (previous === undefined) {
+                    Reflect.deleteProperty(globalThis, "window")
+                  } else {
+                    Object.defineProperty(globalThis, "window", previous)
+                  }
+                })
+              )
+            )
+        ).pipe(Effect.map(({ created }) => created))
+        const listeners = { added: 0, removed: 0 }
+        const addEventListener = win.addEventListener.bind(win)
+        const removeEventListener = win.removeEventListener.bind(win)
+        win.addEventListener = (...args) => {
+          if (args[0] === "storage") listeners.added++
+          addEventListener(...args)
+        }
+        win.removeEventListener = (...args) => {
+          if (args[0] === "storage") listeners.removed++
+          removeEventListener(...args)
+        }
+
+        const storage = yield* PreferenceStorage
+        win.localStorage.setItem("read", "1")
+        win.localStorage.setItem("unused", "1")
+        expect(yield* storage.get("read")).toBe("1")
+        yield* storage.set("written", "1")
+
+        const changes: Array<StorageChange> = []
+        const fiber = yield* storage.changes.pipe(
+          Stream.runForEach((change) =>
+            Effect.sync(() => {
+              changes.push(change)
+            })
+          ),
+          Effect.forkChild({ startImmediately: true })
+        )
+        expect(listeners).toEqual({ added: 1, removed: 0 })
+
+        win.localStorage.clear()
+        win.dispatchEvent(
+          new win.StorageEvent("storage", {
+            storageArea: win.localStorage
+          })
+        )
+        yield* TestHost.settle
+        expect(changes).toEqual([
+          { key: "read", value: undefined },
+          { key: "written", value: undefined }
+        ])
+
+        yield* Fiber.interrupt(fiber)
+        expect(listeners).toEqual({ added: 1, removed: 1 })
+      }).pipe(
+        Effect.provide(Layer.merge(browserStorageLayer(), TestHost.layer()))
+      )
+  )
+
   it.effect(
     "reads cookie preferences during SSR and emits htmlData attributes",
     () =>
@@ -187,6 +324,19 @@ describe("Preferences, ColorScheme, and zero-FOUC SSR script", () => {
       expect(win.document.documentElement.getAttribute("data-theme")).toBe(
         "dark"
       )
+
+      // Blocked site data: storage throws, and the cookie still counts
+      const blocked = {
+        get localStorage(): never {
+          throw new Error("SecurityError")
+        }
+      }
+      runInNewContext(body, { window: blocked, document: win.document })
+      expect(
+        ["data-color-scheme", "data-density", "data-theme"].map((name) =>
+          win.document.documentElement.getAttribute(name)
+        )
+      ).toEqual(["system", "comfortable", "dark"])
 
       const tag = preferencesScript([ColorScheme], { nonce: 'abc"123' })
       expect(tag).toMatch(/^<script nonce="abc&quot;123">/u)

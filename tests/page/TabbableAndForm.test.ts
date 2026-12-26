@@ -52,6 +52,21 @@ describe("DOM tabbable walker and focus preservation", () => {
           <button id="bPos" tabindex="2">Pos</button>
           <a id="link" href="/x">Link</a>
           <input id="hid" type="hidden" />
+          <div style="visibility: hidden">
+            <button id="visHiddenBtn">Hidden</button>
+            <button id="visBackBtn" style="visibility: visible">Visible</button>
+          </div>
+          <video id="player" controls></video>
+          <video id="silentVideo"></video>
+          <input id="a1" type="radio" name="a" />
+          <input id="a2" type="radio" name="a" checked />
+          <input id="a3" type="radio" name="a" />
+          <input id="b1" type="radio" name="b" />
+          <input id="b2" type="radio" name="b" />
+          <input id="b3" type="radio" name="b" />
+          <form><input id="otherForm" type="radio" name="a" /></form>
+          <input id="noGroup1" type="radio" />
+          <input id="noGroup2" type="radio" />
         </div>
       `
       const root = document.getElementById("root")
@@ -64,8 +79,32 @@ describe("DOM tabbable walker and focus preservation", () => {
         "closedSum",
         "openSum",
         "openBodyBtn",
-        "link"
+        "link",
+        "visBackBtn",
+        "player",
+        "a2",
+        "b1",
+        "otherForm",
+        "noGroup1",
+        "noGroup2"
       ])
+
+      // Tab stops once at a radio group, as in Chromium, and then leaves it
+      for (const [from, direction, to] of [
+        ["player", "next", "a2"],
+        ["a2", "next", "b1"],
+        ["b1", "next", "otherForm"],
+        ["b2", "next", "otherForm"],
+        ["otherForm", "prev", "b1"],
+        ["b1", "prev", "a2"],
+        ["b2", "prev", "a2"],
+        ["a3", "prev", "player"]
+      ] as const) {
+        expect(
+          findNextTabbable(root, document.getElementById(from), direction)?.id,
+          `${direction} from ${from}`
+        ).toBe(to)
+      }
 
       const lastTabbable = list[list.length - 1] ?? null
       const wrapped = findNextTabbable(root, lastTabbable, "next", {

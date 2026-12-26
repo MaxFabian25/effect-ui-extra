@@ -37,32 +37,19 @@ const isDisabledByFieldset = (el: HTMLElement): boolean => {
 
 const isHiddenOrInert = (el: HTMLElement): boolean => {
   const view = el.ownerDocument?.defaultView
+  const styleOf = (node: HTMLElement): CSSStyleDeclaration | undefined =>
+    typeof view?.getComputedStyle === "function"
+      ? view.getComputedStyle(node)
+      : node.style
+  // Only the element's own value counts: a child can undo an inherited `hidden`.
+  const visibility = styleOf(el)?.visibility
+  if (visibility === "hidden" || visibility === "collapse") return true
   let prev: HTMLElement | null = null
   let cur: HTMLElement | null = el
   while (cur !== null) {
     if (cur.hasAttribute("hidden") || cur.hasAttribute("inert")) return true
-    const style = cur.style
-    if (
-      style &&
-      (style.display === "none" ||
-        style.visibility === "hidden" ||
-        style.visibility === "collapse")
-    ) {
+    if (cur.style?.display === "none" || styleOf(cur)?.display === "none") {
       return true
-    }
-    if (
-      view !== null &&
-      view !== undefined &&
-      typeof view.getComputedStyle === "function"
-    ) {
-      const computed = view.getComputedStyle(cur)
-      if (
-        computed.display === "none" ||
-        computed.visibility === "hidden" ||
-        computed.visibility === "collapse"
-      ) {
-        return true
-      }
     }
     if (
       prev !== null &&
@@ -85,7 +72,10 @@ const isHiddenOrInert = (el: HTMLElement): boolean => {
   return false
 }
 
-/** Returns `true` when `el` is keyboard-reachable via Tab in its current DOM state. */
+/**
+ * Returns `true` when `el` is keyboard-reachable via Tab in its current DOM
+ * state. It judges each radio button alone; `getTabbables` knows their groups.
+ */
 export const isTabbable = (el: HTMLElement): boolean => {
   if (isHiddenOrInert(el)) return false
   if (("disabled" in el && el.disabled === true) || isDisabledByFieldset(el))
@@ -107,6 +97,7 @@ export const isTabbable = (el: HTMLElement): boolean => {
     tag === "iframe"
   )
     return true
+  if (tag === "audio" || tag === "video") return el.hasAttribute("controls")
   if (tag === "summary")
     return el.parentElement?.tagName.toLowerCase() === "details"
   return (
@@ -115,12 +106,29 @@ export const isTabbable = (el: HTMLElement): boolean => {
   )
 }
 
-/**
- * Returns every tabbable element inside `root` in W3C Tab order (positive
- * `tabindex` ascending first, then DOM order for `tabindex="0"` and native
- * tabbable elements).
- */
-export const getTabbables = (root: ParentNode): ReadonlyArray<HTMLElement> => {
+const isNamedRadio = (el: HTMLElement): el is HTMLInputElement =>
+  el.tagName.toLowerCase() === "input" &&
+  el.getAttribute("type")?.toLowerCase() === "radio" &&
+  Boolean(el.getAttribute("name"))
+
+/** Keeps the one radio button per group at which Tab stops. */
+const keepRadioStops = (
+  sorted: ReadonlyArray<HTMLElement>,
+  current: HTMLElement | null
+): ReadonlyArray<HTMLElement> =>
+  sorted.filter((el) => {
+    if (!isNamedRadio(el)) return true
+    const group = sorted
+      .filter(isNamedRadio)
+      .filter((radio) => radio.name === el.name && radio.form === el.form)
+    const stop =
+      group.find((radio) => radio === current) ??
+      group.find((radio) => radio.checked) ??
+      group[0]
+    return stop === el
+  })
+
+const sortTabbables = (root: ParentNode): ReadonlyArray<HTMLElement> => {
   const candidates = Array.from(
     root.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)
   )
@@ -146,14 +154,26 @@ export const getTabbables = (root: ParentNode): ReadonlyArray<HTMLElement> => {
   return [...positive.map((p) => p.el), ...regular]
 }
 
-/** Finds the next or previous tabbable element relative to `current` inside `root`. */
+/**
+ * Returns every tabbable element inside `root` in W3C Tab order (positive
+ * `tabindex` ascending first, then DOM order for `tabindex="0"` and native
+ * tabbable elements). A group of radio buttons counts once, with its checked
+ * button or, when none is checked, its first one.
+ */
+export const getTabbables = (root: ParentNode): ReadonlyArray<HTMLElement> =>
+  keepRadioStops(sortTabbables(root), null)
+
+/**
+ * Finds the next or previous tabbable element relative to `current` inside
+ * `root`. From any radio button it leaves the group, as Tab does.
+ */
 export const findNextTabbable = (
   root: ParentNode,
   current: HTMLElement | null,
   direction: "next" | "prev" = "next",
   options?: { readonly wrap?: boolean | undefined }
 ): HTMLElement | null => {
-  const list = getTabbables(root)
+  const list = keepRadioStops(sortTabbables(root), current)
   const first = list[0]
   const last = list[list.length - 1]
   if (first === undefined || last === undefined) return null
