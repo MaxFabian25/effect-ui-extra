@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer, Redacted } from "effect"
+import { Effect, Fiber, Layer, Redacted, Stream } from "effect"
 import {
   PageHistory,
   pageHistoryLayer,
@@ -560,9 +560,27 @@ describe("PageHistory transactions", () => {
     }).pipe(Effect.provide(makeLayer()))
   )
 
-  it.effect("undo and redo at the ends report no outcomes", () =>
+  it.effect("an edit after an undo doesn't fold into the entry before it", () =>
     Effect.gen(function* () {
-      const history = yield* PageHistory
+      const { edit, history, state } = yield* makeFields({ a: 0 })
+      yield* edit("a", 1, "keyboard")
+      yield* history.checkpoint
+      yield* edit("a", 2, "keyboard")
+      yield* history.undo
+      yield* edit("a", 3, "keyboard")
+      yield* history.undo
+      expect(state.a).toBe(1)
+    }).pipe(Effect.provide(makeLayer()))
+  )
+
+  it.effect("undo and redo at the ends report and publish nothing", () =>
+    Effect.gen(function* () {
+      const { edit, history } = yield* makeFields({ a: 0 })
+      const published = yield* history.changes.pipe(
+        Stream.take(1),
+        Stream.runCollect,
+        Effect.forkChild({ startImmediately: true })
+      )
       const nothing = {
         applied: false,
         skippedRedacted: false,
@@ -571,6 +589,8 @@ describe("PageHistory transactions", () => {
       }
       expect(yield* history.undo).toEqual(nothing)
       expect(yield* history.redo).toEqual(nothing)
+      yield* edit("a", 1, "keyboard")
+      expect((yield* Fiber.join(published))[0]?.cursor).toBe(1)
     }).pipe(Effect.provide(makeLayer()))
   )
 
@@ -703,6 +723,18 @@ describe("PageHistory transactions", () => {
       maxEntries: 3,
       edits: [["a", "t"], ["b", "t"], ["c"], ["d"]],
       kept: ["c", "d"]
+    },
+    {
+      name: "keeps only the newest edit when the transaction before it goes",
+      maxEntries: 2,
+      edits: [["a", "t"], ["b", "t"], ["c"]],
+      kept: ["c"]
+    },
+    {
+      name: "keeps one entry at 1",
+      maxEntries: 1,
+      edits: [["a"], ["b"]],
+      kept: ["b"]
     },
     {
       name: "drops no more than it has to",

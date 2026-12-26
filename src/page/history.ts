@@ -309,10 +309,8 @@ export const makePageHistory = (
       const undone = entries.slice(cursor).filter((e) => !e.reverted)
       const changes = undone.filter((e) => e.step === undone[0]?.step)
       const last = changes[changes.length - 1]
-      if (last !== undefined) {
-        cursor = entries.indexOf(last) + 1
-        seal()
-      }
+      // Needs no seal, because the undo before it left one.
+      if (last !== undefined) cursor = entries.indexOf(last) + 1
       return move(changes, "redo")
     })
 
