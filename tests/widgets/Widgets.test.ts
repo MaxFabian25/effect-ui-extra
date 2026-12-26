@@ -1,6 +1,6 @@
 import { UiSchema } from "effect/ui"
 import { Html, HtmlServer } from "effect/ui/html"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay, TestHtmlHost } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { Effect, Layer, Redacted, Schema } from "effect"
@@ -547,7 +547,6 @@ describe("Resizable", () => {
           })
           const sep = HtmlLocator.role("separator")
           yield* play.fire(sep, "pointerdown", drag)
-          play.root.send({ _tag: "Measured", size: 200 })
           yield* TestHost.settle
           for (const x of [99, 160, 100])
             yield* play.fire(sep, "pointermove", { ...drag, x })
@@ -556,7 +555,22 @@ describe("Resizable", () => {
             [30, 70],
             [0, 100]
           ])
-        })
+        }).pipe(
+          Effect.provide(
+            TestHtmlHost.layer({
+              measure: () => ({
+                x: 0,
+                y: 0,
+                width: 200,
+                height: 100,
+                top: 0,
+                right: 200,
+                bottom: 100,
+                left: 0
+              })
+            })
+          )
+        )
       )
     ))
 
