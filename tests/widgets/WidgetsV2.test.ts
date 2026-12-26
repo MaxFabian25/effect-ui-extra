@@ -985,7 +985,7 @@ describe("Carousel", () => {
       )
   )
 
-  it("goes back with the previous button and stops at the last slide", () =>
+  it("goes back with the previous button and stays within the slides", () =>
     runPlay(
       Effect.scoped(
         Effect.gen(function* () {
@@ -1000,6 +1000,8 @@ describe("Carousel", () => {
             HtmlLocator.role("button", { name: "Previous slide" })
           )
           yield* play.expect(region).toHaveAttribute("data-index", "0")
+          yield* play.keydown(region, "ArrowLeft")
+          expect(play.root.emitted).toMatchObject([{ index: 1 }, { index: 0 }])
 
           const beyond = yield* HtmlPlay.make(Carousel, {
             label: "Slides",
