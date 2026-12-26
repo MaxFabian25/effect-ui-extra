@@ -1,31 +1,15 @@
 import { UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
-import { Effect, Exit, Layer, Schema } from "effect"
-import { TestClock } from "effect/testing"
+import { Effect, Exit, Schema } from "effect"
 import {
-  A11yFocus,
   auditDirection,
   auditPattern,
   checkPattern
 } from "../../src/a11y/index.js"
 import type { Direction, PatternViolation } from "../../src/a11y/index.js"
-
-const testLayer = Layer.mergeAll(
-  TestHost.layer(),
-  A11yFocus.layer,
-  TestClock.layer()
-)
-
-const runPlay = <A, E>(
-  eff: Effect.Effect<
-    A,
-    E,
-    TestHost.TestHost | A11yFocus.FocusTracker | Html.Host | TestClock.TestClock
-  >
-) => Effect.runPromise(eff.pipe(Effect.provide(testLayer)))
+import { runPlay } from "../play.js"
 
 const rulesOf = (
   violations: ReadonlyArray<PatternViolation>

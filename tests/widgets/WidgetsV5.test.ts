@@ -16,7 +16,7 @@ import {
   serializeStructuredPrompt,
   upsertStructuredToken
 } from "../../src/widgets/index.js"
-import { runPlay } from "./runPlay.js"
+import { runPlay } from "../play.js"
 
 const AreaHost = Html.component({
   name: "AreaHost",

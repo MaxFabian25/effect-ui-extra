@@ -37,7 +37,7 @@ import {
   syncInputHistory,
   TimeInput
 } from "../../src/widgets/index.js"
-import { runPlay } from "./runPlay.js"
+import { runPlay } from "../play.js"
 
 const stylesheet = readFileSync(
   resolve(import.meta.dirname, "../../styles/effect-ui.css"),

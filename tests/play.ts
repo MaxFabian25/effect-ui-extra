@@ -2,7 +2,7 @@ import type { Html } from "effect/ui/html"
 import { TestHost } from "effect/ui/testing"
 import { Effect, Layer } from "effect"
 import { TestClock } from "effect/testing"
-import { A11yFocus } from "../../src/a11y/index.js"
+import { A11yFocus } from "../src/a11y/index.js"
 
 const playLayer = Layer.mergeAll(
   TestHost.layer(),

@@ -20,7 +20,7 @@ import {
   Waterfall,
   zoomCropRect
 } from "../../src/widgets/index.js"
-import { runPlay } from "./runPlay.js"
+import { runPlay } from "../play.js"
 
 const CarouselHost = Html.component({
   name: "CarouselHost",
