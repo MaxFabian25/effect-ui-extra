@@ -38,7 +38,13 @@ const rulesOf = (
 const BoolMsg = UiSchema.TaggedEnum({ Toggle: {} })
 
 const makeSwitch = (
-  fault: "clean" | "no-name" | "bad-checked" | "div-no-space" | "triple"
+  fault:
+    | "clean"
+    | "own-release"
+    | "no-name"
+    | "bad-checked"
+    | "div-no-space"
+    | "triple"
 ) =>
   Html.component({
     name: `Switch_${fault}`,
@@ -65,7 +71,7 @@ const makeSwitch = (
           })
           .on("click", BoolMsg.Toggle())
       }
-      return h.button
+      const button = h.button
         .attrs({
           type: "button",
           role: "switch",
@@ -74,6 +80,13 @@ const makeSwitch = (
             fault === "bad-checked" ? "mixed" : checked ? "true" : "false"
         })
         .on("click", BoolMsg.Toggle())
+      return fault === "own-release"
+        ? button.on(
+            "keyup",
+            ({ key }) => (key === " " ? BoolMsg.Toggle() : undefined),
+            { preventDefault: true }
+          )
+        : button
     }
   })
 
@@ -137,7 +150,7 @@ const CleanCheckbox = Html.component({
 })
 
 const makeDisclosure = (
-  fault: "clean" | "dangling-controls" | "stays-hidden"
+  fault: "clean" | "own-keys" | "dangling-controls" | "stays-hidden"
 ) =>
   Html.component({
     name: `Disclosure_${fault}`,
@@ -160,6 +173,14 @@ const makeDisclosure = (
               : {})
           })
           .on("click", BoolMsg.Toggle())
+          .on(
+            "keydown",
+            ({ key }) =>
+              fault === "own-keys" && (key === "Enter" || key === " ")
+                ? BoolMsg.Toggle()
+                : undefined,
+            { preventDefault: fault === "own-keys" ? "always" : false }
+          )
           .children("More details"),
         open
           ? h.div
@@ -337,6 +358,28 @@ const AlertDialogNoDesc = Html.component({
       )
 })
 
+const BookingMsg = UiSchema.TaggedEnum({ Booked: {}, Closed: {} })
+const makeBookingDialog = (closes: boolean) =>
+  Html.component({
+    name: `BookingDialog_${closes}`,
+    model: Schema.Boolean,
+    message: BookingMsg
+  }).make({
+    init: () => true,
+    update: { Booked: ($) => $.model, Closed: () => !closes },
+    view: (h, open) =>
+      h.div(
+        open
+          ? h.div
+              .attrs({ role: "dialog", "aria-label": "Booking" })
+              .children(
+                h.button.on("click", BookingMsg.Booked()).children("Book now"),
+                h.button.on("click", BookingMsg.Closed()).children("Close")
+              )
+          : undefined
+      )
+  })
+
 const DanglingActiveDescendantListbox = Html.component({
   name: "DanglingActiveDescendantListbox",
   model: Schema.Null,
@@ -487,12 +530,14 @@ describe("Planted-error verification (clean baselines pass, every planted APG fa
   it("Switch: clean baseline passes; missing name, bad aria-checked, and broken Space toggle are each caught", () =>
     runPlay(
       Effect.gen(function* () {
-        const clean = yield* Effect.scoped(
-          Effect.flatMap(HtmlPlay.make(makeSwitch("clean"), {}), (p) =>
-            auditPattern(p, "switch")
+        for (const kind of ["clean", "own-release"] as const) {
+          const clean = yield* Effect.scoped(
+            Effect.flatMap(HtmlPlay.make(makeSwitch(kind), {}), (p) =>
+              auditPattern(p, "switch")
+            )
           )
-        )
-        expect(clean).toEqual([])
+          expect(clean).toEqual([])
+        }
 
         const noName = yield* Effect.scoped(
           Effect.flatMap(HtmlPlay.make(makeSwitch("no-name"), {}), (p) =>
@@ -577,6 +622,13 @@ describe("Planted-error verification (clean baselines pass, every planted APG fa
           )
         )
         expect(clean).toEqual([])
+
+        const ownKeys = yield* Effect.scoped(
+          Effect.flatMap(HtmlPlay.make(makeDisclosure("own-keys"), {}), (p) =>
+            auditPattern(p, "disclosure")
+          )
+        )
+        expect(ownKeys).toEqual([])
 
         const dangling = yield* Effect.scoped(
           Effect.flatMap(
@@ -729,6 +781,20 @@ describe("Planted-error verification (clean baselines pass, every planted APG fa
           )
         )
         expect(rulesOf(noDescAlert)).toContain("alertdialog-describedby")
+
+        const [booking, stuckBooking] = yield* Effect.forEach(
+          [true, false],
+          (closes) =>
+            Effect.scoped(
+              Effect.flatMap(
+                HtmlPlay.make(makeBookingDialog(closes), {}),
+                (p) => auditPattern(p, "dialog")
+              )
+            ),
+          { concurrency: 1 }
+        )
+        expect(booking).toEqual([])
+        expect(rulesOf(stuckBooking ?? [])).toEqual(["dialog-close-button"])
 
         const badListbox = yield* Effect.scoped(
           Effect.flatMap(

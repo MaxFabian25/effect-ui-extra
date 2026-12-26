@@ -105,15 +105,35 @@ const isPopoverHidden = (node: NodeLike): boolean => {
   return false
 }
 
+const isOpen = (node: NodeLike): boolean => {
+  const prop = getProp(node, "open")
+  return prop === undefined
+    ? getAttr(node, "open") !== undefined
+    : prop === true || prop === "modal"
+}
+
 const isClosedDialog = (node: NodeLike): boolean => {
   if (getTag(node) !== "dialog") return false
   if (getAttr(node, "popover") !== undefined) {
     return isPopoverHidden(node)
   }
-  const openProp = getProp(node, "open")
-  if (openProp !== undefined) return openProp !== true && openProp !== "modal"
-  return getAttr(node, "open") === undefined
+  return !isOpen(node)
 }
+
+const isInClosedDetails = (node: NodeLike): boolean => {
+  const parent = getParent(node)
+  return (
+    parent !== undefined &&
+    getTag(parent) === "details" &&
+    !isOpen(parent) &&
+    getChildren(parent).find((child) => getTag(child) === "summary") !== node
+  )
+}
+
+const cssOf = (node: NodeLike): CSSStyleDeclaration | undefined =>
+  isDomElement(node)
+    ? node.ownerDocument.defaultView?.getComputedStyle(node)
+    : undefined
 
 export const isNodeHidden = (node: NodeLike): boolean =>
   getAttr(node, "hidden") !== undefined ||
@@ -122,12 +142,17 @@ export const isNodeHidden = (node: NodeLike): boolean =>
   (getTag(node) === "input" &&
     (getAttr(node, "type") ?? "").toLowerCase() === "hidden") ||
   isClosedDialog(node) ||
-  isPopoverHidden(node)
+  isPopoverHidden(node) ||
+  isInClosedDetails(node) ||
+  // Browsers give every <area> `display: none`, but its link works
+  (getTag(node) !== "area" && cssOf(node)?.display === "none")
 
 export const isEffectivelyHidden = (
   root: NodeLike,
   node: NodeLike
 ): boolean => {
+  // Not checked on the ancestors, because a child can make itself visible again
+  if (cssOf(node)?.visibility === "hidden") return true
   for (
     let at: NodeLike | undefined = node;
     at !== undefined;

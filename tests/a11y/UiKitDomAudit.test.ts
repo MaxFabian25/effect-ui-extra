@@ -16,11 +16,20 @@ import {
   Toolbar
 } from "effect/ui/kit"
 import { BrowserHost, Html } from "effect/ui/html"
-import { afterAll, beforeAll, describe, it } from "@effect/vitest"
+import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { GlobalWindow } from "happy-dom"
-import { checkDirection, checkPattern } from "../../src/a11y/index.js"
-import type { Direction } from "../../src/a11y/index.js"
+import {
+  auditAccessibleNames,
+  auditPattern,
+  checkDirection,
+  checkPattern
+} from "../../src/a11y/index.js"
+import type {
+  ApgPattern,
+  CheckPatternOptions,
+  Direction
+} from "../../src/a11y/index.js"
 
 let win: GlobalWindow | undefined
 const savedGlobals = new Map<string, PropertyDescriptor | undefined>()
@@ -781,6 +790,376 @@ describe("effect/ui/kit APG audit on BrowserHost (happy-dom, full onMount + acti
     Effect.gen(function* () {
       const target = yield* mountDom(AccordionDomDemo, {})
       yield* checkPattern(target, "accordion")
+    })
+  )
+})
+
+/** Puts plain HTML in the page and removes it when the scope closes. */
+const mountHtml = (html: string) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const container = document.createElement("div")
+      container.innerHTML = html
+      document.body.appendChild(container)
+      return container
+    }),
+    (el) => Effect.sync(() => el.remove())
+  )
+
+const flip = (el: Element, attr: string) =>
+  el.setAttribute(attr, el.getAttribute(attr) === "true" ? "false" : "true")
+
+type Wire = (root: Element) => void
+
+/** Toggles `attr` on a click and on the listed key events, such as `"keyup: "`. */
+const toggles =
+  (attr: string, ...on: ReadonlyArray<string>): Wire =>
+  (root) => {
+    for (const el of root.querySelectorAll(`[${attr}]`)) {
+      const onEvent = (event: Event) => {
+        const key: unknown = Reflect.get(event, "key")
+        const id = typeof key === "string" ? `${event.type}:${key}` : event.type
+        if (!on.includes(id)) return
+        flip(el, attr)
+        const panel = document.getElementById(
+          el.getAttribute("aria-controls") ?? ""
+        )
+        if (panel !== null) {
+          panel.style.display =
+            el.getAttribute("aria-expanded") === "true" ? "" : "none"
+        }
+      }
+      for (const type of ["click", "keydown", "keyup"])
+        el.addEventListener(type, onEvent)
+    }
+  }
+
+/** Moves through the items with ArrowDown and ArrowUp and stops at both ends. */
+const clamps =
+  (mode: "roving" | "focus" | "descendant", keys = ["ArrowDown", "ArrowUp"]) =>
+  (root: Element): void => {
+    const box = root.children[0]
+    if (box === undefined) return
+    const items = Array.from(box.querySelectorAll<HTMLElement>("[id]"))
+    const at = () =>
+      mode === "descendant"
+        ? items.findIndex(
+            (item) => item.id === box.getAttribute("aria-activedescendant")
+          )
+        : mode === "focus" && items.some((i) => i === document.activeElement)
+          ? items.findIndex((i) => i === document.activeElement)
+          : items.findIndex((item) => item.tabIndex === 0)
+    box.addEventListener("keydown", (event) => {
+      const key: unknown = Reflect.get(event, "key")
+      if (typeof key !== "string") return
+      const last = items.length - 1
+      const next =
+        !keys.includes(key) && key.startsWith("Arrow")
+          ? at()
+          : key === "ArrowDown"
+            ? Math.min(last, at() + 1)
+            : key === "ArrowUp"
+              ? Math.max(0, at() - 1)
+              : key === "End"
+                ? last
+                : key === "Home"
+                  ? 0
+                  : at()
+      const item = items[next]
+      if (item === undefined) return
+      if (mode === "descendant") {
+        box.setAttribute("aria-activedescendant", item.id)
+        return
+      }
+      if (mode === "roving")
+        for (const other of items)
+          other.setAttribute("tabindex", other === item ? "0" : "-1")
+      item.focus()
+    })
+  }
+
+const list = (role: string, itemRole: string, stop: number, attrs = "") =>
+  `<div role="${role}" aria-label="L" ${attrs}>${["a", "b", "c"]
+    .map(
+      (id, i) =>
+        `<div id="${id}" role="${itemRole}"${stop < 0 ? "" : ` tabindex="${i === stop ? 0 : -1}"`}>${id}</div>`
+    )
+    .join("")}</div>`
+
+const box = (role: string) =>
+  `<div role="${role}" tabindex="0" aria-checked="false" aria-label="A"></div>`
+const trigger = (attrs: string) =>
+  `<div role="button" aria-expanded="false" aria-controls="p" ${attrs}>T</div><div id="p" style="display:none">P</div>`
+const radios = (a: string, b: string) =>
+  `<div role="radiogroup" aria-label="R"><input type="radio" aria-label="A" ${a}><input type="radio" aria-label="B" ${b}></div>`
+const allKeys = ["click", "keydown:Enter", "keydown: "]
+
+const plainCases: ReadonlyArray<{
+  readonly name: string
+  readonly pattern: ApgPattern
+  readonly html: string
+  readonly wire?: Wire
+  readonly options?: CheckPatternOptions
+  readonly rules: ReadonlyArray<string>
+}> = [
+  {
+    name: "a switch that toggles on the release of Space",
+    pattern: "switch",
+    html: box("switch"),
+    wire: toggles("aria-checked", "click", "keyup: "),
+    rules: []
+  },
+  {
+    name: "a native button switch that handles the release of Space itself",
+    pattern: "switch",
+    html: `<button role="switch" aria-checked="false" aria-label="A"></button>`,
+    wire: (root) => {
+      const el = root.children[0]
+      el?.addEventListener("keyup", (event) => event.preventDefault())
+      toggles("aria-checked", "click", "keyup: ")(root)
+    },
+    rules: []
+  },
+  {
+    name: "a native checkbox as a switch",
+    pattern: "switch",
+    html: `<input type="checkbox" role="switch" aria-label="A">`,
+    rules: []
+  },
+  {
+    name: "a checkbox that toggles on the release of Space",
+    pattern: "checkbox",
+    html: box("checkbox"),
+    wire: toggles("aria-checked", "click", "keyup: "),
+    rules: []
+  },
+  {
+    name: "a checkbox that ignores clicks",
+    pattern: "checkbox",
+    html: box("checkbox"),
+    wire: toggles("aria-checked", "keydown: "),
+    rules: ["click-toggle"]
+  },
+  ...(["disclosure", "accordion"] as const).flatMap((pattern) => [
+    {
+      name: `${pattern} with a trigger that works by keyboard`,
+      pattern,
+      html: trigger(`tabindex="0"`),
+      wire: toggles("aria-expanded", ...allKeys),
+      rules: []
+    },
+    {
+      name: `${pattern} with a trigger that works by mouse only`,
+      pattern,
+      html: trigger(""),
+      wire: toggles("aria-expanded", "click"),
+      rules: ["focusable", "keyboard-enter-toggle", "keyboard-space-toggle"]
+    },
+    {
+      name: `${pattern} with a trigger that ignores Space`,
+      pattern,
+      html: trigger(`tabindex="0"`),
+      wire: toggles("aria-expanded", "click", "keydown:Enter"),
+      rules: ["keyboard-space-toggle"]
+    }
+  ]),
+  {
+    name: "a disclosure that moves the focus to its panel before the key is released",
+    pattern: "disclosure",
+    html: `<button aria-expanded="false" aria-controls="p">T</button><div id="p" tabindex="-1">P</div>`,
+    wire: (root) => {
+      const [button, panel] = root.querySelectorAll<HTMLElement>("button, div")
+      button?.addEventListener("click", () => {
+        flip(button, "aria-expanded")
+        if (button.getAttribute("aria-expanded") === "true") panel?.focus()
+      })
+      button?.addEventListener("keyup", (event) => {
+        if (Reflect.get(event, "key") === "Enter") flip(button, "aria-expanded")
+      })
+    },
+    rules: []
+  },
+  {
+    name: "a disclosure whose trigger is a link",
+    pattern: "disclosure",
+    html: `<a href="#p" role="button" aria-expanded="false">T</a>`,
+    wire: toggles("aria-expanded", "click", "keydown: "),
+    rules: []
+  },
+  {
+    name: "a disclosure whose trigger is a summary",
+    pattern: "disclosure",
+    html: `<details><summary role="button" aria-expanded="false">T</summary></details>`,
+    wire: toggles("aria-expanded", "click"),
+    rules: []
+  },
+  {
+    name: "a disclosure trigger that reads the code of the key",
+    pattern: "disclosure",
+    html: trigger(`tabindex="0"`),
+    wire: (root) => {
+      toggles("aria-expanded", "click")(root)
+      const el = root.children[0]
+      el?.addEventListener("keydown", (event) => {
+        const code: unknown = Reflect.get(event, "code")
+        if (code === "Enter" || code === "Space") flip(el, "aria-expanded")
+      })
+    },
+    rules: []
+  },
+  {
+    name: "a disclosure that moves the focus to its panel when Enter is pressed",
+    pattern: "disclosure",
+    html: `<button aria-expanded="false">T</button><div tabindex="-1">P</div>`,
+    wire: (root) => {
+      const [button, panel] = root.querySelectorAll<HTMLElement>("button, div")
+      toggles("aria-expanded", "click", "keydown:Enter")(root)
+      button?.addEventListener("keydown", (event) => {
+        if (Reflect.get(event, "key") === "Enter") panel?.focus()
+      })
+    },
+    rules: []
+  },
+  {
+    name: "a disabled disclosure trigger that takes no focus",
+    pattern: "disclosure",
+    html: trigger(`aria-disabled="true"`),
+    rules: []
+  },
+  {
+    name: "an accordion that always shows one panel",
+    pattern: "accordion",
+    html: `<button aria-expanded="true" aria-controls="p">A</button><div id="p">P</div><button aria-expanded="false" aria-controls="q">B</button><div id="q">Q</div>`,
+    wire: (root) => {
+      const all = root.querySelectorAll("button")
+      for (const button of all)
+        button.addEventListener("click", () => {
+          for (const other of all)
+            other.setAttribute("aria-expanded", String(other === button))
+        })
+    },
+    rules: []
+  },
+  {
+    name: "an expanded accordion panel that CSS hides",
+    pattern: "accordion",
+    html: `<button aria-expanded="true" aria-controls="p">A</button><div id="p" style="visibility:hidden">P</div>`,
+    options: { staticOnly: true },
+    rules: ["panel-visible"]
+  },
+  {
+    name: "native radio buttons of one name",
+    pattern: "radio-group",
+    html: radios(`name="g"`, `name="g" checked`),
+    rules: []
+  },
+  {
+    name: "native radio buttons without a common name",
+    pattern: "radio-group",
+    html: radios(`name="g"`, `name="h"`),
+    options: { staticOnly: true },
+    rules: ["roving-tabindex-count"]
+  },
+  {
+    name: "a listbox that starts on its last option and stops there",
+    pattern: "listbox",
+    html: list("listbox", "option", 2),
+    wire: clamps("roving"),
+    rules: []
+  },
+  {
+    name: "a listbox on its last option without arrow keys",
+    pattern: "listbox",
+    html: list("listbox", "option", 2),
+    wire: clamps("roving", []),
+    rules: ["keyboard-arrow-down"]
+  },
+  {
+    name: "a listbox on its last option with ArrowUp only",
+    pattern: "listbox",
+    html: list("listbox", "option", 2),
+    wire: clamps("roving", ["ArrowUp"]),
+    rules: ["keyboard-arrow-down"]
+  },
+  {
+    name: "a menu that starts on its last item and stops there",
+    pattern: "menu",
+    html: list("menu", "menuitem", 2),
+    wire: clamps("roving"),
+    rules: []
+  },
+  {
+    name: "a menu on its last item without arrow keys",
+    pattern: "menu",
+    html: list("menu", "menuitem", 2),
+    wire: clamps("roving", []),
+    rules: ["menu-arrow-down"]
+  },
+  {
+    name: "a menu that moves aria-activedescendant",
+    pattern: "menu",
+    html: list(
+      "menu",
+      "menuitem",
+      -1,
+      `tabindex="0" aria-activedescendant="a"`
+    ),
+    wire: clamps("descendant"),
+    rules: []
+  },
+  {
+    name: "a menu that moves the focus and keeps its tab stop",
+    pattern: "menu",
+    html: list("menu", "menuitem", 0),
+    wire: clamps("focus"),
+    rules: []
+  }
+]
+
+describe("audits of plain HTML", () => {
+  for (const { html, name, options, pattern, rules, wire } of plainCases)
+    it.effect(`${name}: ${rules.join(", ") || "passes"}`, () =>
+      Effect.gen(function* () {
+        const container = yield* mountHtml(html)
+        wire?.(container)
+        const found = yield* auditPattern(container, pattern, {
+          ...options,
+          settle: Effect.void
+        })
+        expect(found.map((v) => v.rule)).toEqual(rules)
+      })
+    )
+
+  it.effect("sends a click to a native checkbox for Space", () =>
+    Effect.gen(function* () {
+      const container = yield* mountHtml(
+        `<input type="checkbox" aria-label="A">`
+      )
+      const seen: Array<string> = []
+      for (const type of ["click", "change"])
+        container.addEventListener(type, () => seen.push(type))
+      yield* checkPattern(container, "checkbox", { settle: Effect.void })
+      expect(seen).toEqual(["click", "change", "click", "change"])
+    })
+  )
+
+  it.effect("checks the names of the controls that a reader can see", () =>
+    Effect.gen(function* () {
+      const container = yield* mountHtml(`
+        <details><summary>S</summary><button id="closed"></button></details>
+        <details open><summary>S</summary><button id="open"></button></details>
+        <div style="display:none"><button id="none"></button></div>
+        <button id="invisible" style="visibility:hidden"></button>
+        <div style="visibility:hidden">
+          <button id="visible-again" style="visibility:visible"></button>
+        </div>
+        <map name="m"><area id="area" href="/a" style="display:none"></map>`)
+      const found = yield* auditAccessibleNames(container)
+      expect(found.map((v) => /id="([^"]*)"/.exec(v.element)?.[1])).toEqual([
+        "open",
+        "visible-again",
+        "area"
+      ])
     })
   )
 })

@@ -61,4 +61,39 @@ describe("checkMarkup / auditMarkup DOM integrity gate", () => {
         expect(err.violations[0]?.rule).toBe("nested-interactive")
       })
   )
+
+  it.each([
+    [
+      "an id after a quoted >",
+      `<button aria-controls="p">x</button><div class="[&>svg]:size-4" id="p"></div>`,
+      []
+    ],
+    [
+      "a duplicate id after a quoted >",
+      `<div title="a>b" id="x"></div><div id='x'></div>`,
+      ["duplicate-id"]
+    ],
+    [
+      "a duplicate id after an unquoted value with an apostrophe",
+      `<p title=it's id="z"></p><p id="z"></p>`,
+      ["duplicate-id"]
+    ],
+    [
+      "self-closing tags after a quoted value",
+      `<button aria-label="x" /><a href="/a"><svg><path d="M0 0" /></svg></a><a href="/b">b</a>`,
+      []
+    ],
+    [
+      "tags as text in a textarea and a title",
+      `<title><b id="a"></b></title><textarea placeholder="a>b" id="t"><div id="a"></div></textarea><label for="t">T</label><div id="a"></div>`,
+      []
+    ],
+    [
+      "a duplicate id between two self-closing titles",
+      `<svg><title /><g id="a"></g><g id="a"></g><title>T</title></svg>`,
+      ["duplicate-id"]
+    ]
+  ])("reads %s", (_, html, rules) => {
+    expect(auditMarkup(html).map((v) => v.rule)).toEqual(rules)
+  })
 })

@@ -78,6 +78,12 @@ const INTERACTIVE_CHILDREN: ReadonlySet<string> = new Set([
   "summary"
 ])
 
+/** Where the content of an element ends that holds text only. */
+const TEXT_ONLY_END: ReadonlyMap<string, RegExp> = new Map([
+  ["textarea", /<\/textarea/i],
+  ["title", /<\/title/i]
+])
+
 const parseAttributes = (raw: string): ReadonlyMap<string, string> => {
   const attrs = new Map<string, string>()
   const re =
@@ -116,7 +122,9 @@ export const auditMarkup = (html: string): ReadonlyArray<MarkupViolation> => {
     readonly interactive: boolean
   }> = []
 
-  const tagRe = /<(\/)?([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^<>]*?)?)(\/)?>/g
+  // A quoted value may contain "<" and ">". The branches never overlap, so an unclosed tag stays cheap.
+  const tagRe =
+    /<(\/)?([a-zA-Z][a-zA-Z0-9-]*)((?:\s(?:[^<>=]|=\s*"[^"]*"|=\s*'[^']*'|=(?!\s*["']))*?)?)(\/)?>/g
   let m: RegExpExecArray | null
 
   while ((m = tagRe.exec(cleaned)) !== null) {
@@ -189,6 +197,11 @@ export const auditMarkup = (html: string): ReadonlyArray<MarkupViolation> => {
       const isInteractiveParent =
         INTERACTIVE_PARENTS.has(tag) && (tag !== "a" || attrs.has("href"))
       openStack.push({ tag, interactive: isInteractiveParent })
+      const textEnd = TEXT_ONLY_END.get(tag)
+      if (textEnd !== undefined) {
+        const length = cleaned.slice(tagRe.lastIndex).search(textEnd)
+        if (length > 0) tagRe.lastIndex += length
+      }
     }
   }
 
