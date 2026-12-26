@@ -6,23 +6,23 @@ import {
   encodePresetCode,
   generateCustomPresetCss,
   generatePresetCss,
+  isPresetCode,
   listVisualPresets
 } from "./presets.js"
 import { formatAgentPrompt, parsePromptArgs, PROMPT_HELP } from "./prompt.js"
 import {
+  AccentColorSchema,
+  BaseColorSchema,
   decodePresetName,
   decodePresetSpec,
   decodeProjectUiConfig,
-  decodeThemeFormat,
   DEFAULT_UI_CONFIG,
-  encodeProjectUiConfig
+  encodeProjectUiConfig,
+  PresetNameSchema,
+  RadiusScaleSchema,
+  ThemeFormatSchema
 } from "./schema.js"
-import type {
-  PresetName,
-  PresetSpec,
-  ProjectUiConfig,
-  ThemeFormat
-} from "./schema.js"
+import type { PresetName, ProjectUiConfig, ThemeFormat } from "./schema.js"
 import { generateShadcnCss } from "./shadcn.js"
 
 export const CONFIG_FILENAME = "effect-ui.json"
@@ -149,45 +149,28 @@ export const runPreset = (
     ...config
   } = readProjectUiConfig(cwd)
   const format = options?.format ?? configFormat ?? "eui"
+  const spec = isPresetCode(presetNameOrCode)
+    ? decodePresetCode(presetNameOrCode)
+    : undefined
+  const preset = spec?.style ?? decodePresetName(presetNameOrCode)
+  const presetCode = spec && encodePresetCode(spec)
+  const css =
+    format === "shadcn"
+      ? generateShadcnCss(presetCode ?? preset)
+      : spec === undefined
+        ? generatePresetCss(preset)
+        : generateCustomPresetCss(spec)
+
   const absCss = resolve(cwd, config.cssPath)
   mkdirSync(dirname(absCss), { recursive: true })
-  if (presetNameOrCode.startsWith("v1-")) {
-    const spec: PresetSpec = decodePresetCode(presetNameOrCode)
-    const code = encodePresetCode(spec)
-    writeFileSync(
-      absCss,
-      format === "shadcn"
-        ? generateShadcnCss(code)
-        : generateCustomPresetCss(spec),
-      "utf8"
-    )
-    writeProjectUiConfig(cwd, {
-      ...config,
-      preset: spec.style,
-      presetCode: code,
-      ...formatField(format)
-    })
-    return {
-      preset: spec.style,
-      cssPath: config.cssPath,
-      presetCode: code,
-      format
-    }
-  }
-  const presetName = decodePresetName(presetNameOrCode)
-  writeFileSync(
-    absCss,
-    format === "shadcn"
-      ? generateShadcnCss(presetName)
-      : generatePresetCss(presetName),
-    "utf8"
-  )
+  writeFileSync(absCss, css, "utf8")
   writeProjectUiConfig(cwd, {
     ...config,
-    preset: presetName,
+    preset,
+    ...(presetCode === undefined ? {} : { presetCode }),
     ...formatField(format)
   })
-  return { preset: presetName, cssPath: config.cssPath, format }
+  return { preset, presetCode, cssPath: config.cssPath, format }
 }
 
 export interface CliResult {
@@ -196,50 +179,80 @@ export interface CliResult {
   readonly stderr: string
 }
 
-const getFlag = (
+const oneOf = (names: ReadonlyArray<string>): string =>
+  names.map((name) => `"${name}"`).join(" | ")
+
+/** What each flag's value may be, for the error messages. */
+const FLAG_VALUES = {
+  "--preset": oneOf(PresetNameSchema.literals),
+  "--dir": "a folder such as src/ui",
+  "--format": oneOf(ThemeFormatSchema.literals),
+  "--style": oneOf(PresetNameSchema.literals),
+  "--base": oneOf(BaseColorSchema.literals),
+  "--accent": oneOf(AccentColorSchema.literals),
+  "--radius": oneOf(RadiusScaleSchema.literals)
+} as const
+
+/**
+ * Reads the listed flags, as `--flag value` or `--flag=value`, and up to
+ * `maxPositionals` other arguments. Anything else throws a message naming it.
+ */
+const parseArgs = <F extends keyof typeof FLAG_VALUES>(
+  command: keyof typeof COMMAND_USAGE,
   args: ReadonlyArray<string>,
-  flag: string
-): string | undefined => {
-  const idx = args.indexOf(flag)
-  if (idx === -1) return undefined
-  return args[idx + 1]
+  flags: ReadonlyArray<F>,
+  maxPositionals = 0
+): {
+  readonly positionals: ReadonlyArray<string>
+  readonly values: ReadonlyMap<F, string>
+} => {
+  const usage = `Usage: effect-ui-extra ${COMMAND_USAGE[command]}`
+  const positionals: Array<string> = []
+  const values = new Map<F, string>()
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? ""
+    if (!arg.startsWith("-")) {
+      if (positionals.length === maxPositionals) {
+        throw new Error(`Unexpected argument "${arg}". ${usage}`)
+      }
+      positionals.push(arg)
+      continue
+    }
+    const eq = arg.indexOf("=")
+    const name = eq === -1 ? arg : arg.slice(0, eq)
+    const flag = flags.find((f) => f === name)
+    if (flag === undefined) {
+      throw new Error(`Unknown option "${name}". ${usage}`)
+    }
+    if (values.has(flag)) {
+      throw new Error(
+        `Duplicate ${flag} flag. Expected one ${flag} value: ${FLAG_VALUES[flag]}.`
+      )
+    }
+    const value = eq === -1 ? args[++i] : arg.slice(eq + 1)
+    if (
+      value === undefined ||
+      value.trim() === "" ||
+      (eq === -1 && value.startsWith("--"))
+    ) {
+      throw new Error(
+        `Missing value for ${flag}. Expected ${FLAG_VALUES[flag]}.`
+      )
+    }
+    values.set(flag, value)
+  }
+  return { positionals, values }
 }
 
-const getFormat = (args: ReadonlyArray<string>): ThemeFormat | undefined => {
-  let raw: string | undefined
-  let seen = false
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]
-    if (arg === "--format") {
-      if (seen) {
-        throw new Error(
-          'Duplicate --format flag. Expected one --format value: "eui" | "shadcn".'
-        )
-      }
-      seen = true
-      raw = args[i + 1]
-      i += 1
-    } else if (arg?.startsWith("--format=")) {
-      if (seen) {
-        throw new Error(
-          'Duplicate --format flag. Expected one --format value: "eui" | "shadcn".'
-        )
-      }
-      seen = true
-      raw = arg.slice("--format=".length)
-    }
-  }
-  if (!seen) return undefined
-  if (raw === undefined || raw.length === 0) {
-    throw new Error('Missing value for --format. Expected "eui" | "shadcn".')
-  }
-  if (raw !== "eui" && raw !== "shadcn") {
-    throw new Error(
-      `Invalid --format value "${raw}". Expected "eui" | "shadcn".`
-    )
-  }
-  return decodeThemeFormat(raw)
-}
+/** Keyed by flag, so that an error for a wrong value names the flag. */
+const decodeThemeFlags = Schema.decodeUnknownSync(
+  Schema.Struct({
+    "--preset": Schema.optional(PresetNameSchema),
+    "--dir": Schema.optional(Schema.String),
+    "--format": Schema.optional(ThemeFormatSchema)
+  }),
+  { onExcessProperty: "error" }
+)
 
 const COMMAND_USAGE = {
   init: "init [--preset nova|vega|maia|lyra|mira|luma|rhea|sera] [--dir src/ui] [--format eui|shadcn]",
@@ -285,11 +298,17 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
   try {
     switch (cmd) {
       case "init": {
-        const presetRaw = getFlag(rest, "--preset")
-        const preset =
-          presetRaw !== undefined ? decodePresetName(presetRaw) : undefined
-        const dir = getFlag(rest, "--dir")
-        const res = runInit(cwd, { preset, dir, format: getFormat(rest) })
+        const { values } = parseArgs("init", rest, [
+          "--preset",
+          "--dir",
+          "--format"
+        ])
+        const flags = decodeThemeFlags(Object.fromEntries(values))
+        const res = runInit(cwd, {
+          preset: flags["--preset"],
+          dir: flags["--dir"],
+          format: flags["--format"]
+        })
         return {
           exitCode: 0,
           stdout: `Initialized effect-ui-extra (${res.preset}) -> ${res.writtenFiles.join(", ")}\n`,
@@ -297,6 +316,7 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
         }
       }
       case "info": {
+        parseArgs("info", rest, [])
         const info = runInfo(cwd)
         return {
           exitCode: 0,
@@ -320,28 +340,46 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
         }
       }
       case "preset": {
-        const [sub, target] = rest
+        const [sub, ...args] = rest
         if (sub === "list" || sub === undefined) {
+          parseArgs("preset", args, [])
           const lines = listVisualPresets().map(
             (p) =>
               `${p.name.padEnd(8)} (${p.density.padEnd(11)}) ${p.description}`
           )
           return { exitCode: 0, stdout: `${lines.join("\n")}\n`, stderr: "" }
         }
-        if (sub === "apply" && target !== undefined) {
-          const res = runPreset(cwd, target, { format: getFormat(rest) })
-          return {
-            exitCode: 0,
-            stdout: `Applied preset "${res.presetCode ?? res.preset}"${res.format === "shadcn" ? " in shadcn variables" : ""} -> ${res.cssPath}\n`,
-            stderr: ""
+        if (sub === "apply") {
+          const { positionals, values } = parseArgs(
+            "preset",
+            args,
+            ["--format"],
+            1
+          )
+          const [target] = positionals
+          if (target !== undefined) {
+            const res = runPreset(cwd, target, {
+              format: decodeThemeFlags(Object.fromEntries(values))["--format"]
+            })
+            return {
+              exitCode: 0,
+              stdout: `Applied preset "${res.presetCode ?? res.preset}"${res.format === "shadcn" ? " in shadcn variables" : ""} -> ${res.cssPath}\n`,
+              stderr: ""
+            }
           }
         }
         if (sub === "encode") {
+          const { values } = parseArgs("preset", args, [
+            "--style",
+            "--base",
+            "--accent",
+            "--radius"
+          ])
           const spec = decodePresetSpec({
-            style: getFlag(rest, "--style") ?? "nova",
-            baseColor: getFlag(rest, "--base") ?? "neutral",
-            accent: getFlag(rest, "--accent") ?? "default",
-            radius: getFlag(rest, "--radius") ?? "md"
+            style: values.get("--style") ?? "nova",
+            baseColor: values.get("--base") ?? "neutral",
+            accent: values.get("--accent") ?? "default",
+            radius: values.get("--radius") ?? "md"
           })
           return {
             exitCode: 0,
@@ -349,12 +387,14 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
             stderr: ""
           }
         }
-        if (sub === "decode" && target !== undefined) {
-          const spec = decodePresetCode(target)
-          return {
-            exitCode: 0,
-            stdout: `${JSON.stringify(spec)}\n`,
-            stderr: ""
+        if (sub === "decode") {
+          const [code] = parseArgs("preset", args, [], 1).positionals
+          if (code !== undefined) {
+            return {
+              exitCode: 0,
+              stdout: `${JSON.stringify(decodePresetCode(code))}\n`,
+              stderr: ""
+            }
           }
         }
         return {

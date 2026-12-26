@@ -529,6 +529,10 @@ const tintNeutralToken = (raw: string, chroma: number, hue: number): string => {
 export const encodePresetCode = (spec: PresetSpec): string =>
   `v1-${spec.style}-${spec.baseColor}-${spec.accent}-${spec.radius}`
 
+/** Whether the text is meant as a preset code and not as a style name. `decodePresetCode` ignores case and outer spaces, so this does too. */
+export const isPresetCode = (text: string): boolean =>
+  text.trim().toLowerCase().startsWith("v1-")
+
 /** Decodes and validates a shareable preset code created by `encodePresetCode`. */
 export const decodePresetCode = (code: string): PresetSpec => {
   const parts = code.trim().toLowerCase().split("-")
@@ -659,8 +663,8 @@ ${chartDarkDecls}
     -moz-osx-font-smoothing: grayscale;
   }
 
-  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
-  p, li, blockquote, dd, figcaption { text-wrap: pretty; }
+  h1, h2, h3, h4, h5, h6 { text-wrap-style: balance; }
+  p, li, blockquote, dd, figcaption { text-wrap-style: pretty; }
   ::selection { background-color: var(--eui-accent); color: var(--eui-accent-fg); }
 
   @media (pointer: coarse) {

@@ -114,6 +114,11 @@ describe("shadcn variable adapter", () => {
     expect(
       sorted(declaredNames(css, ':root[data-color-scheme="dark"]'))
     ).toEqual(dark)
+    // preferencesScript() writes "system" until the user picks a scheme.
+    expect(css).toContain("@media (prefers-color-scheme: dark) {")
+    expect(
+      sorted(declaredNames(css, ':root[data-color-scheme="system"]'))
+    ).toEqual(dark)
     const theme = shadcnTheme("nova")
     expect(sorted(Object.keys(theme.light))).toEqual(dark)
     expect(sorted(Object.keys(theme.dark))).toEqual(dark)

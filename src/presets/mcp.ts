@@ -6,6 +6,7 @@ import { PACKAGE_VERSION } from "./version.js"
 
 export interface JsonRpcRequest {
   readonly jsonrpc?: string | undefined
+  /** Missing for a notification. */
   readonly id?: string | number | null | undefined
   readonly method: string
   readonly params?: Record<string, unknown> | undefined
@@ -89,9 +90,11 @@ const parseJsonRpcRequest = (raw: unknown): JsonRpcRequest | undefined => {
   if (typeof raw["method"] !== "string") return undefined
   const rawId = raw["id"]
   const id =
-    rawId === null || typeof rawId === "string" || typeof rawId === "number"
+    rawId === undefined ||
+    typeof rawId === "string" ||
+    typeof rawId === "number"
       ? rawId
-      : undefined
+      : null
   const rawParams = raw["params"]
   const params = isPlainRecord(rawParams) ? rawParams : undefined
   const jsonrpc =
@@ -113,11 +116,11 @@ const callTool = (name: string, args: Record<string, unknown>) => {
     case "compose_preset": {
       try {
         const spec = decodePresetSpec({
-          style: typeof args.style === "string" ? args.style : "nova",
-          baseColor:
-            typeof args.baseColor === "string" ? args.baseColor : "neutral",
-          accent: typeof args.accent === "string" ? args.accent : "default",
-          radius: typeof args.radius === "string" ? args.radius : "md"
+          style: "nova",
+          baseColor: "neutral",
+          accent: "default",
+          radius: "md",
+          ...args
         })
         const code = encodePresetCode(spec)
         return textResult({
@@ -181,11 +184,8 @@ export const handleMcpRequest = (raw: unknown): JsonRpcResponse | null => {
       error: { code: -32600, message: "Invalid Request" }
     }
   }
-  const id = req.id ?? null
-
-  if (req.method === "notifications/initialized") {
-    return null
-  }
+  const { id } = req
+  if (id === undefined) return null
 
   switch (req.method) {
     case "initialize":
@@ -212,7 +212,14 @@ export const handleMcpRequest = (raw: unknown): JsonRpcResponse | null => {
     case "tools/call": {
       const params = req.params ?? {}
       const toolName = typeof params.name === "string" ? params.name : ""
-      const toolArgs = isPlainRecord(params.arguments) ? params.arguments : {}
+      const toolArgs = params.arguments ?? {}
+      if (!isPlainRecord(toolArgs)) {
+        return {
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32602, message: "arguments must be an object" }
+        }
+      }
       return {
         jsonrpc: "2.0",
         id,
