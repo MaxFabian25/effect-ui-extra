@@ -59,6 +59,76 @@ const DateTimeHost = Html.component({
     })
 })
 
+const EmptyDateTimeMsg = UiSchema.TaggedEnum({
+  Emitted: { value: Schema.String },
+  Replaced: { value: Schema.String },
+  Relabelled: {}
+})
+/** Starts without a date and keeps every event, as a parent form would. */
+const EmptyDateTimeHost = Html.component({
+  name: "EmptyDateTimeHost",
+  props: Schema.Struct({
+    initial: Schema.String,
+    /** The parent refuses years before this one, as a form with a minimum date does. */
+    minYear: Schema.optional(Schema.Finite),
+    disabled: Schema.optional(Schema.Boolean)
+  }),
+  model: Schema.Struct({
+    value: Schema.String,
+    label: Schema.String,
+    events: Schema.Array(Schema.String)
+  }),
+  message: EmptyDateTimeMsg
+}).make({
+  init: ({ props }) => ({
+    value: props.initial,
+    label: "Appointment",
+    events: []
+  }),
+  update: {
+    Emitted: ($, { value }) =>
+      $.evolve({
+        value:
+          Number(value.slice(0, 4)) < ($.props.minYear ?? 0)
+            ? $.model.value
+            : value,
+        events: [...$.model.events, value]
+      }),
+    Replaced: ($, { value }) => $.evolve({ value }),
+    Relabelled: ($) => $.evolve({ label: "Meeting" })
+  },
+  view: (h, model) =>
+    h.div.children(
+      DateTimePicker(h, {
+        props: {
+          label: model.label,
+          value: model.value,
+          disabled: h.props.disabled
+        },
+        onEmit: {
+          ValueChanged: ({ value }) => EmptyDateTimeMsg.Emitted({ value })
+        }
+      }),
+      h.output.attr("aria-label", "Events").children(model.events.join(" ")),
+      h.button
+        .on("click", () => EmptyDateTimeMsg.Replaced({ value: "" }))
+        .children("Clear"),
+      h.button
+        .on("click", () =>
+          EmptyDateTimeMsg.Replaced({ value: "2026-05-04T16:45" })
+        )
+        .children("Load"),
+      h.button
+        .on("click", () => EmptyDateTimeMsg.Relabelled())
+        .children("Relabel")
+    )
+})
+
+const dateField = HtmlLocator.label("Appointment date")
+const hourField = HtmlLocator.role("spinbutton", { name: "Hour" })
+const minuteField = HtmlLocator.role("spinbutton", { name: "Minute" })
+const eventLog = HtmlLocator.label("Events")
+
 const ScrollHost = Html.component({
   name: "ScrollHost",
   model: Schema.Struct({}),
@@ -178,6 +248,118 @@ describe("DateTimePicker and StructuredTokens", () => {
           })
         )
       })
+    ))
+
+  it.each([
+    ["an hour out of range", "2026-11-28T25:00"],
+    ["a minute out of range", "2026-11-28T09:61"],
+    ["a second out of range", "2026-11-28T09:30:60"],
+    ["a day out of range", "2026-02-30T09:30"],
+    ["a second T", "2026-11-28T09:30Tjunk"],
+    ["a space before the T", "2026-11-28 T09:30"],
+    ["a one-digit hour", "2026-11-28T9:30"],
+    ["no time", "2026-11-28"],
+    ["nothing", ""]
+  ])("parseDateTimeString refuses a value with %s", (_, raw) => {
+    expect(parseDateTimeString(raw)).toBeUndefined()
+  })
+
+  it("parseDateTimeString accepts the last second of a day", () => {
+    expect(parseDateTimeString(" 2026-11-28T23:59:59 ")).toEqual({
+      date: "2026-11-28",
+      time: "23:59:59"
+    })
+  })
+
+  it.each(["", "2026-11-28T25:61"])(
+    "shows no date for the value %j and emits the first date with the shown time",
+    (initial) =>
+      runPlay(
+        Effect.gen(function* () {
+          yield* checkServer(EmptyDateTimeHost, { initial })
+          const play = yield* HtmlPlay.make(EmptyDateTimeHost, { initial })
+          yield* checkAccessibleNames(play)
+          yield* play.expect(dateField).toHaveValue("")
+          yield* play.expect(hourField).toHaveAttribute("aria-valuetext", "09")
+
+          yield* play.type(dateField, "2026-11-29")
+          yield* play.expect(eventLog).toHaveText("2026-11-29T09:00")
+          yield* play.expect(dateField).toHaveValue("2026-11-29")
+        }).pipe(Effect.scoped)
+      )
+  )
+
+  it("keeps a time that is set before the date and emits both once a date is chosen", () =>
+    runPlay(
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(EmptyDateTimeHost, { initial: "" })
+        yield* play.keydown(hourField, "ArrowUp")
+        yield* play.keydown(hourField, "ArrowUp")
+        yield* play.keydown(minuteField, "4")
+        yield* play.keydown(minuteField, "5")
+        yield* play.expect(hourField).toHaveAttribute("aria-valuetext", "11")
+        yield* play.expect(minuteField).toHaveAttribute("aria-valuetext", "45")
+        yield* play.expect(dateField).toHaveValue("")
+        yield* play.expect(eventLog).toHaveText("")
+
+        yield* play.click(HtmlLocator.role("button", { name: "Relabel" }))
+        yield* play.expect(hourField).toHaveAttribute("aria-valuetext", "11")
+
+        yield* play.type(HtmlLocator.label("Meeting date"), "2026-11-29")
+        yield* play.expect(eventLog).toHaveText("2026-11-29T11:45")
+      }).pipe(Effect.scoped)
+    ))
+
+  it("keeps the time while the parent refuses the years that typing passes through", () =>
+    runPlay(
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(EmptyDateTimeHost, {
+          initial: "",
+          minYear: 2000
+        })
+        yield* play.keydown(hourField, "End")
+        yield* play.type(dateField, "0002-11-29")
+        yield* play.expect(hourField).toHaveAttribute("aria-valuetext", "23")
+        yield* play.type(dateField, "2026-11-29")
+        yield* play
+          .expect(eventLog)
+          .toHaveText("0002-11-29T23:00 2026-11-29T23:00")
+      }).pipe(Effect.scoped)
+    ))
+
+  it("drops the kept time when the parent loads or clears the value", () =>
+    runPlay(
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(EmptyDateTimeHost, { initial: "" })
+        yield* play.keydown(hourField, "End")
+        yield* play.click(HtmlLocator.role("button", { name: "Load" }))
+        yield* play.expect(dateField).toHaveValue("2026-05-04")
+        yield* play.expect(hourField).toHaveAttribute("aria-valuetext", "16")
+        yield* play.click(HtmlLocator.role("button", { name: "Clear" }))
+        yield* play.expect(dateField).toHaveValue("")
+        yield* play.expect(hourField).toHaveAttribute("aria-valuetext", "09")
+        yield* play.expect(eventLog).toHaveText("")
+      }).pipe(Effect.scoped)
+    ))
+
+  it("ignores a cleared date and every change while disabled", () =>
+    runPlay(
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(EmptyDateTimeHost, {
+          initial: "2026-11-28T09:30"
+        })
+        yield* play.type(dateField, "")
+        yield* play.expect(eventLog).toHaveText("")
+
+        const off = yield* HtmlPlay.make(EmptyDateTimeHost, {
+          initial: "",
+          disabled: true
+        })
+        yield* off.keydown(hourField, "ArrowUp")
+        yield* off.expectIgnored()
+        yield* off.expect(hourField).toHaveAttribute("aria-valuetext", "09")
+        yield* off.expect(eventLog).toHaveText("")
+      }).pipe(Effect.scoped)
     ))
 
   it("tracks pending/unresolved structured tokens and serializes prompt prefixes", () => {

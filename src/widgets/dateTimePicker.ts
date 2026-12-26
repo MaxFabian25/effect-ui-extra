@@ -2,7 +2,7 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { firstDayOfWeek, parsePlainDate } from "../direct/dateLocale.js"
-import { TimeInput } from "./timeInput.js"
+import { parseTimeString, TimeInput } from "./timeInput.js"
 
 export interface ParsedDateTime {
   readonly date: string
@@ -13,18 +13,25 @@ export interface ParsedDateTime {
 export const parseDateTimeString = (
   raw: string
 ): ParsedDateTime | undefined => {
-  const [datePart, timePart] = raw.trim().split("T")
-  if (datePart === undefined || timePart === undefined) return undefined
-  if (parsePlainDate(datePart) === undefined) return undefined
-  if (!/^\d{2}:\d{2}(:\d{2})?$/.test(timePart)) return undefined
-  return { date: datePart, time: timePart }
+  const [, date, time] =
+    /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}(?::\d{2})?)$/.exec(raw.trim()) ?? []
+  if (date === undefined || time === undefined) return undefined
+  if (parsePlainDate(date) === undefined) return undefined
+  if (parseTimeString(time) === undefined) return undefined
+  return { date, time }
 }
 
 export const formatDateTimeString = (date: string, time: string): string =>
   `${date}T${time}`
 
+const DEFAULT_TIME = "09:00"
+
+const shownParts = (value: string, pendingTime: string): ParsedDateTime =>
+  parseDateTimeString(value) ?? { date: "", time: pendingTime }
+
 export const DateTimePickerProps = Schema.Struct({
   label: Schema.String,
+  /** `YYYY-MM-DDTHH:mm[:ss]`. Any other value, such as `""`, shows an empty date. */
   value: Schema.String,
   locale: Schema.optional(Schema.String),
   hourCycle: Schema.optional(Schema.Literals([12, 24])),
@@ -41,54 +48,57 @@ export type DateTimePickerEvents = typeof DateTimePickerEvents.Type
 
 const DateTimePickerMsg = UiSchema.TaggedEnum({
   DateChanged: { date: Schema.String },
-  TimeChanged: { time: Schema.String }
+  TimeChanged: { time: Schema.String },
+  ValueReplaced: {}
 })
 
 /**
  * Combines a native date input and `TimeInput` spinbuttons into one local
- * datetime value, with locale-specific week-start metadata.
+ * datetime value, with locale-specific week-start metadata. While no date is
+ * chosen, the picker keeps a changed time itself and emits nothing. Choosing a
+ * date then emits it with the time that the picker shows, 09:00 by default.
  */
 export const DateTimePicker = Html.component({
   name: "DateTimePicker",
   props: DateTimePickerProps,
-  model: Schema.Struct({}),
+  model: Schema.Struct({
+    /** The time to show and emit while `value` holds none. */
+    pendingTime: Schema.String
+  }),
   message: DateTimePickerMsg,
   events: DateTimePickerEvents
 }).make({
-  init: () => ({}),
+  init: () => ({ pendingTime: DEFAULT_TIME }),
+  onPropsChange: (props, previous) =>
+    props.value === previous.value
+      ? undefined
+      : DateTimePickerMsg.ValueReplaced(),
   update: {
     DateChanged: ($, { date }) => {
       if ($.props.disabled) return $.model
-      const parsed = parseDateTimeString($.props.value) ?? {
-        date: "2026-01-01",
-        time: "09:00"
-      }
       if (parsePlainDate(date) === undefined) return $.model
+      const { time } = shownParts($.props.value, $.model.pendingTime)
       return $.emit(
         DateTimePickerEvents.ValueChanged({
-          value: formatDateTimeString(date, parsed.time)
+          value: formatDateTimeString(date, time)
         })
       )
     },
     TimeChanged: ($, { time }) => {
       if ($.props.disabled) return $.model
-      const parsed = parseDateTimeString($.props.value) ?? {
-        date: "2026-01-01",
-        time: "09:00"
-      }
+      const { date } = shownParts($.props.value, $.model.pendingTime)
+      if (date === "") return $.evolve({ pendingTime: time })
       return $.emit(
         DateTimePickerEvents.ValueChanged({
-          value: formatDateTimeString(parsed.date, time)
+          value: formatDateTimeString(date, time)
         })
       )
-    }
+    },
+    ValueReplaced: ($) => $.evolve({ pendingTime: DEFAULT_TIME })
   },
-  view: (h) => {
+  view: (h, model) => {
     const p = h.props
-    const parsed = parseDateTimeString(p.value) ?? {
-      date: "2026-01-01",
-      time: "09:00"
-    }
+    const shown = shownParts(p.value, model.pendingTime)
     const prefix = p.idPrefix ?? "datetime"
     const weekStart = firstDayOfWeek(p.locale ?? "en-US")
 
@@ -107,14 +117,14 @@ export const DateTimePicker = Html.component({
             "aria-label": `${p.label} date`,
             ...(p.disabled ? { disabled: "" } : {})
           })
-          .value(parsed.date)
+          .value(shown.date)
           .on("input", ({ value }) =>
             DateTimePickerMsg.DateChanged({ date: value })
           ),
         TimeInput(h, {
           props: {
             label: `${p.label} time`,
-            value: parsed.time,
+            value: shown.time,
             hourCycle: p.hourCycle,
             granularity: p.granularity,
             disabled: p.disabled,
