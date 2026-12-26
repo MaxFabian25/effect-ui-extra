@@ -30,7 +30,8 @@ const findNode = (
 
 /**
  * Computes tri-state (`true`, `false`, or `"mixed"`) check states for every
- * node in `nodes` given the set of checked leaf values.
+ * node in `nodes` given the set of checked leaf values. A child that is disabled
+ * or has only disabled leaves doesn't count toward its parent.
  */
 export const computeTreeCheckStates = (
   nodes: ReadonlyArray<TreeNode>,
@@ -38,27 +39,20 @@ export const computeTreeCheckStates = (
 ): ReadonlyMap<string, TreeCheckState> => {
   const states = new Map<string, TreeCheckState>()
 
-  const visit = (node: TreeNode): TreeCheckState => {
-    if (node.children === undefined || node.children.length === 0) {
-      const s = checkedLeaves.has(node.value)
-      states.set(node.value, s)
-      return s
-    }
-    const enabledChildren = node.children.filter((c) => !c.disabled)
-    const childStates = enabledChildren.map((c) => visit(c))
-    for (const disabledChild of node.children.filter((c) => c.disabled)) {
-      visit(disabledChild)
-    }
-    if (childStates.length === 0) {
-      const s = checkedLeaves.has(node.value)
-      states.set(node.value, s)
-      return s
-    }
-    const allTrue = childStates.every((s) => s === true)
-    const allFalse = childStates.every((s) => s === false)
-    const state: TreeCheckState = allTrue ? true : allFalse ? false : "mixed"
+  /** Returns `undefined` for a node that doesn't count toward its parent. */
+  const visit = (node: TreeNode): TreeCheckState | undefined => {
+    const children = node.children ?? []
+    const childStates = children.map(visit).filter((s) => s !== undefined)
+    const first = childStates[0]
+    const state =
+      first === undefined
+        ? checkedLeaves.has(node.value)
+        : childStates.every((s) => s === first)
+          ? first
+          : "mixed"
     states.set(node.value, state)
-    return state
+    const isEmptyBranch = children.length > 0 && first === undefined
+    return node.disabled || isEmptyBranch ? undefined : state
   }
 
   for (const root of nodes) visit(root)

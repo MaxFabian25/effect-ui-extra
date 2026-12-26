@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { UiSchema } from "effect/ui"
+import { GlobalWindow } from "happy-dom"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
@@ -15,8 +18,12 @@ import { checkServer } from "../../src/page/index.js"
 import {
   ColorPicker,
   Command,
+  computeTreeCheckStates,
+  detectTrigger,
+  fuzzyMatch,
   InlineEdit,
   TokenInput,
+  toggleTreeNodeCheck,
   TriggerMenu,
   formatTimeString,
   initialInputHistoryState,
@@ -29,6 +36,11 @@ import {
   syncInputHistory,
   TimeInput
 } from "../../src/widgets/index.js"
+
+const stylesheet = readFileSync(
+  resolve(import.meta.dirname, "../../styles/effect-ui.css"),
+  "utf8"
+)
 
 const playLayer = Layer.mergeAll(
   TestHost.layer(),
@@ -139,6 +151,21 @@ describe("InputHistory and inputHints", () => {
     expect(backToDraft.state.cursor).toBeNull()
   })
 
+  it.each([
+    ["an entry is appended", 2, ["ls", "pwd", "ls", "new"], 2],
+    ["the oldest entry is dropped", 2, ["pwd", "ls", "new"], 1],
+    ["older entries are loaded", 1, ["old", "older", "pwd"], 2],
+    ["the entry is gone", 1, ["ls", "ls"], null]
+  ])(
+    "keeps the recalled copy of a repeated prompt when %s",
+    (_, cursor, next, expected) => {
+      const state = { cursor, savedDraft: "draft" }
+      expect(syncInputHistory(state, ["ls", "pwd", "ls"], next).cursor).toBe(
+        expected
+      )
+    }
+  )
+
   it("maps semantic field kinds to mobile keyboard and autofill attributes", () => {
     expect(inputHints("one-time-code")).toEqual({
       type: "text",
@@ -195,6 +222,27 @@ describe("Rating", () => {
         )
       })
     ))
+
+  it.each([
+    { page: "ltr", rating: undefined, mirrored: false },
+    { page: "rtl", rating: undefined, mirrored: true },
+    { page: "ltr", rating: "rtl", mirrored: true },
+    { page: "rtl", rating: "ltr", mirrored: false }
+  ])(
+    "mirrors half stars: page $page, rating $rating",
+    ({ mirrored, page, rating }) => {
+      const selector = stylesheet
+        .split("\n")
+        .find((line) => line.includes("scaleX(-1)"))
+        ?.split("{")[0]
+      const { document } = new GlobalWindow()
+      const dir = rating === undefined ? "" : `dir="${rating}"`
+      document.body.innerHTML = `<div dir="${page}"><div data-rating ${dir}><button data-half="start"><svg></svg></button></div></div>`
+      expect(document.querySelector("svg")?.matches(selector ?? "")).toBe(
+        mirrored
+      )
+    }
+  )
 })
 
 const ColorHostMsg = UiSchema.TaggedEnum({ Set: { value: Schema.String } })
@@ -259,6 +307,135 @@ describe("ColorPicker (dogfooding effect-ui-theme)", () => {
         )
       })
     ))
+
+  it("keeps a hue between 359 and 360 inside the slider's range", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(ColorPicker, {
+            label: "Brand color",
+            value: "oklch(0.6 0.2 359.6)"
+          })
+          const hue = HtmlLocator.role("slider", { name: "Brand color Hue" })
+          yield* play.expect(hue).toHaveAttribute("aria-valuemax", "359")
+          yield* play.expect(hue).toHaveAttribute("aria-valuenow", "359")
+          yield* play.expect(hue).toHaveValue("359")
+        })
+      )
+    ))
+})
+
+describe("Command", () => {
+  it("shows an ungrouped item whose value looks like a group's key", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Command, {
+            open: true,
+            label: "Commands",
+            items: [
+              { value: "group-Git", label: "Group settings" },
+              { value: "push", label: "Push", group: "Git" }
+            ]
+          })
+          yield* play.expect(HtmlLocator.role("option")).toHaveCount(2)
+        })
+      )
+    ))
+})
+
+describe("fuzzyMatch", () => {
+  it.each([
+    ["ΟΔΟΣ", "ΟΔΟΣ", [{ start: 0, end: 4 }]],
+    ["οδος", "ΟΔΟΣ", [{ start: 0, end: 4 }]],
+    ["οδοσ", "η οδος", [{ start: 2, end: 6 }]],
+    ["𐐀", "𐐀", [{ start: 0, end: 2 }]],
+    [
+      "🚀d",
+      "🚀 Ship deploy",
+      [
+        { start: 0, end: 2 },
+        { start: 8, end: 9 }
+      ]
+    ]
+  ])("finds %s in %s", (query, candidate, ranges) => {
+    expect(fuzzyMatch(query, candidate)?.ranges).toEqual(ranges)
+  })
+})
+
+describe("TriggerMenu", () => {
+  it.each([
+    ["@src/app", { trigger: "@", query: "src/app", rangeStart: 0 }],
+    ["see /docs/#top", { trigger: "/", query: "docs/#top", rangeStart: 4 }],
+    ["a@b.com", undefined],
+    ["see https://a.com", undefined]
+  ])("reads the trigger at the start of the word in %s", (text, expected) => {
+    expect(detectTrigger(text, text.length)).toEqual(
+      expected && { ...expected, rangeEnd: text.length }
+    )
+  })
+
+  it("stays closed after Escape until the text before the caret changes", () =>
+    runPlay(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const props = {
+            label: "Message",
+            text: "@a",
+            caret: 2,
+            suggestions: [{ value: "alice", label: "Alice" }]
+          }
+          const play = yield* HtmlPlay.make(TriggerMenu, props)
+          const option = HtmlLocator.role("option")
+          yield* play.expect(option).toHaveCount(1)
+          yield* play.keydown(
+            HtmlLocator.role("combobox", { name: "Message" }),
+            "Escape"
+          )
+          yield* play.expect(option).toHaveCount(0)
+
+          play.root.setProps({ ...props, text: "@a, hi" })
+          yield* play.expect(option).toHaveCount(0)
+
+          play.root.setProps({ ...props, text: "/a" })
+          yield* play.expect(option).toHaveCount(1)
+        })
+      )
+    ))
+})
+
+describe("TreeChecked with disabled nodes", () => {
+  it.each([
+    ["disabled leaves", [{ value: "x", label: "x", disabled: true }]],
+    [
+      "a nested branch of disabled leaves",
+      [
+        {
+          value: "inner",
+          label: "inner",
+          children: [{ value: "x", label: "x", disabled: true }]
+        }
+      ]
+    ]
+  ])("checks and unchecks a parent beside a branch of %s", (_, children) => {
+    const tree = [
+      {
+        value: "root",
+        label: "root",
+        children: [
+          { value: "a", label: "a" },
+          { value: "grp", label: "grp", children }
+        ]
+      }
+    ]
+    const checked = toggleTreeNodeCheck(tree, new Set(), "root")
+    expect([...checked]).toEqual(["a"])
+    const states = computeTreeCheckStates(tree, checked)
+    expect(states.get("root")).toBe(true)
+    expect(states.get("grp")).toBe(false)
+    expect(states.get("x")).toBe(false)
+    expect([...toggleTreeNodeCheck(tree, checked, "root")]).toEqual([])
+  })
 })
 
 describe("IME-safe Enter handling across text-input widgets", () => {

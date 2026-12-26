@@ -135,7 +135,7 @@ export const Command = Html.component({
     const renderOption = (m: (typeof matches)[number]) => {
       const isHighlighted = !m.item.disabled && active === m.item.value
       return h.div
-        .key(m.item.value)
+        .key(`opt-${m.item.value}`)
         .attrs({
           id: `${prefix}-opt-${safeIdToken(m.item.value)}`,
           role: "option",

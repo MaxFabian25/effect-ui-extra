@@ -77,7 +77,9 @@ export const recallHistoryNext = <T = string>(
 
 /**
  * Keeps recall anchored to the same entry when new messages arrive in `entries`
- * (using `getKey`), or resets cleanly if the entry is no longer present.
+ * (using `getKey`), or resets cleanly if the entry is no longer present. Of
+ * several entries with the same key, it takes the nearest one at or before the
+ * cursor, because a capped history moves entries toward the start.
  */
 export const syncInputHistory = <T = string>(
   state: InputHistoryState<T>,
@@ -89,7 +91,9 @@ export const syncInputHistory = <T = string>(
   const prevItem = previousEntries[state.cursor]
   if (prevItem === undefined) return initialInputHistoryState<T>()
   const prevKey = getKey(prevItem)
-  const nextIdx = nextEntries.findIndex((e) => getKey(e) === prevKey)
+  const nextKeys = nextEntries.map((e) => getKey(e))
+  const before = nextKeys.lastIndexOf(prevKey, state.cursor)
+  const nextIdx = before === -1 ? nextKeys.indexOf(prevKey) : before
   return nextIdx === -1
     ? initialInputHistoryState<T>()
     : { ...state, cursor: nextIdx }

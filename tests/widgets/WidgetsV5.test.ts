@@ -206,4 +206,27 @@ describe("DateTimePicker and StructuredTokens", () => {
       "[file:src/app.ts] Review this"
     )
   })
+
+  it.each([
+    ["the id of one and the value of another", "b", "x", ["m:m", "b:x"]],
+    ["the id of one", "b", "z", ["a:x", "m:m", "b:z"]],
+    ["the value of one", "c", "x", ["c:x", "m:m", "b:y"]],
+    ["neither", "c", "z", ["a:x", "m:m", "b:y", "c:z"]]
+  ])("upserts a token that shares %s", (_, id, value, expected) => {
+    const token = (id: string, value: string) => ({
+      id,
+      type: "file",
+      value,
+      label: value
+    })
+    const start = [token("a", "x"), token("m", "m"), token("b", "y")].reduce(
+      upsertStructuredToken,
+      []
+    )
+    expect(
+      upsertStructuredToken(start, token(id, value)).map(
+        (t) => `${t.id}:${t.value}`
+      )
+    ).toEqual(expected)
+  })
 })

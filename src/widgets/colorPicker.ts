@@ -133,7 +133,7 @@ export const ColorPicker = Html.component({
       max: number,
       step: number
     ) => {
-      const rounded = Math.round(value * 1000) / 1000
+      const rounded = Math.min(max, Math.round(value * 1000) / 1000)
       const id = `${prefix}-${channel}`
       return h.label
         .key(channel)
