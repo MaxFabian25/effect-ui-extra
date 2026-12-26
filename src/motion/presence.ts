@@ -42,13 +42,7 @@ export const reducePresence = (
           ev.reducedMotion === true && ev.reducedMotionMode !== "fade"
         if (ev.open) {
           if (state.phase === "open") return state
-          if (skipPhases) {
-            return {
-              phase: "open" as const,
-              mounted: true,
-              dataState: "open" as const
-            }
-          }
+          if (skipPhases) return initialPresenceState(true)
           return {
             phase: "entering" as const,
             mounted: true,
@@ -56,13 +50,7 @@ export const reducePresence = (
           }
         }
         if (state.phase === "unmounted") return state
-        if (skipPhases) {
-          return {
-            phase: "unmounted" as const,
-            mounted: false,
-            dataState: "closed" as const
-          }
-        }
+        if (skipPhases) return initialPresenceState(false)
         return {
           phase: "exiting" as const,
           mounted: true,
@@ -70,20 +58,8 @@ export const reducePresence = (
         }
       },
       EnterFrame: () =>
-        state.phase === "entering"
-          ? {
-              phase: "open" as const,
-              mounted: true,
-              dataState: "open" as const
-            }
-          : state,
+        state.phase === "entering" ? initialPresenceState(true) : state,
       AnimationEnd: () =>
-        state.phase === "exiting"
-          ? {
-              phase: "unmounted" as const,
-              mounted: false,
-              dataState: "closed" as const
-            }
-          : state
+        state.phase === "exiting" ? initialPresenceState(false) : state
     })
   )

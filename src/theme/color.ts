@@ -59,17 +59,13 @@ export const oklchToLinearSrgb = (
   }
 }
 
-export const isInSrgbGamut = (color: OklchColor, eps = 1e-4): boolean => {
-  const { b, g, r } = oklchToLinearSrgb(color)
-  return (
-    r >= -eps &&
-    r <= 1 + eps &&
-    g >= -eps &&
-    g <= 1 + eps &&
-    b >= -eps &&
-    b <= 1 + eps
-  )
-}
+const inUnitRange = (
+  { b, g, r }: { readonly r: number; readonly g: number; readonly b: number },
+  eps: number
+): boolean => [r, g, b].every((v) => v >= -eps && v <= 1 + eps)
+
+export const isInSrgbGamut = (color: OklchColor, eps = 1e-4): boolean =>
+  inUnitRange(oklchToLinearSrgb(color), eps)
 
 /**
  * Converts OKLCH to unbounded linear Display-P3.
@@ -85,17 +81,8 @@ export const oklchToLinearP3 = (
   }
 }
 
-export const isInP3Gamut = (color: OklchColor, eps = 1e-4): boolean => {
-  const { b, g, r } = oklchToLinearP3(color)
-  return (
-    r >= -eps &&
-    r <= 1 + eps &&
-    g >= -eps &&
-    g <= 1 + eps &&
-    b >= -eps &&
-    b <= 1 + eps
-  )
-}
+export const isInP3Gamut = (color: OklchColor, eps = 1e-4): boolean =>
+  inUnitRange(oklchToLinearP3(color), eps)
 
 /**
  * Binary-search chroma gamut mapping preserving exact lightness `l` and hue

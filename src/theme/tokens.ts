@@ -1,3 +1,4 @@
+import * as Struct from "effect/Struct"
 import type { ContrastPair } from "./contrast.js"
 
 export interface ThemeTokens {
@@ -180,48 +181,30 @@ export const themeContrastPairs = (
   }
 ]
 
+const THEME_TOKEN_KEYS = Struct.keys(TOKEN_CSS_NAMES)
+
 /**
  * Generates an `@layer effect-ui` CSS token block with concrete light/dark
  * fallbacks for browsers without `light-dark()` plus progressive enhancement
  * via `@supports (color: light-dark(white, black))` and `[data-color-scheme]`
- * overrides compatible with `effect-ui-page`.
+ * overrides compatible with `effect-ui-extra/page`.
  */
-const THEME_TOKEN_KEYS: ReadonlyArray<keyof ThemeTokens> = [
-  "background",
-  "surface",
-  "muted",
-  "foreground",
-  "mutedForeground",
-  "border",
-  "inputBorder",
-  "primary",
-  "primaryForeground",
-  "accent",
-  "accentForeground",
-  "destructive",
-  "destructiveForeground",
-  "ring"
-]
-
 export const generateThemeCss = (
   light: ThemeTokens = DEFAULT_LIGHT_TOKENS,
   dark: ThemeTokens = DEFAULT_DARK_TOKENS,
   options: { readonly layer?: string } = {}
 ): string => {
   const layer = options.layer ?? "effect-ui"
-  const keys = THEME_TOKEN_KEYS
-  const lightDecls = keys
-    .map((key) => `    ${TOKEN_CSS_NAMES[key]}: ${light[key]};`)
-    .join("\n")
-  const darkDecls = keys
-    .map((key) => `    ${TOKEN_CSS_NAMES[key]}: ${dark[key]};`)
-    .join("\n")
-  const lightDarkDecls = keys
-    .map(
-      (key) =>
-        `      ${TOKEN_CSS_NAMES[key]}: light-dark(${light[key]}, ${dark[key]});`
-    )
-    .join("\n")
+  const lightDecls = THEME_TOKEN_KEYS.map(
+    (key) => `    ${TOKEN_CSS_NAMES[key]}: ${light[key]};`
+  ).join("\n")
+  const darkDecls = THEME_TOKEN_KEYS.map(
+    (key) => `    ${TOKEN_CSS_NAMES[key]}: ${dark[key]};`
+  ).join("\n")
+  const lightDarkDecls = THEME_TOKEN_KEYS.map(
+    (key) =>
+      `      ${TOKEN_CSS_NAMES[key]}: light-dark(${light[key]}, ${dark[key]});`
+  ).join("\n")
 
   return `@layer ${layer} {
   :root {

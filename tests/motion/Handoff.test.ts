@@ -71,9 +71,11 @@ describe("Scroll-to-drag handoff", () => {
     expect(t.state.dragOffsetPx).toBe(-20)
     expect(t.preventDefault).toBe(true)
 
-    // PointerCancel resets drag state cleanly
-    t = reduceScrollHandoff(t.state, Ev.PointerCancel())
-    expect(t.state).toEqual({ mode: "idle", dragOffsetPx: 0 })
-    expect(t.preventDefault).toBe(false)
+    for (const ev of [Ev.PointerDown(), Ev.PointerUp(), Ev.PointerCancel()]) {
+      expect(reduceScrollHandoff(t.state, ev)).toEqual({
+        state: { mode: "idle", dragOffsetPx: 0 },
+        preventDefault: false
+      })
+    }
   })
 })
