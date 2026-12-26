@@ -63,11 +63,7 @@ export const makeMemoryStorage = (
         yield* PubSub.publish(pubsub, { key, value: undefined })
       })
     const simulateExternalChange = (key: string, value: string | undefined) =>
-      Effect.gen(function* () {
-        if (value === undefined) store.delete(key)
-        else store.set(key, value)
-        yield* PubSub.publish(pubsub, { key, value })
-      })
+      value === undefined ? remove(key) : set(key, value)
 
     return {
       kind,
@@ -466,8 +462,6 @@ export const colorSchemeFromHeaders = (
           raw = v
         } else if (Array.isArray(v) && typeof v[0] === "string") {
           raw = v[0]
-        } else {
-          raw = undefined
         }
         break
       }
@@ -498,6 +492,9 @@ const escapeAttr = (value: string): string =>
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
 
+export const nonceAttribute = (nonce: string | undefined): string =>
+  nonce !== undefined && nonce.length > 0 ? ` nonce="${escapeAttr(nonce)}"` : ""
+
 /**
  * Generates the raw JavaScript body that synchronously restores saved
  * preferences onto `<html>` before first paint, eliminating theme/density FOUC.
@@ -522,10 +519,5 @@ export const preferencesScriptBody = (
 export const preferencesScript = (
   specs: ReadonlyArray<PreferenceSpec<string>>,
   options?: { readonly nonce?: string | undefined }
-): string => {
-  const nonceAttr =
-    options?.nonce !== undefined && options.nonce.length > 0
-      ? ` nonce="${escapeAttr(options.nonce)}"`
-      : ""
-  return `<script${nonceAttr}>${preferencesScriptBody(specs)}</script>`
-}
+): string =>
+  `<script${nonceAttribute(options?.nonce)}>${preferencesScriptBody(specs)}</script>`

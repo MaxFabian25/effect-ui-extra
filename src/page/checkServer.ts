@@ -195,23 +195,23 @@ export const auditServer = <
             return origDateNow()
           }
         })
-        patch(globalThis, "Date", {
-          writable: true,
-          value: new Proxy(Date, {
-            construct(target, args, newTarget) {
-              if (args.length === 0) {
-                record({
-                  kind: "clock",
-                  symbol: "new Date",
-                  message:
-                    "Component called new Date() without arguments during SSR; read time from Effect Clock or props so SSR and hydration match."
-                })
-              }
-              // oxlint-disable-next-line typescript/no-unsafe-return -- Reflect.construct returns any; Date always makes an object
-              return Reflect.construct(target, args, newTarget)
+        const value = new Proxy(Date, {
+          construct(target, args, newTarget) {
+            if (args.length === 0) {
+              record({
+                kind: "clock",
+                symbol: "new Date",
+                message:
+                  "Component called new Date() without arguments during SSR; read time from Effect Clock or props so SSR and hydration match."
+              })
             }
-          })
+            // oxlint-disable-next-line typescript/no-unsafe-return -- Reflect.construct returns any; Date always makes an object
+            return Reflect.construct(target, args, newTarget)
+          }
         })
+        // Keeps `date.constructor === Date` true for the component.
+        patch(Date.prototype, "constructor", { writable: true, value })
+        patch(globalThis, "Date", { writable: true, value })
       }
 
       if (forbidRandom) {
@@ -284,15 +284,8 @@ export const auditServer = <
                 message: `Component failed in ${failure.in} during SSR: ${describeDefect(Cause.squash(failure.cause))}`
               })
             }
-            const serialized = HtmlServer.serializeState(rendered.state)
-            if (/<\/script/i.test(serialized)) {
-              record({
-                kind: "serialization",
-                symbol: "serializeState",
-                message:
-                  "Serialized SSR state contains an unescaped </script> sequence."
-              })
-            }
+            // Throws for state that JSON can't hold, such as a BigInt.
+            HtmlServer.serializeState(rendered.state)
           }
 
           return {

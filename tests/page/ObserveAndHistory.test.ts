@@ -384,6 +384,38 @@ describe("PageObserver and PageHistory (coalesced Undo/Redo, redaction, and undo
     }).pipe(Effect.provide(makeLayer()))
   )
 
+  it.effect("undoAgent tells two keys of one ref apart", () =>
+    Effect.gen(function* () {
+      const observer = yield* PageObserver
+      const history = yield* PageHistory
+      const box: Record<string, unknown> = { width: 2, height: 2 }
+      yield* observer.registerTarget("box", (key, value) =>
+        Effect.sync(() => {
+          box[key] = value
+          return true
+        })
+      )
+      const edit = { ref: "box", label: "Box", reason: "edit", value: 2 }
+      yield* observer.commit({
+        ...edit,
+        key: "width",
+        previous: 1,
+        source: "agent"
+      })
+      yield* observer.commit({
+        ...edit,
+        key: "height",
+        previous: 0,
+        source: "keyboard"
+      })
+
+      yield* history.undoAgent
+      expect(box).toEqual({ width: 1, height: 2 })
+      yield* history.undo
+      expect(box).toEqual({ width: 1, height: 0 })
+    }).pipe(Effect.provide(makeLayer()))
+  )
+
   it.effect("undoAgent also corrects an undone edit of the same field", () =>
     Effect.gen(function* () {
       const { edit, history, state } = yield* makeFields({ name: "X" })

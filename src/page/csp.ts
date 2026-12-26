@@ -2,7 +2,7 @@ import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
-import { preferencesScript } from "./preferences.js"
+import { nonceAttribute, preferencesScript } from "./preferences.js"
 import type { PreferenceSpec } from "./preferences.js"
 
 export interface CspConfig {
@@ -27,13 +27,6 @@ export class CspContext extends Context.Service<CspContext, CspConfig>()(
 export const cspLayer = (config: CspConfig): Layer.Layer<CspContext> =>
   Layer.succeed(CspContext, config)
 
-const escapeAttr = (value: string): string =>
-  value
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-
 const CLOSING_TAG = {
   script: /<\/(?=script)/gi,
   style: /<\/(?=style)/gi
@@ -43,9 +36,6 @@ const escapeInlineTagBody = (
   body: string,
   tagName: "script" | "style"
 ): string => body.replace(CLOSING_TAG[tagName], "<\\/")
-
-const nonceAttribute = (nonce: string | undefined): string =>
-  nonce !== undefined && nonce.length > 0 ? ` nonce="${escapeAttr(nonce)}"` : ""
 
 /**
  * Reads the active `CspConfig` from Effect context if provided, otherwise
