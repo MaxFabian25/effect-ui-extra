@@ -1,11 +1,16 @@
 import { createInterface } from "node:readline"
-import * as Schema from "effect/Schema"
 import { encodePresetCode, listVisualPresets } from "./presets.js"
-import { decodePresetSpec } from "./schema.js"
+import {
+  AccentColorSchema,
+  BaseColorSchema,
+  decodeJsonUnknown,
+  decodePresetSpec,
+  PresetNameSchema,
+  RadiusScaleSchema
+} from "./schema.js"
 import { PACKAGE_VERSION } from "./version.js"
 
 export interface JsonRpcRequest {
-  readonly jsonrpc?: string | undefined
   /** Missing for a notification. */
   readonly id?: string | number | null | undefined
   readonly method: string
@@ -49,21 +54,13 @@ export const MCP_TOOL_DEFINITIONS: ReadonlyArray<McpToolDefinition> = [
     inputSchema: {
       type: "object",
       properties: {
-        style: {
-          type: "string",
-          enum: ["vega", "nova", "maia", "lyra", "mira", "luma", "rhea", "sera"]
-        },
-        baseColor: {
-          type: "string",
-          enum: ["neutral", "slate", "zinc", "stone", "gray"]
-        },
-        accent: {
-          type: "string",
-          enum: ["default", "blue", "emerald", "amber", "rose", "violet"]
-        },
-        radius: { type: "string", enum: ["none", "sm", "md", "lg", "full"] }
+        style: { type: "string", enum: PresetNameSchema.literals },
+        baseColor: { type: "string", enum: BaseColorSchema.literals },
+        accent: { type: "string", enum: AccentColorSchema.literals },
+        radius: { type: "string", enum: RadiusScaleSchema.literals }
       },
-      required: ["style"]
+      required: ["style"],
+      additionalProperties: false
     }
   },
   {
@@ -97,9 +94,7 @@ const parseJsonRpcRequest = (raw: unknown): JsonRpcRequest | undefined => {
       : null
   const rawParams = raw["params"]
   const params = isPlainRecord(rawParams) ? rawParams : undefined
-  const jsonrpc =
-    typeof raw["jsonrpc"] === "string" ? raw["jsonrpc"] : undefined
-  return { jsonrpc, id, method: raw["method"], params }
+  return { id, method: raw["method"], params }
 }
 
 const callTool = (name: string, args: Record<string, unknown>) => {
@@ -234,11 +229,6 @@ export const handleMcpRequest = (raw: unknown): JsonRpcResponse | null => {
       }
   }
 }
-
-const decodeJsonUnknown = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Unknown),
-  { onExcessProperty: "error" }
-)
 
 /** Parses one JSON-RPC line and serializes the response line (or `null` for notifications). */
 export const handleMcpLine = (line: string): string | null => {

@@ -13,6 +13,7 @@ import { formatAgentPrompt, parsePromptArgs, PROMPT_HELP } from "./prompt.js"
 import {
   AccentColorSchema,
   BaseColorSchema,
+  decodeJsonUnknown,
   decodePresetName,
   decodePresetSpec,
   decodeProjectUiConfig,
@@ -36,11 +37,6 @@ const LEGACY_CONFIG_KEYS: ReadonlySet<string> = new Set([
   "installed",
   "registries"
 ])
-
-const decodeJsonUnknown = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Unknown),
-  { onExcessProperty: "error" }
-)
 
 export const readProjectUiConfig = (cwd: string): ProjectUiConfig => {
   const configPath = resolve(cwd, CONFIG_FILENAME)
@@ -68,8 +64,6 @@ export const writeProjectUiConfig = (
 }
 
 export interface InitResult {
-  readonly configPath: string
-  readonly cssPath: string
   readonly preset: PresetName
   readonly writtenFiles: ReadonlyArray<string>
 }
@@ -84,13 +78,12 @@ export const runInit = (
   options?: {
     readonly preset?: PresetName | undefined
     readonly dir?: string | undefined
-    readonly cssPath?: string | undefined
     readonly format?: ThemeFormat | undefined
   }
 ): InitResult => {
   const preset = options?.preset ?? DEFAULT_UI_CONFIG.preset
   const dir = options?.dir ?? DEFAULT_UI_CONFIG.dir
-  const cssPath = options?.cssPath ?? `${dir}/theme.css`
+  const cssPath = `${dir}/theme.css`
   const format = options?.format ?? "eui"
 
   const absCss = resolve(cwd, cssPath)
@@ -102,31 +95,7 @@ export const runInit = (
   )
   writeProjectUiConfig(cwd, { preset, dir, cssPath, ...formatField(format) })
 
-  return {
-    configPath: CONFIG_FILENAME,
-    cssPath,
-    preset,
-    writtenFiles: [cssPath, CONFIG_FILENAME]
-  }
-}
-
-export interface ProjectInfoSummary {
-  readonly preset: PresetName
-  readonly presetCode?: string | undefined
-  readonly dir: string
-  readonly cssPath: string
-}
-
-export const runInfo = (cwd: string): ProjectInfoSummary => {
-  const config = readProjectUiConfig(cwd)
-  return {
-    preset: config.preset,
-    ...(config.presetCode !== undefined
-      ? { presetCode: config.presetCode }
-      : {}),
-    dir: config.dir,
-    cssPath: config.cssPath
-  }
+  return { preset, writtenFiles: [cssPath, CONFIG_FILENAME] }
 }
 
 /**
@@ -317,7 +286,7 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
       }
       case "info": {
         parseArgs("info", rest, [])
-        const info = runInfo(cwd)
+        const info = readProjectUiConfig(cwd)
         return {
           exitCode: 0,
           stdout:
@@ -402,14 +371,6 @@ export const runCli = (argv: ReadonlyArray<string>, cwd: string): CliResult => {
           stdout: "",
           stderr:
             "Usage: effect-ui-extra preset list | apply <style|code> [--format eui|shadcn] | encode | decode <code>\n"
-        }
-      }
-      case "mcp": {
-        return {
-          exitCode: 0,
-          stdout:
-            "Run `effect-ui-extra mcp` via the CLI entrypoint to serve JSON-RPC 2.0 over stdio.\n",
-          stderr: ""
         }
       }
       default:

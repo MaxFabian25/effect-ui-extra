@@ -1,12 +1,13 @@
 import { auditThemeContrast, paintLayers } from "../theme/contrast.js"
 import type { ContrastPair } from "../theme/contrast.js"
-import { clampToGamut, formatOklch, parseColor } from "../theme/color.js"
+import { clampToGamut, formatOklch } from "../theme/color.js"
 import type { ThemeTokens } from "../theme/tokens.js"
 import {
   composeVisualPreset,
   decodePresetCode,
   encodePresetCode,
   isPresetCode,
+  parsePresetColor,
   VISUAL_PRESETS
 } from "./presets.js"
 import type { VisualPreset } from "./presets.js"
@@ -66,11 +67,8 @@ export interface ShadcnTheme {
 }
 
 /** `color` with its alpha set to `alpha`, as a Tailwind `text-foreground/60` class draws it. */
-const withAlpha = (color: string, alpha: number): string => {
-  const parsed = parseColor(color)
-  if (parsed === undefined) throw new Error(`Invalid color string: "${color}"`)
-  return formatOklch({ ...parsed, alpha })
-}
+const withAlpha = (color: string, alpha: number): string =>
+  formatOklch({ ...parsePresetColor(color), alpha })
 
 /**
  * `color` moved in steps of 0.005 lightness away from `awayFrom` until every
@@ -82,12 +80,8 @@ const nudge = (
   awayFrom: string,
   pairsFor: (candidate: string) => ReadonlyArray<ContrastPair>
 ): string => {
-  const base = parseColor(color)
-  const other = parseColor(awayFrom)
-  if (base === undefined || other === undefined) {
-    throw new Error(`Invalid color: "${color}" or "${awayFrom}"`)
-  }
-  const step = base.l >= other.l ? 0.005 : -0.005
+  const base = parsePresetColor(color)
+  const step = base.l >= parsePresetColor(awayFrom).l ? 0.005 : -0.005
   for (let i = 0; i <= 40; i++) {
     let candidate = color
     if (i > 0) {
@@ -255,20 +249,17 @@ export const shadcnContrastPairs = (
   colors: ShadcnColors,
   options: { readonly dark?: boolean } = {}
 ): ReadonlyArray<ContrastPair> => {
-  const text = (fg: ShadcnColorVariable, bg: ShadcnColorVariable) => ({
-    name: `${fg} on ${bg}`,
-    fg: colors[fg],
-    bg: colors[bg],
-    minRatio: 4.5,
-    painted: true
-  })
-  const ui = (fg: ShadcnColorVariable, bg: ShadcnColorVariable) => ({
-    name: `${fg} on ${bg}`,
-    fg: colors[fg],
-    bg: colors[bg],
-    minRatio: 3,
-    painted: true
-  })
+  const pair =
+    (minRatio: number) =>
+    (fg: ShadcnColorVariable, bg: ShadcnColorVariable) => ({
+      name: `${fg} on ${bg}`,
+      fg: colors[fg],
+      bg: colors[bg],
+      minRatio,
+      painted: true
+    })
+  const text = pair(4.5)
+  const ui = pair(3)
   // Text drawn with an alpha (such as text-foreground/60), composited over its background.
   const faded = (
     fg: ShadcnColorVariable,
@@ -362,6 +353,8 @@ const declarations = (colors: ShadcnColors, indent: string): string =>
  * `:root[data-color-scheme="dark"]` and `"system"` match effect-ui-extra/page's
  * `preferencesScript()`. Without that attribute only `.dark` turns the theme
  * dark, because an app that uses the class alone may be light on a dark system.
+ * The attribute changes only these variables: shadcn's `dark:` classes still
+ * wait for `.dark`.
  */
 export const generateShadcnCss = (styleOrCode: string): string => {
   const theme = shadcnTheme(styleOrCode)

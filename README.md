@@ -82,7 +82,7 @@ bun run verify
 
 `bun run pack` exists because `bun pm pack` 1.4.5 and `npm pack` 12.2.3 both keep the source-first `exports` and `bin` and ignore `publishConfig`. A plain `bun publish` would ship a package that fails to import. The pack step builds, writes the published manifest (`publishConfig`'s `exports` and `bin`, no `scripts`, `devDependencies` or `publishConfig`) into a staging folder and packs that folder with Bun.
 
-`bun run check:fluid-hover` drives the fluid hover in Playwright's Chromium and WebKit, because happy-dom does not lay out anchor positioning. It covers the highlight at rest, on hover, after leaving, on Tab, its glide and its reduced-motion jump, the pointer in a visual gap, and taps in a gap. CI runs it after `bunx playwright install --with-deps chromium webkit`.
+`bun run check:fluid-hover` drives the fluid hover in Playwright's Chromium and WebKit, because happy-dom does not lay out anchor positioning. It covers the highlight at rest, on hover, after leaving, on Tab, its glide and its reduced-motion jump, the pointer in a visual gap, and taps in a gap. Install the browsers first with `bunx playwright install chromium webkit`. CI installs them itself and runs the check on `main` and for pull requests that can affect it (`scripts/test-ci.ts`).
 
 ## Releasing
 
