@@ -425,6 +425,60 @@ describe("PageObserver and PageHistory (coalesced Undo/Redo, redaction, and undo
     }).pipe(Effect.provide(makeLayer()))
   )
 
+  it.effect("keeps redaction state separate for colliding field strings", () =>
+    Effect.gen(function* () {
+      const observer = yield* PageObserver
+      const history = yield* PageHistory
+      const state: Record<string, unknown> = {
+        plain: 1,
+        secret: "new-secret"
+      }
+      let secretRestoreCalls = 0
+
+      yield* observer.registerTarget("a", (key, value) =>
+        Effect.sync(() => {
+          if (key === "b::c") state.plain = value
+          return true
+        })
+      )
+      yield* observer.registerTarget("a::b", (key, value) =>
+        Effect.sync(() => {
+          if (key === "c") {
+            secretRestoreCalls++
+            state.secret = value
+          }
+          return true
+        })
+      )
+
+      yield* observer.commit({
+        ref: "a",
+        label: "Plain field",
+        key: "b::c",
+        previous: 0,
+        value: 1,
+        source: "keyboard",
+        reason: "edit"
+      })
+      yield* observer.commit({
+        ref: "a::b",
+        label: "Secret field",
+        key: "c",
+        previous: Redacted.make("old-secret"),
+        value: Redacted.make("new-secret"),
+        source: "keyboard",
+        reason: "edit"
+      })
+
+      expect((yield* history.undo).skippedRedacted).toBe(true)
+      const plainUndo = yield* history.undo
+      expect(plainUndo.applied).toBe(true)
+      expect(state.plain).toBe(0)
+      expect(state.secret).toBe("new-secret")
+      expect(secretRestoreCalls).toBe(0)
+    }).pipe(Effect.provide(makeLayer()))
+  )
+
   it.effect("undoAgent also corrects an undone edit of the same field", () =>
     Effect.gen(function* () {
       const { edit, history, state } = yield* makeFields({ name: "X" })

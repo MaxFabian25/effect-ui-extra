@@ -116,7 +116,7 @@ export class PageHistory extends Context.Service<
 >()("effect-ui-extra/page/history/PageHistory") {}
 
 const fieldOf = (change: { readonly ref: string; readonly key: string }) =>
-  `${change.ref}::${change.key}`
+  JSON.stringify([change.ref, change.key])
 
 export const makePageHistory = (
   observer: PageObserverService,
