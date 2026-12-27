@@ -572,6 +572,9 @@ describe("PageHistory transactions", () => {
       yield* edit("a", 1, "agent", "t")
       yield* edit("b", 1, "agent", "t")
       yield* edit("a", 2, "agent", "t")
+      expect(
+        (yield* history.snapshot).entries.map((entry) => entry.step)
+      ).toEqual([1, 2, 2, 2])
 
       const undone = yield* history.undo
       expect(state).toEqual({ before: 1, a: 0, b: 0 })
