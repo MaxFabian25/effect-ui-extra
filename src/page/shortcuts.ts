@@ -6,7 +6,8 @@ import type { Scope } from "effect/Scope"
 
 export type ShortcutPlatform = "mac" | "other"
 
-export interface ShortcutBinding {
+/** One way to press a shortcut: a single chord, or `keys` pressed in order. */
+export interface ShortcutKeys {
   readonly key?: string | undefined
   readonly keys?: readonly [string, ...ReadonlyArray<string>] | undefined
   readonly mod?: boolean | undefined
@@ -14,6 +15,15 @@ export interface ShortcutBinding {
   readonly alt?: boolean | undefined
   readonly meta?: boolean | undefined
   readonly shift?: boolean | undefined
+}
+
+export interface ShortcutBinding extends ShortcutKeys {
+  /**
+   * Other keys for the same action, such as `mod+y` beside `mod+shift+z` for
+   * redo. `formatShortcut` shows only the binding's own keys, and
+   * `ariaKeyshortcuts` lists them all.
+   */
+  readonly alternatives?: ReadonlyArray<ShortcutKeys> | undefined
 }
 
 export interface ShortcutMetadata extends ShortcutBinding {
@@ -66,7 +76,7 @@ const ariaKeyToken = (key: string): string => {
 }
 
 const formatSingleCombo = (
-  binding: ShortcutBinding,
+  binding: ShortcutKeys,
   key: string,
   platform: ShortcutPlatform
 ): string => {
@@ -89,7 +99,7 @@ const formatSingleCombo = (
 
 /**
  * Formats a shortcut or key sequence for display (`⌘K` on macOS, `Ctrl+K` on
- * Windows/Linux, `G then D` for sequences).
+ * Windows/Linux, `G then D` for sequences). Leaves out `alternatives`.
  */
 export const formatShortcut = (
   binding: ShortcutBinding,
@@ -105,7 +115,7 @@ export const formatShortcut = (
 }
 
 const ariaSingleCombo = (
-  binding: ShortcutBinding,
+  binding: ShortcutKeys,
   key: string,
   modKey?: "Control" | "Meta"
 ): string => {
@@ -118,32 +128,44 @@ const ariaSingleCombo = (
   return parts.join("+")
 }
 
-/**
- * Produces a WAI-ARIA `aria-keyshortcuts` attribute string for a single-chord
- * shortcut (for example `"Control+K Meta+K"` for `{ mod: true, key: "k" }`).
- * Returns `""` for multi-key timed sequences (`keys.length > 1`), because
- * WAI-ARIA 1.2 interprets space-separated values as alternative shortcuts
- * rather than sequential keystrokes; expose sequences via `formatShortcut` in
- * visible help or a description instead.
- */
-export const ariaKeyshortcuts = (binding: ShortcutBinding): string => {
-  if (binding.keys !== undefined && binding.keys.length > 1) return ""
+const ariaChords = (binding: ShortcutKeys): ReadonlyArray<string> => {
+  if (binding.keys !== undefined && binding.keys.length > 1) return []
   const key =
     binding.keys !== undefined && binding.keys.length === 1
       ? binding.keys[0]
       : binding.key
-  if (key === undefined) return ""
+  if (key === undefined) return []
   if (binding.mod) {
-    return `${ariaSingleCombo(binding, key, "Control")} ${ariaSingleCombo(binding, key, "Meta")}`
+    return [
+      ariaSingleCombo(binding, key, "Control"),
+      ariaSingleCombo(binding, key, "Meta")
+    ]
   }
-  return ariaSingleCombo(binding, key)
+  return [ariaSingleCombo(binding, key)]
 }
+
+/** The binding's own keys, then its alternatives. */
+const allKeysOf = (binding: ShortcutBinding): ReadonlyArray<ShortcutKeys> => [
+  binding,
+  ...(binding.alternatives ?? [])
+]
+
+/**
+ * Produces a WAI-ARIA `aria-keyshortcuts` attribute string for a shortcut and
+ * its `alternatives` (for example `"Control+K Meta+K"` for
+ * `{ mod: true, key: "k" }`). Leaves out multi-key timed sequences
+ * (`keys.length > 1`), because WAI-ARIA 1.2 interprets space-separated values as
+ * alternative shortcuts rather than sequential keystrokes; expose sequences via
+ * `formatShortcut` in visible help or a description instead.
+ */
+export const ariaKeyshortcuts = (binding: ShortcutBinding): string =>
+  [...new Set(allKeysOf(binding).flatMap(ariaChords))].join(" ")
 
 type ModifierName = "mod" | "ctrl" | "meta"
 
 /** The modifiers that press `binding`: `mod` answers to Ctrl alone and to Meta alone. */
 const pressesOf = (
-  binding: ShortcutBinding
+  binding: ShortcutKeys
 ): ReadonlyArray<ReadonlyArray<ModifierName>> => {
   if (binding.mod) return [["ctrl"], ["meta"]]
   const own: Array<ModifierName> = []
@@ -153,7 +175,7 @@ const pressesOf = (
 }
 
 const signatureOf = (
-  binding: ShortcutBinding,
+  binding: ShortcutKeys,
   pressed: ReadonlyArray<ModifierName>
 ): string => {
   const mods = [
@@ -181,8 +203,8 @@ export interface ShortcutRegistryService {
   readonly list: Effect.Effect<ReadonlyArray<ShortcutMetadata>>
   /**
    * Reports the bindings of one scope that the same key press fires, such as
-   * `mod+k` and `ctrl+k`. `signature` names that press, with `mod` when every
-   * binding in the conflict uses it.
+   * `mod+k` and `ctrl+k`, `alternatives` included. `signature` names that press,
+   * with `mod` when every binding in the conflict uses it.
    */
   readonly conflicts: Effect.Effect<ReadonlyArray<ShortcutConflict>>
 }
@@ -222,31 +244,38 @@ export const makeShortcutRegistry: Effect.Effect<ShortcutRegistryService> =
           {
             scope: string
             signature: string
-            rows: Array<ShortcutMetadata>
+            /** The keys that this press fires, by the id of their entry. */
+            rows: Map<string, ShortcutKeys>
           }
         >()
         for (const entry of entries.values()) {
           const scope = entry.scope ?? "global"
-          for (const pressed of pressesOf(entry)) {
-            const signature = signatureOf(entry, pressed)
-            const mapKey = `${scope}::${signature}`
-            const bucket = grouped.get(mapKey) ?? { scope, signature, rows: [] }
-            bucket.rows.push(entry)
-            grouped.set(mapKey, bucket)
+          for (const keys of allKeysOf(entry)) {
+            for (const pressed of pressesOf(keys)) {
+              const signature = signatureOf(keys, pressed)
+              const mapKey = `${scope}::${signature}`
+              const bucket = grouped.get(mapKey) ?? {
+                scope,
+                signature,
+                rows: new Map<string, ShortcutKeys>()
+              }
+              if (!bucket.rows.has(entry.id)) bucket.rows.set(entry.id, keys)
+              grouped.set(mapKey, bucket)
+            }
           }
         }
         const out = new Map<string, ShortcutConflict>()
         for (const { rows, scope, signature: pressed } of grouped.values()) {
-          const [first] = rows
-          if (first === undefined || rows.length < 2) continue
+          const [first] = rows.values()
+          if (first === undefined || rows.size < 2) continue
           // Rows that all use `mod` clash on Ctrl and on Meta: report them once.
-          const signature = rows.every((row) => row.mod)
+          const signature = [...rows.values()].every((keys) => keys.mod)
             ? signatureOf(first, ["mod"])
             : pressed
           out.set(`${scope}::${signature}`, {
             scope,
             signature,
-            ids: rows.map((row) => row.id)
+            ids: [...rows.keys()]
           })
         }
         return [...out.values()]
@@ -263,6 +292,18 @@ export interface DocumentedShortcut<Msg> extends HtmlKeyboard.Shortcut<Msg> {
   readonly label: string
   readonly group?: string | undefined
   readonly scope?: string | undefined
+  /**
+   * Other chords that send the same message. The row's `whileTyping`,
+   * `whileModal` and `repeat` hold for them too, and its modifiers don't.
+   */
+  readonly alternatives?:
+    | ReadonlyArray<
+        Pick<
+          HtmlKeyboard.Shortcut<Msg>,
+          "key" | "mod" | "ctrl" | "alt" | "meta" | "shift"
+        >
+      >
+    | undefined
 }
 
 /**
@@ -277,10 +318,24 @@ export const createShortcutTable = <
 >(
   rows: Rows
 ) => ({
-  handler: HtmlKeyboard.shortcuts(rows),
+  handler: HtmlKeyboard.shortcuts(
+    rows.flatMap(
+      (row): ReadonlyArray<HtmlKeyboard.Shortcut<Rows[number]["message"]>> => [
+        row,
+        ...(row.alternatives ?? []).map((keys) => ({
+          ...keys,
+          message: row.message,
+          whileTyping: row.whileTyping,
+          whileModal: row.whileModal,
+          repeat: row.repeat
+        }))
+      ]
+    )
+  ),
   metadata: rows.map(
     ({
       alt,
+      alternatives,
       ctrl,
       group,
       id,
@@ -299,6 +354,7 @@ export const createShortcutTable = <
       alt,
       meta,
       shift,
+      alternatives,
       group,
       scope
     })

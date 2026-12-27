@@ -62,22 +62,45 @@ export const zoomAtPoint = (
 }
 
 /**
- * Fits `contentRect` (in canvas units) centered inside a surface of
- * `surfaceWidth x surfaceHeight` CSS pixels with `padding`.
+ * CSS pixels to keep clear around fitted content: one number for every side, or
+ * a number per side, such as `{ bottom: 64 }` above a floating toolbar. A side
+ * that is left out counts as `0`.
+ */
+export type ViewportPadding =
+  | number
+  | {
+      readonly top?: number | undefined
+      readonly right?: number | undefined
+      readonly bottom?: number | undefined
+      readonly left?: number | undefined
+    }
+
+/**
+ * Fits `contentRect` (in canvas units) inside a surface of
+ * `surfaceWidth x surfaceHeight` CSS pixels, centered in the room that
+ * `padding` leaves.
  */
 export const fitBounds = (
   contentRect: Rect,
   surfaceWidth: number,
   surfaceHeight: number,
-  padding = 32,
+  padding: ViewportPadding = 32,
   bounds: ZoomBounds = {}
 ): Viewport => {
   const minZoom = bounds.minZoom ?? 0.1
   const maxZoom = bounds.maxZoom ?? 4
   const cw = Math.max(1, contentRect.right - contentRect.left)
   const ch = Math.max(1, contentRect.bottom - contentRect.top)
-  const availW = Math.max(1, surfaceWidth - padding * 2)
-  const availH = Math.max(1, surfaceHeight - padding * 2)
+  const {
+    bottom = 0,
+    left = 0,
+    right = 0,
+    top = 0
+  } = typeof padding === "number"
+    ? { top: padding, right: padding, bottom: padding, left: padding }
+    : padding
+  const availW = Math.max(1, surfaceWidth - left - right)
+  const availH = Math.max(1, surfaceHeight - top - bottom)
   const zoom = Math.max(
     minZoom,
     Math.min(maxZoom, Math.min(availW / cw, availH / ch))
@@ -85,8 +108,8 @@ export const fitBounds = (
   const cx = (contentRect.left + contentRect.right) / 2
   const cy = (contentRect.top + contentRect.bottom) / 2
   return {
-    x: surfaceWidth / 2 - cx * zoom,
-    y: surfaceHeight / 2 - cy * zoom,
+    x: (surfaceWidth + left - right) / 2 - cx * zoom,
+    y: (surfaceHeight + top - bottom) / 2 - cy * zoom,
     zoom
   }
 }

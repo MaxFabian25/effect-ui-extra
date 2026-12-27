@@ -185,6 +185,32 @@ export const stepResizeBox = (
   return { x: h.start, y: v.start, width: h.size, height: v.size }
 }
 
+/**
+ * Draws a new box from a press at `from` on empty space to a pointer `dx` and
+ * `dy` away, in any direction. Call it once the pointer has passed your drag
+ * threshold, because the box is never smaller than `minWidth` and `minHeight`.
+ * With `grid`, `from` snaps too. `preserveAspectRatio` (e.g. while holding
+ * `Shift`) draws a square, and `fromCenter` draws around `from`.
+ */
+export const stepDrawBox = (
+  from: Point,
+  dx: number,
+  dy: number,
+  options: ResizeBoxOptions = {}
+): Box2D =>
+  stepResizeBox(
+    {
+      x: snapTimeValue(from.x, options.grid),
+      y: snapTimeValue(from.y, options.grid),
+      width: 0,
+      height: 0
+    },
+    `${dy < 0 ? "n" : "s"}${dx < 0 ? "w" : "e"}`,
+    dx,
+    dy,
+    options
+  )
+
 export interface DragPreviewGeometry {
   readonly x: number
   readonly y: number

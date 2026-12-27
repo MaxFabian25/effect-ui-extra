@@ -3,6 +3,7 @@ import {
   computeDragPreview,
   findWordBoundary,
   replaceTextRange,
+  stepDrawBox,
   stepMove2D,
   stepResizeBox,
   toggleLinePrefix,
@@ -38,6 +39,37 @@ describe("2D move, 8-handle resize, and drag preview", () => {
     })
     expect(minClamped.width).toBe(40)
     expect(minClamped.height).toBe(30)
+  })
+
+  it("draws a new box from the press in any direction", () => {
+    const from = { x: 100, y: 100 }
+    for (const [dx, dy, expected] of [
+      [60, 40, { x: 100, y: 100, width: 60, height: 40 }],
+      [-60, 40, { x: 40, y: 100, width: 60, height: 40 }],
+      [60, -40, { x: 100, y: 60, width: 60, height: 40 }],
+      [-60, -40, { x: 40, y: 60, width: 60, height: 40 }]
+    ] as const) {
+      expect(stepDrawBox(from, dx, dy), `${dx}, ${dy}`).toEqual(expected)
+    }
+
+    expect(stepDrawBox(from, -60, 40, { preserveAspectRatio: true })).toEqual({
+      x: 40,
+      y: 100,
+      width: 60,
+      height: 60
+    })
+    expect(
+      stepDrawBox(from, -500, 40, {
+        bounds: { x: 20, y: 0, width: 400, height: 400 }
+      })
+    ).toEqual({ x: 20, y: 100, width: 80, height: 40 })
+    // Both corners land on the grid, also when the press doesn't.
+    expect(stepDrawBox({ x: 103, y: 98 }, 58, -41, { grid: 10 })).toEqual({
+      x: 100,
+      y: 60,
+      width: 60,
+      height: 40
+    })
   })
 
   it("snaps only the axes that the drag changes", () => {
