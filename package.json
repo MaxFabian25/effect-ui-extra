@@ -128,12 +128,13 @@
     "pack": "bun scripts/pack.ts",
     "check:tarball": "bun scripts/check-tarball.ts",
     "check:consumer": "bun scripts/check-consumer.ts",
+    "check:package": "bun run build && bun run pack --skip-build && bun run check:tarball artifacts/*.tgz && bun run check:consumer --tarball artifacts/*.tgz && bun run check:size",
     "check:size": "bun scripts/check-size.ts",
     "check:fluid-hover": "bun scripts/check-fluid-hover.ts",
     "check:shadcn-browser": "bun scripts/check-shadcn-browser.ts",
     "doctor": "effect-doctor --strict .",
     "verify:faults": "bun scripts/verify-faults.ts",
-    "verify": "bun run check && bun run lint && bun run format:check && bun run build && bun run test && bun run check:docs && bun run pack --skip-build && bun run check:tarball artifacts/*.tgz && bun run check:consumer --tarball artifacts/*.tgz && bun run check:size && bun run doctor && bun run verify:faults"
+    "verify": "bun run check && bun run lint && bun run format:check && bun run test && bun run check:docs && bun run check:package && bun run doctor && bun run verify:faults"
   },
   "peerDependencies": {
     "effect": "^4.2.0"

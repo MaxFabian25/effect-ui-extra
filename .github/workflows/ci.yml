@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Runs everything on main, also what a push leaves out. 05:52 in Copenhagen, 06:52 in summer.
+  schedule:
+    - cron: "52 4 * * *"
   workflow_dispatch:
 
 permissions:
@@ -24,7 +27,6 @@ jobs:
     uses: MaxFabian25/effect-config/.github/workflows/effect-verify.yml@351e7171cb8f42ac3afa48597d181555fb48f7f8
     with:
       runs-on: ubuntu-latest
-      run-faults: true
       timeout-minutes: 25
-      test-command: bun --no-env-file scripts/test-ci.ts
-      pull-request-test-command: ${{ github.run_attempt == 1 && 'bun --no-env-file scripts/test-ci.ts "$BASE_SHA"' || '' }}
+      # A push runs what scripts/test-ci.ts names, or everything when that has no answer. The daily run runs everything.
+      main-affected-only: true

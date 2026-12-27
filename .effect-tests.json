@@ -1,0 +1,14 @@
+{
+  "files": ["tests/**/*.test.ts", "playground/tests/*.test.{ts,js}"],
+  "runner": "vitest",
+  "run": "bun run test",
+  "select": "bun --no-env-file scripts/test-ci.ts",
+  "also": {
+    "docs": "bun run check:docs",
+    "package": "bun run check:package",
+    "playground": "bun run --cwd playground check && bun run --cwd playground build && bun run --cwd playground test",
+    "styles": "bun run ./node_modules/.bin/playwright install --with-deps chromium webkit && bun run check:fluid-hover && bun run check:shadcn-browser",
+    "smoke": "bun run ./node_modules/.bin/playwright install --with-deps chromium webkit && bun run --cwd playground build && bun run --cwd playground smoke",
+    "verify:faults": "bun run verify:faults"
+  }
+}
