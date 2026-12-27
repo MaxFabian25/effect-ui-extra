@@ -991,4 +991,50 @@ describe("PageHistory and a secret that still stands in a field", () => {
         expect(state).toBe(secret)
       }).pipe(Effect.provide(makeLayer()))
   )
+
+  it.effect("keeps another source's secret across source-specific undos", () =>
+    Effect.gen(function* () {
+      const observer = yield* PageObserver
+      const history = yield* PageHistory
+      let state: unknown = secret
+
+      yield* observer.registerTarget("field", (_key, value) =>
+        Effect.sync(() => {
+          state = value
+          return true
+        })
+      )
+      yield* observer.commit({
+        ref: "field",
+        label: "Field",
+        key: "value",
+        previous: "initial",
+        value: "program",
+        source: "programmatic",
+        reason: "edit"
+      })
+      yield* observer.commit({
+        ref: "field",
+        label: "Field",
+        key: "value",
+        previous: "program",
+        value: "user",
+        source: "keyboard",
+        reason: "edit"
+      })
+      yield* observer.commit({
+        ref: "field",
+        label: "Field",
+        key: "value",
+        previous: secret,
+        value: secret,
+        source: "agent",
+        reason: "edit"
+      })
+      expect((yield* history.undo).skippedRedacted).toBe(true)
+      yield* history.undoSource("keyboard")
+      yield* history.undoSource("programmatic")
+      expect(state).toBe(secret)
+    }).pipe(Effect.provide(makeLayer()))
+  )
 })
