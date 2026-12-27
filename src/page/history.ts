@@ -321,11 +321,6 @@ export const makePageHistory = (
         const skippedRedacted: Array<HistoryEntry> = []
         const missingTargets: Array<HistoryEntry> = []
 
-        // The source's own secrets protect nothing from its rollback.
-        for (const [field, by] of standingSecrets) {
-          if (by === source) standingSecrets.delete(field)
-        }
-
         for (let i = cursor - 1; i >= 0; i--) {
           const entry = entries[i]
           if (entry === undefined || entry.source !== source || entry.reverted)
@@ -348,9 +343,13 @@ export const makePageHistory = (
             )
           const nextIdx = findNext()
           const next = entries[nextIdx]
+          const field = fieldOf(entry)
+          const secretBy = standingSecrets.get(field)
           const replaced =
-            standingSecrets.has(fieldOf(entry)) ||
+            (secretBy !== undefined && secretBy !== source) ||
             (next !== undefined && nextIdx < cursor && next.source !== source)
+
+          if (!replaced && secretBy === source) standingSecrets.delete(field)
 
           const ok =
             replaced ||
@@ -361,6 +360,13 @@ export const makePageHistory = (
               "undo"
             ))
           if (!ok) {
+            if (
+              !replaced &&
+              secretBy === source &&
+              standingSecrets.get(field) === undefined
+            ) {
+              standingSecrets.set(field, source)
+            }
             missingTargets.push(entry)
             continue
           }

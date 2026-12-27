@@ -897,4 +897,98 @@ describe("PageHistory and a secret that still stands in a field", () => {
       expect(state.key).toBe("X")
     }).pipe(Effect.provide(makeLayer()))
   )
+
+  it.effect("keeps an agent secret when no agent edit can restore it", () =>
+    Effect.gen(function* () {
+      const { edit, history, state } = yield* makeFields({ key: "X" })
+      yield* edit("key", "user", "keyboard")
+      yield* edit("key", secret, "agent")
+      expect((yield* history.undo).skippedRedacted).toBe(true)
+
+      const result = yield* history.undoAgent
+      expect(result.revertedCount).toBe(0)
+      yield* history.undo
+      expect(state.key).toBe(secret)
+    }).pipe(Effect.provide(makeLayer()))
+  )
+
+  it.effect("keeps a secret after an undoSource missing target", () =>
+    Effect.gen(function* () {
+      const observer = yield* PageObserver
+      const history = yield* PageHistory
+      let state: unknown = secret
+
+      yield* observer.commit({
+        ref: "gone",
+        label: "Gone",
+        key: "value",
+        previous: "X",
+        value: "user",
+        source: "keyboard",
+        reason: "edit"
+      })
+      yield* observer.commit({
+        ref: "gone",
+        label: "Gone",
+        key: "value",
+        previous: secret,
+        value: secret,
+        source: "agent",
+        reason: "edit"
+      })
+      expect((yield* history.undo).skippedRedacted).toBe(true)
+      yield* history.undoAgent
+
+      yield* observer.registerTarget("gone", (_key, value) =>
+        Effect.sync(() => {
+          state = value
+          return true
+        })
+      )
+      expect((yield* history.undo).skippedRedacted).toBe(true)
+      expect(state).toBe(secret)
+    }).pipe(Effect.provide(makeLayer()))
+  )
+
+  it.effect(
+    "restores source-secret protection after its target is missing",
+    () =>
+      Effect.gen(function* () {
+        const observer = yield* PageObserver
+        const history = yield* PageHistory
+        let state: unknown = secret
+
+        yield* observer.commit({
+          ref: "gone",
+          label: "Gone",
+          key: "value",
+          previous: "X",
+          value: "agent",
+          source: "agent",
+          reason: "edit"
+        })
+        yield* observer.commit({
+          ref: "gone",
+          label: "Gone",
+          key: "value",
+          previous: secret,
+          value: secret,
+          source: "agent",
+          reason: "edit"
+        })
+        expect((yield* history.undo).skippedRedacted).toBe(true)
+
+        const result = yield* history.undoAgent
+        expect(result.missingTargets).toHaveLength(1)
+
+        yield* observer.registerTarget("gone", (_key, value) =>
+          Effect.sync(() => {
+            state = value
+            return true
+          })
+        )
+        expect((yield* history.undo).skippedRedacted).toBe(true)
+        expect(state).toBe(secret)
+      }).pipe(Effect.provide(makeLayer()))
+  )
 })
