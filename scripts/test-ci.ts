@@ -81,15 +81,20 @@ const CODE: Rows = [
     /^playground\/(?:(?:src|tests|scripts)\/[\w./-]+\.(?:ts|css)|index\.html)$/u,
     [...PLAYGROUND, "playground", "smoke"]
   ],
-  // The package holds these. A playground test and the Shadcn test read the README.
+  // The package holds these. The README's CSS for Fibre UI is tested in a browser too.
   [
-    /^(?:README\.md|AGENTS\.md|llms\.txt|LICENSE)$/u,
+    /^README\.md$/u,
     [
       "playground/tests/Deploy.test.ts",
       "tests/presets/Shadcn.test.ts",
       "package",
-      "playground"
+      "playground",
+      "styles"
     ]
+  ],
+  [
+    /^(?:AGENTS\.md|llms\.txt|LICENSE)$/u,
+    ["playground/tests/Deploy.test.ts", "package", "playground"]
   ],
   [
     /^tests\/presets\/fixtures\/(?:shadcn-effect-init\.json|fibre-ui-theme\.css)$/u,

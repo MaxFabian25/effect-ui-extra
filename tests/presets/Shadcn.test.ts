@@ -98,9 +98,8 @@ describe("shadcn variable adapter", () => {
     const css = generateShadcnCss("nova")
     expect(sorted(declaredNames(css, ":root:root"))).toEqual(light)
     expect(css).toContain(
-      '.dark.dark.dark.dark,\n:root[data-color-scheme="dark"] {'
+      ':root.dark.dark.dark,\nhtml .dark,\n:root[data-color-scheme="dark"] {'
     )
-    expect(css).not.toContain(":root.dark")
     expect(
       sorted(declaredNames(css, ':root[data-color-scheme="dark"]'))
     ).toEqual(dark)
@@ -487,7 +486,7 @@ describe("presets on Fibre UI's components", () => {
   // The block the README tells Fibre UI users to add after the preset.
   const roles = declarationsOf(
     readFileSync(resolve(ROOT, "README.md"), "utf8"),
-    ":root:root,\n.dark.dark.dark.dark {"
+    ":root:root:root:root,\nhtml .dark {"
   )
 
   type Mode = "light" | "dark"

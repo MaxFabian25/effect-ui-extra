@@ -37,8 +37,8 @@ The prompt tells the agent to install the package from npm at the version that p
 3. Add this to your stylesheet. Fibre UI also has colour roles that shadcn doesn't, and without these lines they keep Fibre UI's teal:
 
 ```css
-:root:root,
-.dark.dark.dark.dark {
+:root:root:root:root,
+html .dark {
   --brand: var(--primary);
   --brand-foreground: var(--primary-foreground);
   --brand-soft: var(--accent);
@@ -48,7 +48,9 @@ The prompt tells the agent to install the package from npm at the version that p
 }
 ```
 
-Dark mode needs the `dark` class, because Fibre UI doesn't read `data-color-scheme`. With these lines, text reaches 4.5:1 on Fibre UI's surfaces, fills and button hovers in light and dark, for all 8 styles and every preset code. `tests/presets/Shadcn.test.ts` lists the pairs and checks them against Fibre UI's theme at commit `33f34ef`.
+Dark mode needs the `dark` class on `<html>`. Fibre UI doesn't read `data-color-scheme`, and with the class on another element its status colours stay light. With these lines, text reaches 4.5:1 on Fibre UI's surfaces, fills and button hovers in light and dark, for all 8 styles and every preset code. `tests/presets/Shadcn.test.ts` lists the pairs and checks them against Fibre UI's theme at commit `33f34ef`.
+
+An element inside the page that has its own `data-theme` keeps that Fibre UI theme, in light and dark, because Fibre UI uses the attribute to give one panel another theme. Leave the attribute off a panel that should follow the preset. To make such a panel denser, set `--spacing` on it. Fibre UI's guide uses a second theme for that, which would bring its own colours along.
 
 ## Fluid hover
 

@@ -1,7 +1,9 @@
 // Real-browser check for the shadcn variable adapter in Chromium:
 // 1. Cascade: the adapter beats stock shadcn `.dark` in both import orders on
 //    `<html>`, `<body>`, and a `.dark` subtree, and Fibre UI's default theme in
-//    light and dark with and without `data-theme` (all 31 variables).
+//    light and dark with and without `data-theme`, together with the README's
+//    block for Fibre UI. An element inside the page with a `data-theme` of its
+//    own keeps Fibre UI's colours.
 // 2. Painted contrast: tightest alpha pairs pass WCAG 2.1 AA (4.5:1) from real
 //    Chromium PNG pixels under both `--force-color-profile=srgb` and
 //    `--force-color-profile=display-p3-d65`.
@@ -13,33 +15,36 @@ import { Effect, Schema } from "effect"
 import { chromium } from "playwright"
 import {
   generateShadcnCss,
-  SHADCN_COLOR_VARIABLES,
   shadcnContrastPairs,
   shadcnTheme
 } from "../src/presets/shadcn.js"
 
-const FIXTURES = resolve(import.meta.dirname, "../tests/presets/fixtures")
+const ROOT = resolve(import.meta.dirname, "..")
 
-class FixtureReadError extends Schema.TaggedError<
-  FixtureReadError,
+class SourceReadError extends Schema.TaggedError<
+  SourceReadError,
   { readonly brand: unique symbol }
->()("FixtureReadError", {
+>()("SourceReadError", {
   message: Schema.String
 }) {}
 
-const readFixture = Effect.fn("readFixture")(function* (name: string) {
+const readSource = Effect.fn("readSource")(function* (path: string) {
   return yield* Effect.tryPromise({
     try: (signal) =>
-      readFile(resolve(FIXTURES, name), { encoding: "utf8", signal }),
+      readFile(resolve(ROOT, path), { encoding: "utf8", signal }),
     catch: (error) =>
-      new FixtureReadError({ message: `${name}: ${String(error)}` })
+      new SourceReadError({ message: `${path}: ${String(error)}` })
   })
 })
 
-const [shadcnInit, fibreCss] = await Effect.runPromise(
+const [shadcnInit, fibreCss, readme] = await Effect.runPromise(
   Effect.all(
-    [readFixture("shadcn-effect-init.json"), readFixture("fibre-ui-theme.css")],
-    { concurrency: 2 }
+    [
+      readSource("tests/presets/fixtures/shadcn-effect-init.json"),
+      readSource("tests/presets/fixtures/fibre-ui-theme.css"),
+      readSource("README.md")
+    ],
+    { concurrency: 3 }
   )
 )
 
@@ -158,37 +163,135 @@ const failures: Array<string> = []
 const miraCss = generateShadcnCss("mira")
 const mira = shadcnTheme("mira")
 const stockCss = stockShadcnCss()
+
+type Colors = Readonly<Record<string, string>>
+/** The hex colours and `var()` references that a block of CSS declares. */
+const colorsIn = (block: string): Colors =>
+  Object.fromEntries(
+    [...block.matchAll(/--([\w-]+): (#[0-9a-f]+|var\(--[\w-]+\));/gu)].map(
+      (m) => [m[1] ?? "", m[2] ?? ""]
+    )
+  )
+const [fibreLight = "", fibreDark = ""] = fibreCss.split(
+  '[data-theme="fibre"].dark'
+)
+const fibre = { light: colorsIn(fibreLight), dark: colorsIn(fibreDark) }
+const rolesCss =
+  readme
+    .split("\n## Presets with Fibre UI\n")[1]
+    ?.split("```css\n")[1]
+    ?.split("```")[0] ?? ""
+const roles = colorsIn(rolesCss)
+if (
+  Object.keys(roles).length === 0 ||
+  Object.keys(fibre.light).length === 0 ||
+  Object.keys(fibre.dark).length === 0
+) {
+  failures.push("found no colours in Fibre UI's theme or in the README's block")
+}
+/** The preset with the README's roles, which may name a colour that only Fibre UI has. */
+const beside = (theirs: Colors, preset: Colors): Colors => {
+  const all: Colors = { ...theirs, ...preset }
+  return {
+    ...preset,
+    ...Object.fromEntries(
+      Object.entries(roles).map(([name, value]) => [
+        name,
+        all[value.slice("var(--".length, -1)] ?? value
+      ])
+    )
+  }
+}
+const besideFibre = {
+  light: beside(fibre.light, mira.light),
+  dark: beside(fibre.dark, mira.dark),
+  // Fibre UI's own colours turn dark only with the class on `<html>`.
+  darkBelowHtml: beside(fibre.light, mira.dark)
+}
+
 const CASCADES = [
-  { name: "stock html", own: stockCss, html: ' class="dark"', mode: "dark" },
-  { name: "stock body", own: stockCss, body: ' class="dark"', mode: "dark" },
-  { name: "stock subtree", own: stockCss, div: ' class="dark"', mode: "dark" },
-  { name: "fibre light", own: fibreCss, mode: "light" },
-  { name: "fibre dark", own: fibreCss, html: ' class="dark"', mode: "dark" },
+  {
+    name: "stock html",
+    own: stockCss,
+    html: ' class="dark"',
+    expected: mira.dark
+  },
+  {
+    name: "stock body",
+    own: stockCss,
+    body: ' class="dark"',
+    expected: mira.dark
+  },
+  {
+    name: "stock subtree",
+    own: stockCss,
+    div: ' class="dark"',
+    expected: mira.dark
+  },
+  { name: "fibre light", own: fibreCss, expected: besideFibre.light },
+  {
+    name: "fibre dark",
+    own: fibreCss,
+    html: ' class="dark"',
+    expected: besideFibre.dark
+  },
   {
     name: "fibre data-theme light",
     own: fibreCss,
     html: ' data-theme="fibre"',
-    mode: "light"
+    expected: besideFibre.light
   },
   {
     name: "fibre data-theme dark",
     own: fibreCss,
     html: ' data-theme="fibre" class="dark"',
-    mode: "dark"
+    expected: besideFibre.dark
   },
   {
     name: "fibre body",
     own: fibreCss,
     body: ' class="dark"',
-    mode: "dark"
+    expected: besideFibre.darkBelowHtml
+  },
+  {
+    name: "fibre subtree",
+    own: fibreCss,
+    div: ' class="dark"',
+    expected: besideFibre.darkBelowHtml
+  },
+  {
+    name: "fibre panel on a light page",
+    own: fibreCss,
+    div: ' data-theme="fibre"',
+    expected: fibre.light
+  },
+  {
+    name: "fibre panel on a dark page",
+    own: fibreCss,
+    html: ' class="dark"',
+    div: ' data-theme="fibre"',
+    expected: fibre.dark
+  },
+  {
+    name: "light fibre panel on a dark page",
+    own: fibreCss,
+    html: ' class="dark"',
+    div: ' data-theme="fibre" class="light"',
+    expected: fibre.light
+  },
+  {
+    name: "dark fibre panel on a light page",
+    own: fibreCss,
+    div: ' data-theme="fibre" class="dark"',
+    expected: fibre.dark
   }
-] as const satisfies ReadonlyArray<{
+] satisfies ReadonlyArray<{
   readonly name: string
   readonly own: string
   readonly html?: string
   readonly body?: string
   readonly div?: string
-  readonly mode: "light" | "dark"
+  readonly expected: Colors
 }>
 const cascadeBrowser = await chromium.launch({
   args: [
@@ -201,43 +304,35 @@ try {
   const page = await cascadeBrowser.newPage()
   for (const order of ["adapter first", "adapter last"] as const) {
     for (const cascade of CASCADES) {
-      const { name, own, mode } = cascade
+      const { name, own, expected, html = "", body = "", div = "" } = cascade
+      const adapter = own === fibreCss ? `${miraCss}\n${rolesCss}` : miraCss
       const styles =
         order === "adapter first"
-          ? `<style>${miraCss}</style><style>${own}</style>`
-          : `<style>${own}</style><style>${miraCss}</style>`
-      const html = "html" in cascade ? cascade.html : ""
-      const body = "body" in cascade ? cascade.body : ""
-      const div = "div" in cascade ? cascade.div : ""
+          ? `<style>${adapter}</style><style>${own}</style>`
+          : `<style>${own}</style><style>${adapter}</style>`
       await page.setContent(
         `<!doctype html><html${html}><head>${styles}</head><body${body}><div id="target"${div}><button id="btn">Hi</button></div></body></html>`
       )
-      const mismatches = await page.evaluate(
-        ({ expected, vars }) => {
-          const el = document.getElementById("btn")
-          if (el === null) return ["missing #btn"]
-          const cs = getComputedStyle(el)
-          const bad: Array<string> = []
-          for (const v of vars) {
-            const actual = cs.getPropertyValue(`--${v}`).trim()
-            if (actual !== expected[v]) {
-              bad.push(`--${v}: got "${actual}", want "${expected[v] ?? ""}"`)
-            }
+      const mismatches = await page.evaluate((wanted) => {
+        const el = document.getElementById("btn")
+        if (el === null) return ["missing #btn"]
+        const cs = getComputedStyle(el)
+        const bad: Array<string> = []
+        for (const [name, want] of wanted) {
+          const actual = cs.getPropertyValue(`--${name}`).trim()
+          if (actual !== want) {
+            bad.push(`--${name}: got "${actual}", want "${want}"`)
           }
-          return bad
-        },
-        {
-          vars: [...SHADCN_COLOR_VARIABLES],
-          expected: mira[mode]
         }
-      )
+        return bad
+      }, Object.entries<string>(expected))
       if (mismatches.length > 0) {
         failures.push(
           `cascade ${order}, ${name}: ${mismatches.length} mismatch(es) (${mismatches[0] ?? ""})`
         )
       }
       console.log(
-        `${mismatches.length === 0 ? "PASS" : "FAIL"} cascade ${order}, ${name} (${mismatches.length}/31 mismatches)`
+        `${mismatches.length === 0 ? "PASS" : "FAIL"} cascade ${order}, ${name} (${mismatches.length}/${Object.keys(expected).length} mismatches)`
       )
     }
   }

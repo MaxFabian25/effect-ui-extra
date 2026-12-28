@@ -61,7 +61,7 @@ const SUBPATHS: ReadonlyArray<SubpathSpec> = [
     subpath: "effect-ui-extra/presets",
     entry: "src/presets/index.ts",
     summary:
-      "Theme layer for Effect UI apps: 8 WCAG-audited OKLCH styles plus composable v1 preset codes written as Tailwind v4 theme CSS (VISUAL_PRESETS, generatePresetCss) or as shadcn's variables for shadcn-effect (shadcnTheme, generateShadcnCss, --format shadcn), and a preset-filled coding-agent setup prompt (formatAgentPrompt). The bin (bunx effect-ui-extra init|info|prompt|preset|mcp) writes the theme and serves a 3-tool JSON-RPC 2.0 MCP server (list_presets, compose_preset, get_audit_checklist). Components come from shadcn-effect: run its init (bunx shadcn@latest init https://shadcn-effect.com/r/init.json), then bunx shadcn@latest add @shadcn-effect/<name>."
+      'Theme layer for Effect UI apps: 8 WCAG-audited OKLCH styles plus composable v1 preset codes written as Tailwind v4 theme CSS (VISUAL_PRESETS, generatePresetCss) or as shadcn\'s variables for shadcn-effect and Fibre UI (shadcnTheme, generateShadcnCss, --format shadcn), and a preset-filled coding-agent setup prompt (formatAgentPrompt). The bin (bunx effect-ui-extra init|info|prompt|preset|mcp) writes the theme and serves a 3-tool JSON-RPC 2.0 MCP server (list_presets, compose_preset, get_audit_checklist). Components come from shadcn-effect: run its init (bunx shadcn@latest init https://shadcn-effect.com/r/init.json), then bunx shadcn@latest add @shadcn-effect/<name>. Fibre UI (https://github.com/tonycastanheira/fibre-ui) is a second source, for components that shadcn-effect lacks. Its setup beside a preset, with a CSS block that it needs, is in the README under "Presets with Fibre UI".'
   }
 ]
 
