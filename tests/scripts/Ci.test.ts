@@ -27,17 +27,19 @@ test("includes the browser and filesystem readers of styles and fixtures", () =>
     "smoke"
   ])
     expect(styles).toContain(name)
-  const fixture = "tests/presets/fixtures/shadcn-effect-init.json"
   const always = [
     "tests/Docs.test.ts",
     "tests/scripts/Toolchain.test.ts",
     "docs"
   ]
-  expect(select([["M", fixture]], "push")).toEqual([
-    ...always,
-    "tests/presets/Shadcn.test.ts",
-    "styles"
-  ])
+  for (const fixture of ["shadcn-effect-init.json", "fibre-ui-theme.css"]) {
+    expect(
+      select([["M", `tests/presets/fixtures/${fixture}`]], "push")
+    ).toEqual([...always, "tests/presets/Shadcn.test.ts", "styles"])
+  }
+  expect(select([["M", "README.md"]], "push")).toContain(
+    "tests/presets/Shadcn.test.ts"
+  )
   expect(select([["M", "tests/page/Overlays.test.ts"]], "push")).toEqual([
     ...always,
     "tests/page/Overlays.test.ts"

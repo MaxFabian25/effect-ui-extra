@@ -97,7 +97,9 @@ describe("shadcn variable adapter", () => {
     expect([light.length, dark.length]).toEqual([32, 31])
     const css = generateShadcnCss("nova")
     expect(sorted(declaredNames(css, ":root:root"))).toEqual(light)
-    expect(css).toContain('.dark.dark,\n:root[data-color-scheme="dark"] {')
+    expect(css).toContain(
+      '.dark.dark.dark.dark,\n:root[data-color-scheme="dark"] {'
+    )
     expect(css).not.toContain(":root.dark")
     expect(
       sorted(declaredNames(css, ':root[data-color-scheme="dark"]'))
@@ -454,6 +456,143 @@ describe("shadcn variable adapter", () => {
     expect(() => shadcnTheme("v1-nova-slate-purple-md")).toThrow(
       'at ["accent"]'
     )
+  })
+})
+
+/** The declarations of the first block that `selector` opens, by name. */
+const declarationsOf = (
+  css: string,
+  selector: string
+): Readonly<Record<string, string>> => {
+  const start = css.indexOf(selector)
+  expect({ selector, found: start >= 0 }).toEqual({ selector, found: true })
+  const block = css.slice(css.indexOf("{", start) + 1, css.indexOf("}", start))
+  return Object.fromEntries(
+    [...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [
+      m[1] ?? "",
+      m[2] ?? ""
+    ])
+  )
+}
+
+describe("presets on Fibre UI's components", () => {
+  const fibreCss = readFileSync(
+    join(import.meta.dirname, "fixtures/fibre-ui-theme.css"),
+    "utf8"
+  )
+  const fibre = {
+    light: declarationsOf(fibreCss, ':root,\n[data-theme="fibre"]'),
+    dark: declarationsOf(fibreCss, '[data-theme="fibre"].dark')
+  }
+  // The block the README tells Fibre UI users to add after the preset.
+  const roles = declarationsOf(
+    readFileSync(resolve(ROOT, "README.md"), "utf8"),
+    ":root:root,\n.dark.dark.dark.dark {"
+  )
+
+  type Mode = "light" | "dark"
+  const colorsOf = (
+    code: string,
+    mode: Mode,
+    extra: Readonly<Record<string, string>>
+  ) => {
+    const all: Record<string, string> = {
+      ...fibre[mode],
+      ...shadcnTheme(code)[mode],
+      ...extra
+    }
+    return (name: string): string => {
+      const value = all[name] ?? ""
+      const reference = /^var\(--([\w-]+)\)$/.exec(value)?.[1]
+      return reference === undefined ? value : (all[reference] ?? "")
+    }
+  }
+
+  // Read from Fibre UI's `Theme.checks` and the classes in its ui/ folder at 33f34ef.
+  const TEXT = [
+    ["foreground", ["background", "card", "brand-wash"]],
+    ["muted-foreground", ["background", "card", "muted", "brand-wash"]],
+    ["primary-foreground", ["primary"]],
+    ["secondary-foreground", ["secondary"]],
+    ["accent-foreground", ["accent"]],
+    ["brand", ["background", "card", "brand-wash"]],
+    ["brand-foreground", ["brand"]],
+    ["brand-soft-foreground", ["brand-soft"]],
+    ["destructive-foreground", ["destructive"]],
+    ["success", ["background", "card"]],
+    ["warning", ["background", "card"]],
+    ...["working", "waiting", "done", "failed"].map(
+      (state) =>
+        [
+          `agent-${state}`,
+          ["background", "card", `agent-${state}-wash`]
+        ] as const
+    )
+  ] as const
+  // Text on a fill with an alpha, mostly a button under the pointer.
+  const TINTS = [
+    ["primary-foreground", "primary", 0.88],
+    ["secondary-foreground", "secondary", 0.75],
+    ["brand-foreground", "brand", 0.88],
+    ["destructive-foreground", "destructive", 0.88],
+    ["foreground", "success", 0.1],
+    ["foreground", "warning", 0.12],
+    ["foreground", "destructive", 0.1]
+  ] as const
+
+  const failuresOf = (
+    codes: ReadonlyArray<string>,
+    extra: Readonly<Record<string, string>>
+  ): ReadonlyArray<string> =>
+    codes.flatMap((code) =>
+      (["light", "dark"] as const).flatMap((mode) => {
+        const color = colorsOf(code, mode, extra)
+        const pairs = [
+          ...TEXT.flatMap(([fg, bgs]) =>
+            bgs.map((bg) => ({
+              name: `${fg} on ${bg}`,
+              fg: color(fg),
+              bg: color(bg),
+              minRatio: 4.5,
+              painted: true
+            }))
+          ),
+          ...TINTS.flatMap(([fg, fill, alpha]) =>
+            ["background", "card"].map((over) => {
+              const parsed = parseColor(color(fill))
+              if (parsed === undefined) throw new Error(`No color for ${fill}`)
+              const bgLayers = [color(over), formatOklch({ ...parsed, alpha })]
+              return {
+                name: `${fg} on ${fill}/${alpha * 100} over ${over}`,
+                fg: color(fg),
+                bg: paintLayers(bgLayers),
+                bgLayers,
+                minRatio: 4.5,
+                painted: true
+              }
+            })
+          )
+        ]
+        return auditThemeContrast(pairs).map((f) => `${mode} ${f.name}`)
+      })
+    )
+
+  it("passes with the README's roles, for every style and code", () => {
+    expect(failuresOf([...STYLES, ...ALL_CODES], roles)).toEqual([])
+  })
+
+  it("needs those roles, because Fibre UI's own ones fail beside a preset", () => {
+    const failed = new Set(failuresOf(STYLES, {}))
+    expect(failed).toContain("light agent-done on card")
+    expect(failed).toContain("light brand-foreground on brand/88 over card")
+  })
+
+  it("maps only roles that Fibre UI has and the preset doesn't write", () => {
+    expect(Object.keys(roles).length).toBeGreaterThan(0)
+    for (const name of Object.keys(roles)) {
+      expect(fibre.light).toHaveProperty(name)
+      expect(SHADCN_COLOR_VARIABLES).not.toContain(name)
+    }
   })
 })
 

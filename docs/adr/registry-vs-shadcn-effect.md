@@ -1,6 +1,6 @@
 # Registry vs shadcn-effect
 
-Decision record, accepted on 2026-12-03. The maintainer chose option C. On 2026-12-04 the maintainer replaced the fallback to option B with the revisit trigger under [Recommended change](#recommended-change).
+Decision record, accepted on 2026-12-03. The maintainer chose option C. On 2026-12-04 the maintainer replaced the fallback to option B with a revisit trigger, and on 2026-12-28 replaced that trigger with [a second component source](#update-of-2026-12-28-fibre-ui-is-the-second-source).
 
 ## Question
 
@@ -18,7 +18,23 @@ These findings decide it:
 
 The preset layer is what this package does better. effect-ui-extra's contrast audit finds 5 of 17 token pairs below WCAG 2.1 AA in shadcn-effect's light theme. The same audit passes all 8 of this package's styles in light and dark (measured, [C9], [C6]).
 
-The main risk is shadcn-effect's age. It is six days old, has one author and 8 stars. If it goes quiet for 60 days, restore option B's 18 items from git (see [Recommended change](#recommended-change)).
+The main risk is shadcn-effect's age. It is six days old, has one author and 8 stars. If it goes quiet, users can take components from Fibre UI (see the update below).
+
+## Update of 2026-12-28: Fibre UI is the second source
+
+[Fibre UI](https://github.com/tonycastanheira/fibre-ui) appeared on 2026-12-10, and version 0.1.0 reached npm on 2026-12-18. It is an MIT-licensed design system on the same `effect/ui/kit`, installed with the shadcn CLI. Its README counts more than 160 components.
+
+**Decision.** The maintainer kept option C and named Fibre UI as a second place to get components. This replaces the plan to restore option B's 18 items if shadcn-effect had no commits for 60 days. Those items stay in git history.
+
+**Why this package keeps its course.** Fibre UI checks theme contrast too, with `Theme.audit`, but that reads hex colours only. Its README, roadmap and `src/Theme.ts` show no OKLCH, APCA or Display P3 checks, no preset codes, and no ARIA pattern or right-to-left checkers for other people's components (read at `33f34ef`).
+
+**Test of the presets on its components** (measured at `33f34ef`, on 2026-12-28):
+
+- **Dark mode was broken.** Fibre UI's default theme sets its dark colours on `:root.dark:not([data-theme])`, which outranked the `.dark.dark` of `--format shadcn`. Only 8 of the 31 variables took the preset's value. The selector is now `.dark.dark.dark.dark`, and `bun run check:shadcn-browser` covers it.
+- **Text on the component pages.** axe-core's `color-contrast` rule ran in Chromium on the previews of all 162 component pages, in light and dark. Fibre UI's own theme had 0 failures. With each of the 8 styles, and Fibre UI's theme chosen through `data-theme`, one label failed, in 5 light styles: the "done" status of a tool call, at 4.42:1 or more. axe could not decide on 161 text elements in each run.
+- **Colours that no page shows at rest.** The remaining failures are roles that the preset doesn't write, such as `brand` under the pointer. Fibre UI's own theme fails the same pairs. The block in the README's [Presets with Fibre UI](../../README.md#presets-with-fibre-ui) maps these roles to the preset, and then every text pair that the test lists passes for all 8 styles and 1,200 preset codes (`tests/presets/Shadcn.test.ts`).
+
+**Not tested:** the look of the components, their keyboard and screen-reader behaviour, and an install into an app through the shadcn CLI.
 
 ## Evidence
 
@@ -143,8 +159,8 @@ Option C, as two pull requests. PR 1 starts after #19, which adds a command to `
 - **Behaviour.** `effect-ui add`, `list`, `search`, `view`, `docs`, `apply`, `diff`, `icon-pack` and `registry` go away, along with the 5 item MCP tools. `VISUAL_PRESETS`, `generatePresetCss` and preset codes stay, so `effect-visual` keeps working.
 - **Tests.** `tests/registry/Registry.test.ts` (931 lines) keeps the 8-style contrast audit, preset codes, `init` and `preset`, the preset MCP tools and the version test. It drops the item compile, block, custom-registry and item MCP tests. `scripts/check-consumer.ts` line 154 drops its `REGISTRY_ITEMS.length >= 82`, `parseNamespacedItem`, `generateIconModule` and `validateCustomRegistry` checks. `size-budget.json` lowers the `effect-ui-extra/registry` budget (52,736 bytes). `scripts/verify-faults.ts` still targets `schema.ts` (measured), so its planted faults must still apply.
 - **Docs.** `README.md` line 15 and `package.json` `description` point to shadcn-effect for components. The summary in `scripts/gen-docs.ts` line 64 changes, then `bun run gen:docs` regenerates `AGENTS.md` and `llms.txt`.
-- **Revisit trigger.** If shadcn-effect has had no commits for 60 days, restore option B's 18 items and their dependencies from git, from the parent of the removal commit. Check the date of its newest commit with `gh api 'repos/shadcn-labs/shadcn-effect/commits?per_page=1' --jq '.[0].commit.committer.date'`.
-- **Why the fallback was replaced.** The first version of this record said to take option B if `gh api 'repos/shadcn-labs/shadcn-effect/commits?since=2026-12-04T00:00:00Z' --jq length` printed 0 when PR 1 was ready. Run at 00:16 CET on 2026-12-04, it printed 0. Its start time, 00:00 UTC, is 01:00 CET, so no commit could have counted yet. The newest commit was then `3fc495d` (2026-12-03 07:14 UTC), the one this record compares against. Sixteen quiet hours cannot show that a project has stopped, and the removal can be undone from git. So the maintainer chose C at once, with the trigger above.
+- **Revisit trigger (dropped on 2026-12-28).** It said to restore option B's 18 items from git if shadcn-effect had no commits for 60 days. [Fibre UI as the second source](#update-of-2026-12-28-fibre-ui-is-the-second-source) replaces it.
+- **Why the fallback was replaced.** The first version of this record said to take option B if `gh api 'repos/shadcn-labs/shadcn-effect/commits?since=2026-12-04T00:00:00Z' --jq length` printed 0 when PR 1 was ready. Run at 00:16 CET on 2026-12-04, it printed 0. Its start time, 00:00 UTC, is 01:00 CET, so no commit could have counted yet. The newest commit was then `3fc495d` (2026-12-03 07:14 UTC), the one this record compares against. Sixteen quiet hours cannot show that a project has stopped, and the removal can be undone from git. So the maintainer chose C at once, with the 60-day trigger.
 
 **PR 2 (optional): a shadcn variable adapter for presets.** `effect-ui preset --format shadcn` would write `--background`, `--card`, `--popover`, `--secondary`, `--sidebar-*` and `--chart-*`, so the 8 audited styles can theme shadcn-effect components. Its test would run `auditThemeContrast` on the written values. This is untested.
 
