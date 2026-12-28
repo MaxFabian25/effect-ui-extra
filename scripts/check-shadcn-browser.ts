@@ -6,10 +6,10 @@
 //    Chromium PNG pixels under both `--force-color-profile=srgb` and
 //    `--force-color-profile=display-p3-d65`.
 // Usage: bun scripts/check-shadcn-browser.ts
-import { readFileSync } from "node:fs"
+import { readFile } from "node:fs/promises"
 import { resolve } from "node:path"
 import { inflateSync } from "node:zlib"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { chromium } from "playwright"
 import {
   generateShadcnCss,
@@ -18,7 +18,31 @@ import {
   shadcnTheme
 } from "../src/presets/shadcn.js"
 
-const ROOT = resolve(import.meta.dirname, "..")
+const FIXTURES = resolve(import.meta.dirname, "../tests/presets/fixtures")
+
+class FixtureReadError extends Schema.TaggedError<
+  FixtureReadError,
+  { readonly brand: unique symbol }
+>()("FixtureReadError", {
+  message: Schema.String
+}) {}
+
+const readFixture = Effect.fn("readFixture")(function* (name: string) {
+  return yield* Effect.tryPromise({
+    try: (signal) =>
+      readFile(resolve(FIXTURES, name), { encoding: "utf8", signal }),
+    catch: (error) =>
+      new FixtureReadError({ message: `${name}: ${String(error)}` })
+  })
+})
+
+const [shadcnInit, fibreCss] = await Effect.runPromise(
+  Effect.all(
+    [readFixture("shadcn-effect-init.json"), readFixture("fibre-ui-theme.css")],
+    { concurrency: 2 }
+  )
+)
+
 const ColorVars = Schema.Record(Schema.String, Schema.String)
 const fixture = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -28,14 +52,7 @@ const fixture = Schema.decodeUnknownSync(
     cssVars: Schema.Struct({ light: ColorVars, dark: ColorVars })
   }),
   { onExcessProperty: "error" }
-)(
-  JSON.parse(
-    readFileSync(
-      resolve(ROOT, "tests/presets/fixtures/shadcn-effect-init.json"),
-      "utf8"
-    )
-  )
-)
+)(JSON.parse(shadcnInit))
 
 const stockShadcnCss = (): string => {
   const light = Object.entries(fixture.cssVars.light)
@@ -141,10 +158,6 @@ const failures: Array<string> = []
 const miraCss = generateShadcnCss("mira")
 const mira = shadcnTheme("mira")
 const stockCss = stockShadcnCss()
-const fibreCss = readFileSync(
-  resolve(ROOT, "tests/presets/fixtures/fibre-ui-theme.css"),
-  "utf8"
-)
 const CASCADES = [
   { name: "stock html", own: stockCss, html: ' class="dark"', mode: "dark" },
   { name: "stock body", own: stockCss, body: ' class="dark"', mode: "dark" },
