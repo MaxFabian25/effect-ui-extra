@@ -165,7 +165,7 @@ describe("Visual presets WCAG 2.1 AA audit", () => {
       "all 1,200 codes (eui)":
         "e438e63ebb2120480ff884551cfabbd3e2786f99ad98dcda0a431e6352fee8b0",
       "all 1,200 codes (shadcn)":
-        "39f9da748984ad2a5449408a0b4baa5bcda2b9c612303fc97a1ea77bbe517394"
+        "680800f7b57578671d8d7ff56376c08ceb545eb93f705cb80007900779952788"
     })
     expect(ALL_CODES).toHaveLength(1200)
   })

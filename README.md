@@ -14,7 +14,7 @@ Install from npm (`bun add effect-ui-extra effect@^4.2.0`) and import only the s
 - **`effect-ui-extra/direct`**: 2D spatial/grid focus, `CellRange` & `computeLassoSelection`, `SwipeActions`, `TestClock`-deterministic `holdEffect`/`repeatStream`, cycle-safe `TreeReorder`, cross-container Kanban `transferItem`, infinite-canvas `Viewport`/`Connect`, quadratic edge `computeAutoScroll`, `TimeSpan` math, `NumberScale` (linear/log/custom + locale formatting/parsing), `draftMove` controller, 2D `computeVirtualGrid`, CLDR `firstDayOfWeek` + `PlainDate` helpers, 2D `stepMove2D`/`stepResizeBox`/`computeDragPreview`, and `textEditor` caret-preserving helpers.
 - **`effect-ui-extra/theme`** & **`effect-ui-extra/theme/effect-ui.css`**: OKLCH / sRGB / Display-P3 gamut engine (`clampToGamut`, `mixOklch`, `generateScale`; `isInSrgbGamut` checks linear channels within a `±0.0001` tolerance), `deltaEOK` perceptual distance, 148 CSS named colors, WCAG 2.1 + APCA contrast math (`wcagContrast`, `apcaContrast`, `auditThemeContrast`), `generateThemeCss`, and optional `@layer effect-ui` stylesheet with `light-dark()` and `[data-color-scheme]` integration and a CSS-only [fluid hover](#fluid-hover).
 - **`effect-ui-extra/motion`**: closed-form analytical springs (`solveSpring`, `settleTime`, `springLinearEasing` CSS `linear(...)`), `createVelocityTracker`, `projectDistance`, `rubberBand`, `resolveSnapPoints`/`findSnapIndex`, `reduceSheet`, `reduceScrollHandoff`, radial `sectorOf`, popup `computeSafePolygon`/`isPointInSafePolygon`, `reducePresence`, and `reduceCarousel`.
-- **`effect-ui-extra/presets`** & **`effect-ui-extra` CLI**: the theme layer for Effect UI apps. `8` WCAG-audited OKLCH visual styles (`vega`, `nova`, `maia`, `lyra`, `mira`, `luma`, `rhea`, `sera`) + composable `v1-...` preset codes written as Tailwind v4 theme CSS (`VISUAL_PRESETS`, `generatePresetCss`) or, with `--format shadcn`, as the 31 colour variables and `--radius` that shadcn-effect reads (`shadcnTheme`, `generateShadcnCss`, `shadcnContrastPairs`; every style and preset code stays inside sRGB gamut within `±0.0001` linear-channel tolerance and passes the 8-bit painted contrast audit in both sRGB and Display P3 for light and dark), a preset-filled coding-agent setup prompt (`formatAgentPrompt`, or `effect-ui-extra prompt`), a 3-tool JSON-RPC 2.0 `effect-ui-extra mcp` stdio server (`list_presets`, `compose_preset`, `get_audit_checklist`), and `bunx effect-ui-extra init|info|prompt|preset|mcp`. The bin has the package's name, so `bunx` resolves it to this npm package with or without a local install. Components come from [shadcn-effect](https://github.com/shadcn-labs/shadcn-effect), a port of shadcn/ui onto `effect/ui/kit`: run its init once (`bunx shadcn@latest init https://shadcn-effect.com/r/init.json`, see its [installation guide](https://github.com/shadcn-labs/shadcn-effect/blob/main/src/docs/installation.md)), then `bunx shadcn@latest add @shadcn-effect/<name>`.
+- **`effect-ui-extra/presets`** & **`effect-ui-extra` CLI**: the theme layer for Effect UI apps. `8` WCAG-audited OKLCH visual styles (`vega`, `nova`, `maia`, `lyra`, `mira`, `luma`, `rhea`, `sera`) + composable `v1-...` preset codes written as Tailwind v4 theme CSS (`VISUAL_PRESETS`, `generatePresetCss`) or, with `--format shadcn`, as the 31 colour variables and `--radius` that shadcn-effect reads (`shadcnTheme`, `generateShadcnCss`, `shadcnContrastPairs`; every style and preset code stays inside sRGB gamut within `±0.0001` linear-channel tolerance and passes the 8-bit painted contrast audit in both sRGB and Display P3 for light and dark), a preset-filled coding-agent setup prompt (`formatAgentPrompt`, or `effect-ui-extra prompt`), a 3-tool JSON-RPC 2.0 `effect-ui-extra mcp` stdio server (`list_presets`, `compose_preset`, `get_audit_checklist`), and `bunx effect-ui-extra init|info|prompt|preset|mcp`. The bin has the package's name, so `bunx` resolves it to this npm package with or without a local install. Components come from [shadcn-effect](https://github.com/shadcn-labs/shadcn-effect), a port of shadcn/ui onto `effect/ui/kit`: run its init once (`bunx shadcn@latest init https://shadcn-effect.com/r/init.json`, see its [installation guide](https://github.com/shadcn-labs/shadcn-effect/blob/main/src/docs/installation.md)), then `bunx shadcn@latest add @shadcn-effect/<name>`. [Fibre UI](#presets-with-fibre-ui) is a second source.
 
 Namespace imports are also available from the root entry (`import { A11y, Page, Widgets, Direct, Theme, Motion, Presets } from "effect-ui-extra"`).
 
@@ -27,6 +27,28 @@ bunx effect-ui-extra prompt v1-sera-slate-emerald-lg --dir src/ui
 ```
 
 The prompt tells the agent to install the package from npm at the version that printed it (`bun add effect-ui-extra@<version> effect@^4.2.0`), run `effect-ui-extra init --preset sera --dir src/ui` and `effect-ui-extra preset apply v1-sera-slate-emerald-lg`, and import the generated theme after Tailwind CSS v4. It then sends the agent through shadcn-effect's installation guide, which runs `bunx shadcn@latest init https://shadcn-effect.com/r/init.json`, to add components with `bunx shadcn@latest add @shadcn-effect/<name>`. Last, it runs `effect-ui-extra preset apply v1-sera-slate-emerald-lg --format shadcn` so those components take the audited preset, and registers `bunx effect-ui-extra@<version> mcp` for MCP-capable agents. `effect-ui.json` records the format, so later `preset apply` runs keep it until `--format eui`. Every CLI command it prints starts with `bunx effect-ui-extra`: the bin has the package's name, so `bunx` cannot resolve it to npm's unrelated `effect-ui` package. An invalid preset exits with status 1 and names the part that failed, such as `Invalid preset "v1-nova-slate-purple-md"` followed by the allowed accents. `prompt` also exits with status 1 for an empty `--dir`, a flag without a value, a `--flag=value` form, a second preset, or any other option, such as the `--style` and `--accent` flags of `preset encode`. `effect-ui-extra prompt --help` prints its usage, and so does `--help` or `-h` after any other command, such as `effect-ui-extra init --help`; it writes nothing. A `--dir` with spaces or shell characters is quoted in the printed commands.
+
+## Presets with Fibre UI
+
+[Fibre UI](https://github.com/tonycastanheira/fibre-ui) is a second source of components for `effect/ui/kit`. Its README counts more than 160, among them page sections, app screens and agent interfaces. It uses shadcn's variable names, so the presets from `--format shadcn` fit it too. It is young: version 0.1.0 came out on 18 December 2026.
+
+1. Set up Fibre UI as its [installation guide](https://tonycastanheira.github.io/fibre-ui/guides/installation.html) says, and keep the `themes.css` that it writes. The preset replaces its colours and radius, but not its fonts, spacing and motion.
+2. Write the preset with `bunx effect-ui-extra preset apply <style|v1-code> --format shadcn`, and import the file beside `themes.css`.
+3. Add this to your stylesheet. Fibre UI also has colour roles that shadcn doesn't, and without these lines they keep Fibre UI's teal:
+
+```css
+:root:root,
+.dark.dark.dark.dark {
+  --brand: var(--primary);
+  --brand-foreground: var(--primary-foreground);
+  --brand-soft: var(--accent);
+  --brand-soft-foreground: var(--accent-foreground);
+  --brand-wash: var(--muted);
+  --agent-done: var(--success);
+}
+```
+
+Dark mode needs the `dark` class, because Fibre UI doesn't read `data-color-scheme`. With these lines, text reaches 4.5:1 on Fibre UI's surfaces, fills and button hovers in light and dark, for all 8 styles and every preset code. `tests/presets/Shadcn.test.ts` lists the pairs and checks them against Fibre UI's theme at commit `33f34ef`.
 
 ## Fluid hover
 
@@ -105,7 +127,7 @@ These changes land before the first npm release (0.6.0), so importers of a 0.5.x
 
 ## Decisions
 
-- [Registry vs shadcn-effect](docs/adr/registry-vs-shadcn-effect.md) (accepted 2026-12-03): drop the registry's copy-paste components and keep its preset and theme layer, now that `shadcn-labs/shadcn-effect` ports shadcn/ui to the same `effect/ui/kit`.
+- [Registry vs shadcn-effect](docs/adr/registry-vs-shadcn-effect.md) (accepted 2026-12-03): drop the registry's copy-paste components and keep its preset and theme layer, now that `shadcn-labs/shadcn-effect` ports shadcn/ui to the same `effect/ui/kit`. Since 2026-12-28, Fibre UI is the second component source.
 
 ## License
 

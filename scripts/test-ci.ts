@@ -81,13 +81,18 @@ const CODE: Rows = [
     /^playground\/(?:(?:src|tests|scripts)\/[\w./-]+\.(?:ts|css)|index\.html)$/u,
     [...PLAYGROUND, "playground", "smoke"]
   ],
-  // The package holds these, and a playground test reads the README.
+  // The package holds these. A playground test and the Shadcn test read the README.
   [
     /^(?:README\.md|AGENTS\.md|llms\.txt|LICENSE)$/u,
-    ["playground/tests/Deploy.test.ts", "package", "playground"]
+    [
+      "playground/tests/Deploy.test.ts",
+      "tests/presets/Shadcn.test.ts",
+      "package",
+      "playground"
+    ]
   ],
   [
-    /^tests\/presets\/fixtures\/shadcn-effect-init\.json$/u,
+    /^tests\/presets\/fixtures\/(?:shadcn-effect-init\.json|fibre-ui-theme\.css)$/u,
     ["tests/presets/Shadcn.test.ts", "styles"]
   ],
   [/^scripts\/verify-faults\.ts$/u, [FAULTS]]

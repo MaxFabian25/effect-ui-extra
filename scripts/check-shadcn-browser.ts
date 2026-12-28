@@ -1,14 +1,15 @@
 // Real-browser check for the shadcn variable adapter in Chromium:
-// 1. Dark-mode cascade: `.dark.dark` beats stock shadcn `.dark` in both import
-//    orders on `<html>`, `<body>`, and a `.dark` subtree (all 31 variables).
+// 1. Cascade: the adapter beats stock shadcn `.dark` in both import orders on
+//    `<html>`, `<body>`, and a `.dark` subtree, and Fibre UI's default theme in
+//    light and dark with and without `data-theme` (all 31 variables).
 // 2. Painted contrast: tightest alpha pairs pass WCAG 2.1 AA (4.5:1) from real
 //    Chromium PNG pixels under both `--force-color-profile=srgb` and
 //    `--force-color-profile=display-p3-d65`.
 // Usage: bun scripts/check-shadcn-browser.ts
-import { readFileSync } from "node:fs"
+import { readFile } from "node:fs/promises"
 import { resolve } from "node:path"
 import { inflateSync } from "node:zlib"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { chromium } from "playwright"
 import {
   generateShadcnCss,
@@ -17,7 +18,31 @@ import {
   shadcnTheme
 } from "../src/presets/shadcn.js"
 
-const ROOT = resolve(import.meta.dirname, "..")
+const FIXTURES = resolve(import.meta.dirname, "../tests/presets/fixtures")
+
+class FixtureReadError extends Schema.TaggedError<
+  FixtureReadError,
+  { readonly brand: unique symbol }
+>()("FixtureReadError", {
+  message: Schema.String
+}) {}
+
+const readFixture = Effect.fn("readFixture")(function* (name: string) {
+  return yield* Effect.tryPromise({
+    try: (signal) =>
+      readFile(resolve(FIXTURES, name), { encoding: "utf8", signal }),
+    catch: (error) =>
+      new FixtureReadError({ message: `${name}: ${String(error)}` })
+  })
+})
+
+const [shadcnInit, fibreCss] = await Effect.runPromise(
+  Effect.all(
+    [readFixture("shadcn-effect-init.json"), readFixture("fibre-ui-theme.css")],
+    { concurrency: 2 }
+  )
+)
+
 const ColorVars = Schema.Record(Schema.String, Schema.String)
 const fixture = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -27,14 +52,7 @@ const fixture = Schema.decodeUnknownSync(
     cssVars: Schema.Struct({ light: ColorVars, dark: ColorVars })
   }),
   { onExcessProperty: "error" }
-)(
-  JSON.parse(
-    readFileSync(
-      resolve(ROOT, "tests/presets/fixtures/shadcn-effect-init.json"),
-      "utf8"
-    )
-  )
-)
+)(JSON.parse(shadcnInit))
 
 const stockShadcnCss = (): string => {
   const light = Object.entries(fixture.cssVars.light)
@@ -136,10 +154,42 @@ const wrapLayers = (layers: ReadonlyArray<string>): string => {
 
 const failures: Array<string> = []
 
-// 1. Dark-mode cascade across <html>, <body>, and a `.dark` subtree in both import orders.
+// 1. Cascade against each component source's own theme, in both import orders.
 const miraCss = generateShadcnCss("mira")
-const miraDark = shadcnTheme("mira").dark
+const mira = shadcnTheme("mira")
 const stockCss = stockShadcnCss()
+const CASCADES = [
+  { name: "stock html", own: stockCss, html: ' class="dark"', mode: "dark" },
+  { name: "stock body", own: stockCss, body: ' class="dark"', mode: "dark" },
+  { name: "stock subtree", own: stockCss, div: ' class="dark"', mode: "dark" },
+  { name: "fibre light", own: fibreCss, mode: "light" },
+  { name: "fibre dark", own: fibreCss, html: ' class="dark"', mode: "dark" },
+  {
+    name: "fibre data-theme light",
+    own: fibreCss,
+    html: ' data-theme="fibre"',
+    mode: "light"
+  },
+  {
+    name: "fibre data-theme dark",
+    own: fibreCss,
+    html: ' data-theme="fibre" class="dark"',
+    mode: "dark"
+  },
+  {
+    name: "fibre body",
+    own: fibreCss,
+    body: ' class="dark"',
+    mode: "dark"
+  }
+] as const satisfies ReadonlyArray<{
+  readonly name: string
+  readonly own: string
+  readonly html?: string
+  readonly body?: string
+  readonly div?: string
+  readonly mode: "light" | "dark"
+}>
 const cascadeBrowser = await chromium.launch({
   args: [
     "--use-angle=swiftshader",
@@ -149,20 +199,18 @@ const cascadeBrowser = await chromium.launch({
 })
 try {
   const page = await cascadeBrowser.newPage()
-  for (const order of [
-    "adapter-before-stock",
-    "stock-before-adapter"
-  ] as const) {
-    const styles =
-      order === "adapter-before-stock"
-        ? `<style>${miraCss}</style><style>${stockCss}</style>`
-        : `<style>${stockCss}</style><style>${miraCss}</style>`
-    for (const scope of ["html", "body", "subtree"] as const) {
-      const htmlAttr = scope === "html" ? ' class="dark"' : ""
-      const bodyAttr = scope === "body" ? ' class="dark"' : ""
-      const divAttr = scope === "subtree" ? ' class="dark"' : ""
+  for (const order of ["adapter first", "adapter last"] as const) {
+    for (const cascade of CASCADES) {
+      const { name, own, mode } = cascade
+      const styles =
+        order === "adapter first"
+          ? `<style>${miraCss}</style><style>${own}</style>`
+          : `<style>${own}</style><style>${miraCss}</style>`
+      const html = "html" in cascade ? cascade.html : ""
+      const body = "body" in cascade ? cascade.body : ""
+      const div = "div" in cascade ? cascade.div : ""
       await page.setContent(
-        `<!doctype html><html${htmlAttr}><head>${styles}</head><body${bodyAttr}><div id="target"${divAttr}><button id="btn">Hi</button></div></body></html>`
+        `<!doctype html><html${html}><head>${styles}</head><body${body}><div id="target"${div}><button id="btn">Hi</button></div></body></html>`
       )
       const mismatches = await page.evaluate(
         ({ expected, vars }) => {
@@ -180,16 +228,16 @@ try {
         },
         {
           vars: [...SHADCN_COLOR_VARIABLES],
-          expected: miraDark
+          expected: mira[mode]
         }
       )
       if (mismatches.length > 0) {
         failures.push(
-          `cascade ${order} scope=${scope}: ${mismatches.length} mismatch(es) (${mismatches[0] ?? ""})`
+          `cascade ${order}, ${name}: ${mismatches.length} mismatch(es) (${mismatches[0] ?? ""})`
         )
       }
       console.log(
-        `${mismatches.length === 0 ? "PASS" : "FAIL"} cascade ${order} scope=${scope} (${mismatches.length}/31 mismatches)`
+        `${mismatches.length === 0 ? "PASS" : "FAIL"} cascade ${order}, ${name} (${mismatches.length}/31 mismatches)`
       )
     }
   }

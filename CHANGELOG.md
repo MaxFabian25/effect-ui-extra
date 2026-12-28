@@ -96,6 +96,7 @@ The CSS that these functions and files give has changed, so run `effect-ui-extra
 - **The same CSS inside a `whitespace-nowrap` parent:** a `p` or `h2` there now stays on one line, as the parent asks. Before, it wrapped, so check such places for overflow.
 - **`generateShadcnCss` and `--format shadcn`:** with `data-color-scheme="system"`, which `preferencesScript()` writes by default, the theme follows a dark operating system. Before, it stayed light.
 - **The same shadcn CSS and `dark:` classes:** on a dark system the colours turn dark by default, while shadcn's `dark:` classes still wait for `.dark`.
+- **The same shadcn CSS beside [Fibre UI](https://github.com/tonycastanheira/fibre-ui)'s theme:** the preset's dark colours now win there too, because the selector is `.dark.dark.dark.dark` instead of `.dark.dark`. If you override a preset colour with your own `.dark` rule, give that rule the same selector and put it after the preset. The README shows how to use the presets with Fibre UI's components.
 
 ### Fixed
 
