@@ -240,6 +240,7 @@ const HELP_TEXT = `effect-ui-extra — audited theme presets, agent setup prompt
 Components come from shadcn-effect (https://shadcn-effect.com). Run its init once, then add components:
   bunx shadcn@latest init https://shadcn-effect.com/r/init.json
   bunx shadcn@latest add @shadcn-effect/<name>
+Fibre UI is a second source. Its setup is in the README under "Presets with Fibre UI".
 
 Commands:
 ${Object.values(COMMAND_USAGE)

@@ -39,7 +39,8 @@ const SUBPROCESS_TEST_TIMEOUT_MS = 30_000
 const SHADCN_EFFECT_LINE = [
   "Components come from shadcn-effect (https://shadcn-effect.com). Run its init once, then add components:",
   "  bunx shadcn@latest init https://shadcn-effect.com/r/init.json",
-  "  bunx shadcn@latest add @shadcn-effect/<name>"
+  "  bunx shadcn@latest add @shadcn-effect/<name>",
+  'Fibre UI is a second source. Its setup is in the README under "Presets with Fibre UI".'
 ].join("\n")
 
 const McpContentSchema = Schema.Struct({
@@ -165,7 +166,7 @@ describe("Visual presets WCAG 2.1 AA audit", () => {
       "all 1,200 codes (eui)":
         "e438e63ebb2120480ff884551cfabbd3e2786f99ad98dcda0a431e6352fee8b0",
       "all 1,200 codes (shadcn)":
-        "680800f7b57578671d8d7ff56376c08ceb545eb93f705cb80007900779952788"
+        "e774be2ad632981bfec7949b8dc0a7a40e5286611d00ab24ffebbc22155960b2"
     })
     expect(ALL_CODES).toHaveLength(1200)
   })

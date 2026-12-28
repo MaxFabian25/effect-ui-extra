@@ -41,6 +41,16 @@ test("names shadcn-effect in every document that describes the package", () => {
   }
 })
 
+test("names Fibre UI as the second source and points to its setup, in every document for agents", () => {
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8")
+  expect(readme).toContain("\n## Presets with Fibre UI\n")
+  for (const file of ["AGENTS.md", "llms.txt"]) {
+    const text = readFileSync(new URL(`../${file}`, import.meta.url), "utf8")
+    expect(text).toContain("github.com/tonycastanheira/fibre-ui")
+    expect(text).toContain('"Presets with Fibre UI"')
+  }
+})
+
 test("includes presets subpath in rule 1 and rendered markup check in AGENTS.md", () => {
   const agents = readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8")
   expect(agents).toMatch(/^1\. .*`effect-ui-extra\/presets`/m)

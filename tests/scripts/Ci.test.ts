@@ -37,8 +37,8 @@ test("includes the browser and filesystem readers of styles and fixtures", () =>
       select([["M", `tests/presets/fixtures/${fixture}`]], "push")
     ).toEqual([...always, "tests/presets/Shadcn.test.ts", "styles"])
   }
-  expect(select([["M", "README.md"]], "push")).toContain(
-    "tests/presets/Shadcn.test.ts"
+  expect(select([["M", "README.md"]], "push")).toEqual(
+    expect.arrayContaining(["tests/presets/Shadcn.test.ts", "styles"])
   )
   expect(select([["M", "tests/page/Overlays.test.ts"]], "push")).toEqual([
     ...always,

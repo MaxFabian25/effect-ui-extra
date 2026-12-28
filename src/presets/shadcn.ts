@@ -346,11 +346,13 @@ const declarations = (colors: ShadcnColors, indent: string): string =>
   ).join("\n")
 
 /**
- * Writes a shadcn theme as CSS for a shadcn-effect or Fibre UI app. The
- * selectors `:root:root` and `.dark.dark.dark.dark` are more specific than the
- * `:root` and `.dark` rules shadcn's `init` writes, and than the
- * `:root.dark:not([data-theme])` of Fibre UI's default theme. So this file wins
- * in either import order whether `.dark` sits on `<html>`, `<body>`, or a subtree.
+ * Writes a shadcn theme as CSS for a shadcn-effect or Fibre UI app. The file
+ * wins in either import order whether `.dark` sits on `<html>`, `<body>`, or a
+ * subtree. On `<html>`, `:root:root` and `:root.dark.dark.dark` are more
+ * specific than the `:root` and `.dark` rules shadcn's `init` writes, and than
+ * the `:root.dark:not([data-theme])` of Fibre UI's default theme. Below it,
+ * `html .dark` beats `.dark` but not `[data-theme="<name>"].dark`, so an element
+ * that picks a Fibre UI theme of its own keeps that theme.
  * `:root[data-color-scheme="dark"]` and `"system"` match effect-ui-extra/page's
  * `preferencesScript()`. Without that attribute only `.dark` turns the theme
  * dark, because an app that uses the class alone may be light on a dark system.
@@ -365,7 +367,8 @@ export const generateShadcnCss = (styleOrCode: string): string => {
 ${declarations(theme.light, "  ")}
 }
 
-.dark.dark.dark.dark,
+:root.dark.dark.dark,
+html .dark,
 :root[data-color-scheme="dark"] {
 ${declarations(theme.dark, "  ")}
 }
