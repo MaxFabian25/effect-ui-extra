@@ -133,7 +133,7 @@ These changes land before the first npm release (0.6.0), so importers of a 0.5.x
 
 ## Goal
 
-[GOALS.md](GOALS.md) says what success is for this project.
+[GOALS.md](https://github.com/MaxFabian25/effect-ui-extra/blob/main/GOALS.md) says what success is for this project.
 
 ## License
 
