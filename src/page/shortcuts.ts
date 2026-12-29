@@ -244,7 +244,7 @@ export const makeShortcutRegistry: Effect.Effect<ShortcutRegistryService> =
           {
             scope: string
             signature: string
-            /** The keys that this press fires, by the id of their entry. */
+            /** The keys that this press fires, by the id of their entry, `mod` first. */
             rows: Map<string, ShortcutKeys>
           }
         >()
@@ -259,7 +259,8 @@ export const makeShortcutRegistry: Effect.Effect<ShortcutRegistryService> =
                 signature,
                 rows: new Map<string, ShortcutKeys>()
               }
-              if (!bucket.rows.has(entry.id)) bucket.rows.set(entry.id, keys)
+              if (keys.mod || !bucket.rows.has(entry.id))
+                bucket.rows.set(entry.id, keys)
               grouped.set(mapKey, bucket)
             }
           }

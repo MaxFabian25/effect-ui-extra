@@ -208,6 +208,37 @@ describe("Shortcut discovery, formatting, aria-keyshortcuts, and conflict detect
       }).pipe(Effect.provide(shortcutRegistryLayer))
   )
 
+  it.effect("reports a clash once, whatever the order of the keys", () =>
+    Effect.gen(function* () {
+      const registry = yield* ShortcutRegistry
+      const ctrl = { ctrl: true, key: "y" }
+      const mod = { mod: true, key: "y" }
+      for (const [own, other] of [
+        [ctrl, mod],
+        [mod, ctrl]
+      ] as const) {
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* registry.register({
+              id: "redo",
+              label: "Redo",
+              ...own,
+              alternatives: [other]
+            })
+            yield* registry.register({
+              id: "history",
+              label: "History",
+              ...mod
+            })
+            expect(yield* registry.conflicts).toEqual([
+              { scope: "global", signature: "mod+y", ids: ["redo", "history"] }
+            ])
+          })
+        )
+      }
+    }).pipe(Effect.provide(shortcutRegistryLayer))
+  )
+
   it.effect(
     "registers shortcuts per Scope, detects same-scope conflicts, and shares one source of truth with HtmlKeyboard",
     () =>

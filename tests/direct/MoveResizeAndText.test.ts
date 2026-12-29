@@ -72,6 +72,56 @@ describe("2D move, 8-handle resize, and drag preview", () => {
     })
   })
 
+  it("draws inside the bounds, also from a press close to an edge", () => {
+    const bounds = { x: 0, y: 0, width: 100, height: 100 }
+    expect(stepDrawBox({ x: 95, y: 50 }, 60, 30, { bounds })).toEqual({
+      x: 84,
+      y: 50,
+      width: 16,
+      height: 30
+    })
+    expect(stepDrawBox({ x: 50, y: 95 }, 30, 60, { bounds })).toEqual({
+      x: 50,
+      y: 84,
+      width: 30,
+      height: 16
+    })
+
+    // Bounds away from 0 and off the grid, and every edge, drag and option.
+    const area = { x: 20, y: 30, width: 98, height: 77 }
+    for (const option of [
+      {},
+      { preserveAspectRatio: true },
+      { aspectRatio: 2 },
+      { aspectRatio: 0.5 },
+      { fromCenter: true },
+      { fromCenter: true, aspectRatio: 2 },
+      { grid: 10 },
+      { grid: 10, minWidth: 1, minHeight: 1 },
+      { minWidth: 40, minHeight: 30 }
+    ]) {
+      for (const px of [0, 3, 49, 95, 98]) {
+        for (const py of [0, 3, 40, 74, 77]) {
+          for (const dx of [-200, -5, 5, 200]) {
+            for (const dy of [-200, -5, 5, 200]) {
+              const from = { x: area.x + px, y: area.y + py }
+              const box = stepDrawBox(from, dx, dy, { ...option, bounds: area })
+              const inside =
+                box.x >= area.x &&
+                box.y >= area.y &&
+                box.x + box.width <= area.x + area.width + 1e-9 &&
+                box.y + box.height <= area.y + area.height + 1e-9
+              expect(
+                inside,
+                JSON.stringify({ option, from, dx, dy, box })
+              ).toBe(true)
+            }
+          }
+        }
+      }
+    }
+  })
+
   it("snaps only the axes that the drag changes", () => {
     const offGrid = { x: 103, y: 105, width: 203, height: 107 }
     const grid = { grid: 10 }
