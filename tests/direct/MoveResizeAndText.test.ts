@@ -124,6 +124,22 @@ describe("2D move, 8-handle resize, and drag preview", () => {
     }
   })
 
+  it("keeps the minimum size of a drawn box when the bounds are too small for it", () => {
+    const from = { x: 5, y: 5 }
+    expect(
+      stepDrawBox(from, 20, 20, {
+        bounds: { x: 0, y: 0, width: 10, height: 10 }
+      })
+    ).toEqual({ x: 0, y: 0, width: 16, height: 16 })
+    // Only the width is too long here, because the ratio needs 64 for a height of 16.
+    expect(
+      stepDrawBox(from, 20, 20, {
+        aspectRatio: 4,
+        bounds: { x: 0, y: 0, width: 40, height: 40 }
+      })
+    ).toEqual({ x: 0, y: 5, width: 64, height: 16 })
+  })
+
   it("snaps only the axes that the drag changes", () => {
     const offGrid = { x: 103, y: 105, width: 203, height: 107 }
     const grid = { grid: 10 }

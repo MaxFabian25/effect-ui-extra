@@ -191,7 +191,9 @@ export const stepResizeBox = (
  * threshold, because the box is never smaller than `minWidth` and `minHeight`.
  * With `grid`, `from` snaps too. `preserveAspectRatio` (e.g. while holding
  * `Shift`) draws a square, and `fromCenter` draws around `from`. Close to an
- * edge of `bounds`, the smallest box moves away from `from` to stay inside.
+ * edge of `bounds`, the smallest box moves away from `from` to stay inside. As
+ * in `stepResizeBox`, the minimum size wins over `bounds` that are too small for
+ * it: the box then starts at their top or left edge and reaches past the other.
  */
 export const stepDrawBox = (
   from: Point,
