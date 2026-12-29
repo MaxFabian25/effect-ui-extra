@@ -277,6 +277,26 @@ describe("Canvas Viewport and Connect", () => {
     expect(center.y).toBeCloseTo(300, 5)
   })
 
+  it("centers fitBounds in the room that a padding per side leaves", () => {
+    const content = { left: 0, top: 0, right: 200, bottom: 100 }
+    for (const [padding, expected] of [
+      [{ bottom: 100 }, { x: 0, y: 0, zoom: 2 }],
+      [
+        { top: 100, bottom: undefined },
+        { x: 0, y: 100, zoom: 2 }
+      ],
+      [{ left: 200 }, { x: 200, y: 100, zoom: 1 }],
+      [{ right: 200 }, { x: 0, y: 100, zoom: 1 }],
+      [50, { x: 50, y: 75, zoom: 1.5 }],
+      [undefined, { x: 32, y: 66, zoom: 1.68 }]
+    ] as const) {
+      expect(
+        fitBounds(content, 400, 300, padding),
+        JSON.stringify(padding)
+      ).toEqual(expected)
+    }
+  })
+
   it("snaps compatible ports, rejects same-node/same-direction ports, and navigates spatially", () => {
     const outA = {
       id: "a-out",

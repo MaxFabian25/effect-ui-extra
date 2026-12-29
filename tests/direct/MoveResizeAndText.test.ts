@@ -3,6 +3,7 @@ import {
   computeDragPreview,
   findWordBoundary,
   replaceTextRange,
+  stepDrawBox,
   stepMove2D,
   stepResizeBox,
   toggleLinePrefix,
@@ -38,6 +39,105 @@ describe("2D move, 8-handle resize, and drag preview", () => {
     })
     expect(minClamped.width).toBe(40)
     expect(minClamped.height).toBe(30)
+  })
+
+  it("draws a new box from the press in any direction", () => {
+    const from = { x: 100, y: 100 }
+    for (const [dx, dy, expected] of [
+      [60, 40, { x: 100, y: 100, width: 60, height: 40 }],
+      [-60, 40, { x: 40, y: 100, width: 60, height: 40 }],
+      [60, -40, { x: 100, y: 60, width: 60, height: 40 }],
+      [-60, -40, { x: 40, y: 60, width: 60, height: 40 }],
+      [60, 0, { x: 100, y: 100, width: 60, height: 16 }],
+      [0, 40, { x: 100, y: 100, width: 16, height: 40 }]
+    ] as const) {
+      expect(stepDrawBox(from, dx, dy), `${dx}, ${dy}`).toEqual(expected)
+    }
+
+    expect(stepDrawBox(from, -60, 40, { preserveAspectRatio: true })).toEqual({
+      x: 40,
+      y: 100,
+      width: 60,
+      height: 60
+    })
+    expect(
+      stepDrawBox(from, -500, 40, {
+        bounds: { x: 20, y: 0, width: 400, height: 400 }
+      })
+    ).toEqual({ x: 20, y: 100, width: 80, height: 40 })
+    // Both corners land on the grid, also when the press doesn't.
+    expect(stepDrawBox({ x: 103, y: 98 }, 58, -41, { grid: 10 })).toEqual({
+      x: 100,
+      y: 60,
+      width: 60,
+      height: 40
+    })
+  })
+
+  it("draws inside the bounds, also from a press close to an edge", () => {
+    const bounds = { x: 0, y: 0, width: 100, height: 100 }
+    expect(stepDrawBox({ x: 95, y: 50 }, 60, 30, { bounds })).toEqual({
+      x: 84,
+      y: 50,
+      width: 16,
+      height: 30
+    })
+    expect(stepDrawBox({ x: 50, y: 95 }, 30, 60, { bounds })).toEqual({
+      x: 50,
+      y: 84,
+      width: 30,
+      height: 16
+    })
+
+    // Bounds away from 0 and off the grid, and every edge, drag and option.
+    const area = { x: 20, y: 30, width: 98, height: 77 }
+    for (const option of [
+      {},
+      { preserveAspectRatio: true },
+      { aspectRatio: 2 },
+      { aspectRatio: 0.5 },
+      { fromCenter: true },
+      { fromCenter: true, aspectRatio: 2 },
+      { grid: 10 },
+      { grid: 10, minWidth: 1, minHeight: 1 },
+      { minWidth: 40, minHeight: 30 }
+    ]) {
+      for (const px of [0, 3, 49, 95, 98]) {
+        for (const py of [0, 3, 40, 74, 77]) {
+          for (const dx of [-200, -5, 5, 200]) {
+            for (const dy of [-200, -5, 5, 200]) {
+              const from = { x: area.x + px, y: area.y + py }
+              const box = stepDrawBox(from, dx, dy, { ...option, bounds: area })
+              const inside =
+                box.x >= area.x &&
+                box.y >= area.y &&
+                box.x + box.width <= area.x + area.width + 1e-9 &&
+                box.y + box.height <= area.y + area.height + 1e-9
+              expect(
+                inside,
+                JSON.stringify({ option, from, dx, dy, box })
+              ).toBe(true)
+            }
+          }
+        }
+      }
+    }
+  })
+
+  it("keeps the minimum size of a drawn box when the bounds are too small for it", () => {
+    const from = { x: 5, y: 5 }
+    expect(
+      stepDrawBox(from, 20, 20, {
+        bounds: { x: 0, y: 0, width: 10, height: 10 }
+      })
+    ).toEqual({ x: 0, y: 0, width: 16, height: 16 })
+    // Only the width is too long here, because the ratio needs 64 for a height of 16.
+    expect(
+      stepDrawBox(from, 20, 20, {
+        aspectRatio: 4,
+        bounds: { x: 0, y: 0, width: 40, height: 40 }
+      })
+    ).toEqual({ x: 0, y: 5, width: 64, height: 16 })
   })
 
   it("snaps only the axes that the drag changes", () => {

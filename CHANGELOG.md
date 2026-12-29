@@ -5,6 +5,9 @@
 ### Added
 
 - **`checkPattern` and `auditPattern`:** `comboboxList: "always-visible"` audits a combobox whose list never closes, such as a command palette in a dialog. The combobox must start with `aria-expanded="true"`, and the audit doesn't check Escape, because that key belongs to the dialog. With `staticOnly`, the audit checks the list and its options too. The default stays `"popup"`, where Escape must close the list.
+- **`createShortcutTable`, `ShortcutRegistry`, `formatShortcut` and `ariaKeyshortcuts`:** `alternatives` gives one action several keys, such as `mod+shift+z` and `mod+y` for redo. Any of them sends the message. `formatShortcut` shows the first, `ariaKeyshortcuts` lists them all, and `conflicts` checks each one. The new type `ShortcutKeys` describes one set of keys.
+- **`fitBounds`:** `padding` also takes a number per side, such as `{ bottom: 64 }` above a floating toolbar, and centers the content in the room that is left. A single number works as before.
+- **`stepDrawBox`:** draws a new box from a press on empty space, in any direction, with the options of `stepResizeBox`.
 
 ### Changed
 

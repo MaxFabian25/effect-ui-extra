@@ -53,6 +53,7 @@ export {
   makeShortcutRegistry,
   type ShortcutBinding,
   type ShortcutConflict,
+  type ShortcutKeys,
   type ShortcutMetadata,
   type ShortcutPlatform,
   ShortcutRegistry,

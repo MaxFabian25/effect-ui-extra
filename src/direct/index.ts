@@ -60,6 +60,7 @@ export {
   panViewport,
   screenToCanvas,
   type Viewport,
+  type ViewportPadding,
   viewportTransformCss,
   zoomAtPoint,
   type ZoomBounds
@@ -143,6 +144,7 @@ export {
   type Move2DOptions,
   type ResizeBoxOptions,
   type ResizeHandle,
+  stepDrawBox,
   stepMove2D,
   stepResizeBox
 } from "./moveResize.js"

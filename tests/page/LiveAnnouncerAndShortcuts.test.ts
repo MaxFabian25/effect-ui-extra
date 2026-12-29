@@ -92,6 +92,153 @@ describe("Shortcut discovery, formatting, aria-keyshortcuts, and conflict detect
     expect(ariaKeyshortcuts({ ctrl: true, key: " " })).toBe("Control+Space")
   })
 
+  it("shows the first of several keys and lists them all for assistive technology", () => {
+    const redo = {
+      mod: true,
+      shift: true,
+      key: "Z",
+      alternatives: [{ mod: true, key: "y" }]
+    }
+    expect(formatShortcut(redo, "other")).toBe("Ctrl+Shift+Z")
+    expect(ariaKeyshortcuts(redo)).toBe(
+      "Control+Shift+Z Shift+Meta+Z Control+Y Meta+Y"
+    )
+    // A timed sequence has no place in the attribute, but its alternative does.
+    expect(
+      ariaKeyshortcuts({
+        keys: ["g", "d"],
+        alternatives: [{ key: "d" }, { keys: ["g", "h"] }, { key: "d" }]
+      })
+    ).toBe("D")
+  })
+
+  it.effect(
+    "runs one action from any of its keys and reports their conflicts",
+    () =>
+      Effect.gen(function* () {
+        const table = createShortcutTable([
+          {
+            id: "redo",
+            label: "Redo",
+            mod: true,
+            shift: true,
+            key: "Z",
+            alternatives: [{ mod: true, key: "y" }],
+            message: "REDO" as const
+          },
+          {
+            id: "remove",
+            label: "Remove",
+            key: "Delete",
+            alternatives: [{ key: "Backspace" }],
+            whileTyping: true,
+            repeat: true,
+            message: "REMOVE" as const
+          }
+        ])
+        const press = (
+          key: string,
+          held: Partial<Parameters<typeof table.handler>[0]> = {}
+        ) =>
+          table.handler({
+            key,
+            code: "",
+            ctrl: false,
+            meta: false,
+            alt: false,
+            shift: false,
+            composing: false,
+            repeat: false,
+            editable: false,
+            selectionStart: null,
+            selectionEnd: null,
+            ...held
+          })
+
+        expect(press("Z", { ctrl: true, shift: true })).toBe("REDO")
+        expect(press("y", { ctrl: true })).toBe("REDO")
+        expect(press("y", { meta: true })).toBe("REDO")
+        expect(press("y")).toBeUndefined()
+        // Text fields keep their own redo, on every one of the keys.
+        expect(
+          press("Z", { ctrl: true, shift: true, editable: true })
+        ).toBeUndefined()
+        expect(press("y", { ctrl: true, editable: true })).toBeUndefined()
+        // A row that runs while typing and on repeat does so on every key.
+        expect(press("Backspace", { editable: true, repeat: true })).toBe(
+          "REMOVE"
+        )
+
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const registry = yield* ShortcutRegistry
+            for (const entry of table.metadata) yield* registry.register(entry)
+            // The two ways to press one shortcut never clash with each other.
+            yield* registry.register({
+              id: "save",
+              label: "Save",
+              mod: true,
+              key: "s",
+              alternatives: [{ ctrl: true, key: "s" }]
+            })
+            expect(yield* registry.conflicts).toEqual([])
+
+            yield* registry.register({
+              id: "history",
+              label: "History",
+              mod: true,
+              key: "h",
+              alternatives: [{ mod: true, key: "y" }]
+            })
+            yield* registry.register({
+              id: "back",
+              label: "Back",
+              key: "Backspace"
+            })
+            expect(yield* registry.conflicts).toEqual([
+              { scope: "global", signature: "mod+y", ids: ["redo", "history"] },
+              {
+                scope: "global",
+                signature: "backspace",
+                ids: ["remove", "back"]
+              }
+            ])
+          })
+        )
+      }).pipe(Effect.provide(shortcutRegistryLayer))
+  )
+
+  it.effect("reports a clash once, whatever the order of the keys", () =>
+    Effect.gen(function* () {
+      const registry = yield* ShortcutRegistry
+      const ctrl = { ctrl: true, key: "y" }
+      const mod = { mod: true, key: "y" }
+      for (const [own, other] of [
+        [ctrl, mod],
+        [mod, ctrl]
+      ] as const) {
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* registry.register({
+              id: "redo",
+              label: "Redo",
+              ...own,
+              alternatives: [other]
+            })
+            yield* registry.register({
+              id: "history",
+              label: "History",
+              ...mod
+            })
+            expect(yield* registry.conflicts).toEqual([
+              { scope: "global", signature: "mod+y", ids: ["redo", "history"] }
+            ])
+          })
+        )
+      }
+    }).pipe(Effect.provide(shortcutRegistryLayer))
+  )
+
   it.effect(
     "registers shortcuts per Scope, detects same-scope conflicts, and shares one source of truth with HtmlKeyboard",
     () =>
