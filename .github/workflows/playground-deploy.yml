@@ -90,7 +90,7 @@ jobs:
 
       - name: Recheck main, tested and the checkout before deployment
         if: steps.guard.outputs.action == 'deploy'
-        uses: MaxFabian25/effect-config/.github/actions/require-tested@2a4d750ab0195e2b89c7cbcd73928cebcd0e55de
+        uses: MaxFabian25/effect-config/.github/actions/require-tested@92c3460505d618af7f7051f3c2df5eb03eb1d39c
 
       - name: Deploy production playground with Alchemy
         if: steps.guard.outputs.action == 'deploy'
