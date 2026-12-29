@@ -287,7 +287,8 @@ describe("Canvas Viewport and Connect", () => {
       ],
       [{ left: 200 }, { x: 200, y: 100, zoom: 1 }],
       [{ right: 200 }, { x: 0, y: 100, zoom: 1 }],
-      [50, { x: 50, y: 75, zoom: 1.5 }]
+      [50, { x: 50, y: 75, zoom: 1.5 }],
+      [undefined, { x: 32, y: 66, zoom: 1.68 }]
     ] as const) {
       expect(
         fitBounds(content, 400, 300, padding),

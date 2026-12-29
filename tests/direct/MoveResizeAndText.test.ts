@@ -47,7 +47,9 @@ describe("2D move, 8-handle resize, and drag preview", () => {
       [60, 40, { x: 100, y: 100, width: 60, height: 40 }],
       [-60, 40, { x: 40, y: 100, width: 60, height: 40 }],
       [60, -40, { x: 100, y: 60, width: 60, height: 40 }],
-      [-60, -40, { x: 40, y: 60, width: 60, height: 40 }]
+      [-60, -40, { x: 40, y: 60, width: 60, height: 40 }],
+      [60, 0, { x: 100, y: 100, width: 60, height: 16 }],
+      [0, 40, { x: 100, y: 100, width: 16, height: 40 }]
     ] as const) {
       expect(stepDrawBox(from, dx, dy), `${dx}, ${dy}`).toEqual(expected)
     }
