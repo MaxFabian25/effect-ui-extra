@@ -240,7 +240,7 @@ describe("Bun-only tooling", () => {
     ["scripts/pack.ts", 'spawnSync("npm", ["pack"])'],
     ["scripts/pack.ts", 'Bun.spawnSync([\n  "npm", "pack"\n])'],
     ["scripts/pack.ts", 'execFile(\n  "npm", ["pack"])'],
-    ["scripts/verify-faults.ts", 'runCmd(["npm", "pack"], dir)'],
+    ["scripts/check-size.ts", 'runCmd(["npm", "pack"], dir)'],
     ["scripts/pack.ts", "$`cd artifacts && npm pack`"],
     ["scripts/pack.ts", "Bun.$`npx tsc`"],
     ["scripts/build.js", "#!/usr/bin/env node"],
