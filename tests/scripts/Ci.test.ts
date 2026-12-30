@@ -2,7 +2,7 @@ import { expect, test } from "vite-plus/test"
 import { select } from "../../scripts/test-ci.js"
 
 test("follows a widget's imports and adds the tests that read files", () => {
-  const tests = select([["M", "src/widgets/asyncOptions.ts"]], "pull_request")
+  const tests = select([["M", "src/widgets/asyncOptions.ts"]])
   for (const name of [
     "tests/Docs.test.ts",
     "tests/scripts/Toolchain.test.ts",
@@ -10,8 +10,7 @@ test("follows a widget's imports and adds the tests that read files", () => {
     "tests/presets/Prompt.test.ts",
     "playground/tests/Playground.test.ts",
     "package",
-    "smoke",
-    "verify:faults"
+    "smoke"
   ])
     expect(tests).toContain(name)
   expect(tests).not.toContain("tests/motion/Carousel.test.ts")
@@ -19,7 +18,7 @@ test("follows a widget's imports and adds the tests that read files", () => {
 })
 
 test("includes the browser and filesystem readers of styles and fixtures", () => {
-  const styles = select([["M", "styles/effect-ui.css"]], "push")
+  const styles = select([["M", "styles/effect-ui.css"]])
   for (const name of [
     "tests/theme/Theme.test.ts",
     "tests/widgets/WidgetsV3.test.ts",
@@ -33,23 +32,19 @@ test("includes the browser and filesystem readers of styles and fixtures", () =>
     "docs"
   ]
   for (const fixture of ["shadcn-effect-init.json", "fibre-ui-theme.css"]) {
-    expect(
-      select([["M", `tests/presets/fixtures/${fixture}`]], "push")
-    ).toEqual([...always, "tests/presets/Shadcn.test.ts", "styles"])
+    expect(select([["M", `tests/presets/fixtures/${fixture}`]])).toEqual([
+      ...always,
+      "tests/presets/Shadcn.test.ts",
+      "styles"
+    ])
   }
-  expect(select([["M", "README.md"]], "push")).toEqual(
+  expect(select([["M", "README.md"]])).toEqual(
     expect.arrayContaining(["tests/presets/Shadcn.test.ts", "styles"])
   )
-  expect(select([["M", "tests/page/Overlays.test.ts"]], "push")).toEqual([
+  expect(select([["M", "tests/page/Overlays.test.ts"]])).toEqual([
     ...always,
     "tests/page/Overlays.test.ts"
   ])
-})
-
-test("leaves the planted faults of a push to the daily run", () => {
-  const tests = select([["M", "src/widgets/timeline.ts"]], "push")
-  expect(tests).toContain("tests/widgets/WidgetsV5.test.ts")
-  expect(tests).not.toContain("verify:faults")
 })
 
 test.each([
@@ -61,12 +56,9 @@ test.each([
   ["A", "src/widgets/new.ts"]
 ] as const)("runs everything for %s %j", (status, file) => {
   expect(
-    select(
-      [
-        ["M", "src/widgets/timeline.ts"],
-        [status, file]
-      ],
-      "push"
-    )
+    select([
+      ["M", "src/widgets/timeline.ts"],
+      [status, file]
+    ])
   ).toEqual({ everything: `${file} changed (${status})` })
 })
