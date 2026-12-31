@@ -17,11 +17,13 @@ import {
   isEffectivelyHidden,
   isFocusable,
   isHardDisabled,
+  isNativeInput,
   isTabStop,
   isTriStateAttr,
   queryAllByRole,
   validateIdRefs
 } from "./aria.js"
+import type { AuditedPattern } from "./aria.js"
 import { resolveDriver } from "./driver.js"
 import { PatternViolationError } from "./types.js"
 import type {
@@ -35,15 +37,31 @@ import type {
   PatternViolation
 } from "./types.js"
 
-interface AuditCtx {
+const APG_NAMES: Record<ApgPattern, string> = {
+  switch: "APG Switch",
+  checkbox: "APG Checkbox",
+  disclosure: "APG Disclosure",
+  accordion: "APG Accordion",
+  tabs: "APG Tabs",
+  "radio-group": "APG Radio Group",
+  toolbar: "APG Toolbar",
+  slider: "APG Slider",
+  dialog: "APG Dialog (Modal)",
+  alertdialog: "APG Alert Dialog",
+  listbox: "APG Listbox",
+  combobox: "APG Combobox",
+  menu: "APG Menu",
+  menubar: "APG Menubar",
+  tree: "APG Tree View"
+}
+
+interface AuditCtx extends AuditedPattern {
   readonly driver: A11yDriver
-  readonly pattern: ApgPattern
   readonly direction: Direction
   readonly options: CheckPatternOptions
   readonly violations: Array<PatternViolation>
   readonly add: (
     rule: string,
-    apg: string,
     node: NodeLike | undefined,
     message: string
   ) => void
@@ -55,13 +73,15 @@ const makeCtx = (
   options: CheckPatternOptions
 ): AuditCtx => {
   const violations: Array<PatternViolation> = []
+  const apg = APG_NAMES[pattern]
   return {
     driver,
     pattern,
+    apg,
     direction: options.direction ?? "ltr",
     options,
     violations,
-    add: (rule, apg, node, message) => {
+    add: (rule, node, message) => {
       const root = driver.root()
       violations.push({
         pattern,
@@ -155,7 +175,6 @@ const arrowDownMoves = Effect.fnUntraced(function* (
  */
 const checkTriggerKeys = Effect.fnUntraced(function* (
   ctx: AuditCtx,
-  apg: string,
   triggers: ReadonlyArray<NodeLike>
 ) {
   const findBy = (expanded: "true" | "false") =>
@@ -177,7 +196,6 @@ const checkTriggerKeys = Effect.fnUntraced(function* (
     if (getAttr(closed, "aria-expanded") === "false") {
       ctx.add(
         `keyboard-${name}-toggle`,
-        apg,
         closed,
         `Pressing ${key === " " ? "Space" : key} did not expand the closed trigger.`
       )
@@ -185,26 +203,10 @@ const checkTriggerKeys = Effect.fnUntraced(function* (
   }
 })
 
-const checkTriggerFocusable = (
-  ctx: AuditCtx,
-  apg: string,
-  trigger: NodeLike
-): void => {
+const checkTriggerFocusable = (ctx: AuditCtx, trigger: NodeLike): void => {
   if (isDisabled(trigger) || isFocusable(trigger)) return
-  ctx.add(
-    "focusable",
-    apg,
-    trigger,
-    "Enabled trigger must be keyboard focusable."
-  )
+  ctx.add("focusable", trigger, "Enabled trigger must be keyboard focusable.")
 }
-
-const isNativeInput = (
-  node: NodeLike,
-  ...types: ReadonlyArray<string>
-): boolean =>
-  getTag(node) === "input" &&
-  types.includes((getAttr(node, "type") ?? "").toLowerCase())
 
 const readChecked = (node: NodeLike): string | undefined => {
   const aria = getAttr(node, "aria-checked")
@@ -242,34 +244,27 @@ const readSliderBound = (
 }
 
 const checkSwitch = Effect.fnUntraced(function* (ctx: AuditCtx) {
-  const apg = "APG Switch"
   const root = ctx.driver.root()
   const switches = queryAllByRole(root, "switch")
   if (switches.length === 0) {
-    ctx.add("role-missing", apg, root, 'No element with role="switch" found.')
+    ctx.add("role-missing", root, 'No element with role="switch" found.')
     return
   }
   for (const sw of switches) {
     ctx.violations.push(
-      ...checkAccessibleName(root, sw, ctx.pattern, "accessible-name", apg),
-      ...validateIdRefs(root, sw, "aria-describedby", ctx.pattern, apg)
+      ...checkAccessibleName(root, sw, ctx, "accessible-name"),
+      ...validateIdRefs(root, sw, "aria-describedby", ctx)
     )
     const checked = readChecked(sw)
     if (!isBooleanAttr(checked)) {
       ctx.add(
         "aria-checked-valid",
-        apg,
         sw,
         `Switch must have aria-checked="true" or "false", found ${checked ?? "(missing)"}.`
       )
     }
     if (!isHardDisabled(sw) && !isFocusable(sw)) {
-      ctx.add(
-        "focusable",
-        apg,
-        sw,
-        "Enabled switch must be keyboard focusable."
-      )
+      ctx.add("focusable", sw, "Enabled switch must be keyboard focusable.")
     }
     if (!ctx.options.staticOnly && !isDisabled(sw) && isBooleanAttr(checked)) {
       yield* ctx.driver.focus(sw)
@@ -278,7 +273,6 @@ const checkSwitch = Effect.fnUntraced(function* (ctx: AuditCtx) {
       if (afterSpace === checked) {
         ctx.add(
           "keyboard-space-toggle",
-          apg,
           sw,
           `Pressing Space did not toggle aria-checked (remained "${checked}").`
         )
@@ -288,7 +282,6 @@ const checkSwitch = Effect.fnUntraced(function* (ctx: AuditCtx) {
         if (afterClick !== checked) {
           ctx.add(
             "click-toggle",
-            apg,
             sw,
             `Clicking switch did not toggle aria-checked back to "${checked}" (got "${afterClick ?? "(missing)"}").`
           )
@@ -299,13 +292,11 @@ const checkSwitch = Effect.fnUntraced(function* (ctx: AuditCtx) {
 })
 
 const checkCheckbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
-  const apg = "APG Checkbox"
   const root = ctx.driver.root()
   const boxes = queryAllByRole(root, "checkbox")
   if (boxes.length === 0) {
     ctx.add(
       "role-missing",
-      apg,
       root,
       'No element with role="checkbox" or <input type="checkbox"> found.'
     )
@@ -313,26 +304,20 @@ const checkCheckbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   }
   for (const box of boxes) {
     ctx.violations.push(
-      ...checkAccessibleName(root, box, ctx.pattern, "accessible-name", apg),
-      ...validateIdRefs(root, box, "aria-describedby", ctx.pattern, apg)
+      ...checkAccessibleName(root, box, ctx, "accessible-name"),
+      ...validateIdRefs(root, box, "aria-describedby", ctx)
     )
     const isNative = isNativeInput(box, "checkbox")
     const ariaChecked = getAttr(box, "aria-checked")
     if (!isNative && !isTriStateAttr(ariaChecked)) {
       ctx.add(
         "aria-checked-valid",
-        apg,
         box,
         `Custom checkbox must have aria-checked="true", "false", or "mixed", found ${ariaChecked ?? "(missing)"}.`
       )
     }
     if (!isHardDisabled(box) && !isFocusable(box)) {
-      ctx.add(
-        "focusable",
-        apg,
-        box,
-        "Enabled checkbox must be keyboard focusable."
-      )
+      ctx.add("focusable", box, "Enabled checkbox must be keyboard focusable.")
     }
     if (!ctx.options.staticOnly && !isDisabled(box)) {
       const before = readChecked(box)
@@ -343,7 +328,6 @@ const checkCheckbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
       if (before !== undefined && afterEnter !== before) {
         ctx.add(
           "keyboard-enter-no-toggle",
-          apg,
           box,
           `Pressing Enter toggled checkbox from "${before}" to "${afterEnter ?? "(missing)"}"; APG specifies Space toggles checkboxes, not Enter.`
         )
@@ -354,7 +338,6 @@ const checkCheckbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
       if (beforeSpace !== undefined && afterSpace === beforeSpace) {
         ctx.add(
           "keyboard-space-toggle",
-          apg,
           box,
           `Pressing Space did not toggle checkbox state (remained "${beforeSpace}").`
         )
@@ -363,7 +346,6 @@ const checkCheckbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
         if (readChecked(box) === afterSpace) {
           ctx.add(
             "click-toggle",
-            apg,
             box,
             `Clicking checkbox did not change its state (remained "${afterSpace ?? "(missing)"}").`
           )
@@ -374,7 +356,6 @@ const checkCheckbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
 })
 
 const checkDisclosure = Effect.fnUntraced(function* (ctx: AuditCtx) {
-  const apg = "APG Disclosure"
   const root = ctx.driver.root()
   const triggers = queryAllByRole(root, "button").filter(
     (btn) => getAttr(btn, "aria-expanded") !== undefined
@@ -382,7 +363,6 @@ const checkDisclosure = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (triggers.length === 0) {
     ctx.add(
       "trigger-missing",
-      apg,
       root,
       "No disclosure button with aria-expanded found."
     )
@@ -390,21 +370,14 @@ const checkDisclosure = Effect.fnUntraced(function* (ctx: AuditCtx) {
   }
   for (const trigger of triggers) {
     ctx.violations.push(
-      ...checkAccessibleName(
-        root,
-        trigger,
-        ctx.pattern,
-        "accessible-name",
-        apg
-      ),
-      ...validateIdRefs(root, trigger, "aria-describedby", ctx.pattern, apg)
+      ...checkAccessibleName(root, trigger, ctx, "accessible-name"),
+      ...validateIdRefs(root, trigger, "aria-describedby", ctx)
     )
-    checkTriggerFocusable(ctx, apg, trigger)
+    checkTriggerFocusable(ctx, trigger)
     const expanded = getAttr(trigger, "aria-expanded")
     if (!isBooleanAttr(expanded)) {
       ctx.add(
         "aria-expanded-valid",
-        apg,
         trigger,
         `Disclosure trigger must have aria-expanded="true" or "false", found ${expanded ?? "(missing)"}.`
       )
@@ -412,7 +385,7 @@ const checkDisclosure = Effect.fnUntraced(function* (ctx: AuditCtx) {
     }
     if (expanded === "true") {
       ctx.violations.push(
-        ...validateIdRefs(root, trigger, "aria-controls", ctx.pattern, apg)
+        ...validateIdRefs(root, trigger, "aria-controls", ctx)
       )
     }
     if (!ctx.options.staticOnly && !isDisabled(trigger)) {
@@ -421,14 +394,13 @@ const checkDisclosure = Effect.fnUntraced(function* (ctx: AuditCtx) {
       if (toggled === expanded) {
         ctx.add(
           "disclosure-toggle",
-          apg,
           trigger,
           `Activating disclosure trigger did not change aria-expanded (remained "${expanded}").`
         )
       } else if (toggled === "true") {
         const curRoot = ctx.driver.root()
         ctx.violations.push(
-          ...validateIdRefs(curRoot, trigger, "aria-controls", ctx.pattern, apg)
+          ...validateIdRefs(curRoot, trigger, "aria-controls", ctx)
         )
         const controlsId = getAttr(trigger, "aria-controls")
           ?.trim()
@@ -438,14 +410,13 @@ const checkDisclosure = Effect.fnUntraced(function* (ctx: AuditCtx) {
           if (panel !== undefined && isEffectivelyHidden(curRoot, panel)) {
             ctx.add(
               "controlled-panel-visible",
-              apg,
               panel,
               'Controlled disclosure panel is still hidden while aria-expanded="true".'
             )
           }
         }
       }
-      yield* checkTriggerKeys(ctx, apg, [trigger])
+      yield* checkTriggerKeys(ctx, [trigger])
       // Restore initial state
       if (getAttr(trigger, "aria-expanded") !== expanded) {
         yield* ctx.driver.click(trigger)
@@ -454,8 +425,23 @@ const checkDisclosure = Effect.fnUntraced(function* (ctx: AuditCtx) {
   }
 })
 
+const checkExpandedPanel = (
+  ctx: AuditCtx,
+  trigger: NodeLike,
+  hiddenMessage: string
+): void => {
+  const root = ctx.driver.root()
+  ctx.violations.push(...validateIdRefs(root, trigger, "aria-controls", ctx))
+  const controls = getAttr(trigger, "aria-controls")?.trim().split(/\s+/)[0]
+  const panel = controls === undefined ? undefined : findById(root, controls)
+  if (panel === undefined) return
+  ctx.violations.push(...validateIdRefs(root, panel, "aria-labelledby", ctx))
+  if (isEffectivelyHidden(root, panel)) {
+    ctx.add("panel-visible", panel, hiddenMessage)
+  }
+}
+
 const checkAccordion = Effect.fnUntraced(function* (ctx: AuditCtx) {
-  const apg = "APG Accordion"
   const root = ctx.driver.root()
   const triggers = queryAllByRole(root, "button").filter(
     (btn) => getAttr(btn, "aria-expanded") !== undefined
@@ -463,7 +449,6 @@ const checkAccordion = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (triggers.length === 0) {
     ctx.add(
       "accordion-triggers-missing",
-      apg,
       root,
       "No accordion trigger buttons with aria-expanded found."
     )
@@ -471,40 +456,24 @@ const checkAccordion = Effect.fnUntraced(function* (ctx: AuditCtx) {
   }
   for (const trigger of triggers) {
     ctx.violations.push(
-      ...checkAccessibleName(root, trigger, ctx.pattern, "accessible-name", apg)
+      ...checkAccessibleName(root, trigger, ctx, "accessible-name")
     )
-    checkTriggerFocusable(ctx, apg, trigger)
+    checkTriggerFocusable(ctx, trigger)
     const expanded = getAttr(trigger, "aria-expanded")
     if (!isBooleanAttr(expanded)) {
       ctx.add(
         "aria-expanded-valid",
-        apg,
         trigger,
         `Accordion trigger must have aria-expanded="true" or "false", found ${expanded ?? "(missing)"}.`
       )
       continue
     }
     if (expanded === "true") {
-      ctx.violations.push(
-        ...validateIdRefs(root, trigger, "aria-controls", ctx.pattern, apg)
+      checkExpandedPanel(
+        ctx,
+        trigger,
+        'Expanded accordion panel is hidden while trigger has aria-expanded="true".'
       )
-      const controls = getAttr(trigger, "aria-controls")?.trim().split(/\s+/)[0]
-      if (controls !== undefined) {
-        const panel = findById(root, controls)
-        if (panel !== undefined) {
-          ctx.violations.push(
-            ...validateIdRefs(root, panel, "aria-labelledby", ctx.pattern, apg)
-          )
-          if (isEffectivelyHidden(root, panel)) {
-            ctx.add(
-              "panel-visible",
-              apg,
-              panel,
-              'Expanded accordion panel is hidden while trigger has aria-expanded="true".'
-            )
-          }
-        }
-      }
     }
   }
 
@@ -519,76 +488,37 @@ const checkAccordion = Effect.fnUntraced(function* (ctx: AuditCtx) {
       if (after === before) {
         ctx.add(
           "accordion-toggle",
-          apg,
           candidate,
           `Clicking accordion trigger did not toggle aria-expanded (remained "${before ?? "(missing)"}").`
         )
       } else if (after === "true") {
-        const curRoot = ctx.driver.root()
-        ctx.violations.push(
-          ...validateIdRefs(
-            curRoot,
-            candidate,
-            "aria-controls",
-            ctx.pattern,
-            apg
-          )
-        )
-        const controls = getAttr(candidate, "aria-controls")
-          ?.trim()
-          .split(/\s+/)[0]
-        if (controls === undefined) {
+        if (getAttr(candidate, "aria-controls") === undefined) {
           ctx.add(
             "aria-controls-missing",
-            apg,
             candidate,
             "Expanded accordion trigger should set aria-controls pointing to its panel."
           )
-        } else {
-          const panel = findById(curRoot, controls)
-          if (panel !== undefined) {
-            ctx.violations.push(
-              ...validateIdRefs(
-                curRoot,
-                panel,
-                "aria-labelledby",
-                ctx.pattern,
-                apg
-              )
-            )
-            if (isEffectivelyHidden(curRoot, panel)) {
-              ctx.add(
-                "panel-visible",
-                apg,
-                panel,
-                "Accordion panel remained hidden after expanding trigger."
-              )
-            }
-          }
         }
+        checkExpandedPanel(
+          ctx,
+          candidate,
+          "Accordion panel remained hidden after expanding trigger."
+        )
       }
     }
-    yield* checkTriggerKeys(ctx, apg, triggers)
+    yield* checkTriggerKeys(ctx, triggers)
   }
 })
 
 const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
-  const apg = "APG Tabs"
   const root = ctx.driver.root()
   const tablists = queryAllByRole(root, "tablist")
   const tablist = tablists[0]
   if (tablist === undefined) {
-    ctx.add(
-      "tablist-missing",
-      apg,
-      root,
-      'No element with role="tablist" found.'
-    )
+    ctx.add("tablist-missing", root, 'No element with role="tablist" found.')
     return
   }
-  ctx.violations.push(
-    ...validateIdRefs(root, tablist, "aria-labelledby", ctx.pattern, apg)
-  )
+  ctx.violations.push(...validateIdRefs(root, tablist, "aria-labelledby", ctx))
   const declaredOrientation = getAttr(tablist, "aria-orientation")
   if (
     declaredOrientation !== undefined &&
@@ -597,7 +527,6 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
   ) {
     ctx.add(
       "aria-orientation-valid",
-      apg,
       tablist,
       `aria-orientation must be "horizontal" or "vertical", found "${declaredOrientation}".`
     )
@@ -610,7 +539,6 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (tabs.length < 2) {
     ctx.add(
       "tabs-minimum",
-      apg,
       tablist,
       `Expected at least 2 role="tab" elements inside tablist, found ${tabs.length}.`
     )
@@ -620,26 +548,22 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
   let selectedCount = 0
   for (const tab of tabs) {
     ctx.violations.push(
-      ...checkAccessibleName(root, tab, ctx.pattern, "tab-accessible-name", apg)
+      ...checkAccessibleName(root, tab, ctx, "tab-accessible-name")
     )
     const selected = getAttr(tab, "aria-selected")
     if (!isBooleanAttr(selected)) {
       ctx.add(
         "tab-aria-selected",
-        apg,
         tab,
         `Tab must have aria-selected="true" or "false", found ${selected ?? "(missing)"}.`
       )
     } else if (selected === "true") {
       selectedCount++
-      ctx.violations.push(
-        ...validateIdRefs(root, tab, "aria-controls", ctx.pattern, apg)
-      )
+      ctx.violations.push(...validateIdRefs(root, tab, "aria-controls", ctx))
       const controls = getAttr(tab, "aria-controls")?.trim().split(/\s+/) ?? []
       if (controls.length === 0) {
         ctx.add(
           "tab-aria-controls",
-          apg,
           tab,
           'Active tab (aria-selected="true") must reference its tabpanel via aria-controls.'
         )
@@ -650,18 +574,16 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
         if (panel === undefined) {
           ctx.add(
             "tabpanel-missing",
-            apg,
             tab,
             `Active tab aria-controls="${controls.join(" ")}" does not resolve to a role="tabpanel" element.`
           )
         } else {
           ctx.violations.push(
-            ...validateIdRefs(root, panel, "aria-labelledby", ctx.pattern, apg)
+            ...validateIdRefs(root, panel, "aria-labelledby", ctx)
           )
           if (isEffectivelyHidden(root, panel)) {
             ctx.add(
               "tabpanel-visible",
-              apg,
               panel,
               "Active tab's tabpanel is hidden."
             )
@@ -672,7 +594,6 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
           if (tabId !== undefined && !labelledBy.includes(tabId)) {
             ctx.add(
               "tabpanel-labelledby",
-              apg,
               panel,
               `Active tabpanel aria-labelledby="${labelledBy.join(" ")}" does not include active tab id "${tabId}".`
             )
@@ -685,15 +606,12 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (selectedCount !== 1) {
     ctx.add(
       "tabs-selected-count",
-      apg,
       tablist,
       `Expected 1 selected tab (aria-selected="true"), found ${selectedCount}.`
     )
   }
 
-  ctx.violations.push(
-    ...checkRovingTabindex(root, tabs, ctx.pattern, apg, "tab")
-  )
+  ctx.violations.push(...checkRovingTabindex(root, tabs, ctx, "tab"))
 
   if (ctx.options.staticOnly) return
 
@@ -727,7 +645,6 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
   ) {
     ctx.add(
       "keyboard-arrow-forward",
-      apg,
       start,
       `Pressing ${nextKey} (${orientation}, ${ctx.direction}) on tab ${startIdx} did not advance focus to tab ${expectedForwardIdx} (focus stayed on ${
         afterForward === undefined
@@ -741,7 +658,6 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
     if (afterBack !== start) {
       ctx.add(
         "keyboard-arrow-backward",
-        apg,
         afterForward,
         `Pressing ${prevKey} (${orientation}, ${ctx.direction}) did not move focus back to tab ${startIdx}.`
       )
@@ -754,7 +670,6 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (afterEnd !== lastTab) {
     ctx.add(
       "keyboard-end",
-      apg,
       current,
       `Pressing End did not move focus to the last tab ${describeNode(ctx.driver.root(), lastTab)}.`
     )
@@ -764,7 +679,6 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (afterHome !== firstTab) {
     ctx.add(
       "keyboard-home",
-      apg,
       afterEnd ?? lastTab,
       `Pressing Home did not move focus to the first tab ${describeNode(ctx.driver.root(), firstTab)}.`
     )
@@ -779,7 +693,6 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
     if (getAttr(otherEnabled, "aria-selected") !== "true") {
       ctx.add(
         "tab-activation",
-        apg,
         otherEnabled,
         'Activating an unselected enabled tab did not set aria-selected="true".'
       )
@@ -788,35 +701,26 @@ const checkTabs = Effect.fnUntraced(function* (ctx: AuditCtx) {
 })
 
 const checkRadioGroup = Effect.fnUntraced(function* (ctx: AuditCtx) {
-  const apg = "APG Radio Group"
   const root = ctx.driver.root()
   const groups = queryAllByRole(root, "radiogroup")
   const group = groups[0]
   if (group === undefined) {
     ctx.add(
       "radiogroup-missing",
-      apg,
       root,
       'No element with role="radiogroup" found.'
     )
     return
   }
   ctx.violations.push(
-    ...checkAccessibleName(
-      root,
-      group,
-      ctx.pattern,
-      "radiogroup-accessible-name",
-      apg
-    ),
-    ...validateIdRefs(root, group, "aria-describedby", ctx.pattern, apg)
+    ...checkAccessibleName(root, group, ctx, "radiogroup-accessible-name"),
+    ...validateIdRefs(root, group, "aria-describedby", ctx)
   )
 
   const radios = queryAllByRole(group, "radio")
   if (radios.length < 2) {
     ctx.add(
       "radios-minimum",
-      apg,
       group,
       `Expected at least 2 role="radio" items inside radiogroup, found ${radios.length}.`
     )
@@ -826,19 +730,12 @@ const checkRadioGroup = Effect.fnUntraced(function* (ctx: AuditCtx) {
   let checkedCount = 0
   for (const radio of radios) {
     ctx.violations.push(
-      ...checkAccessibleName(
-        root,
-        radio,
-        ctx.pattern,
-        "radio-accessible-name",
-        apg
-      )
+      ...checkAccessibleName(root, radio, ctx, "radio-accessible-name")
     )
     const checked = readChecked(radio)
     if (!isBooleanAttr(checked)) {
       ctx.add(
         "radio-aria-checked",
-        apg,
         radio,
         `Radio must have aria-checked="true" or "false", found ${checked ?? "(missing)"}.`
       )
@@ -849,7 +746,6 @@ const checkRadioGroup = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (checkedCount > 1) {
     ctx.add(
       "radio-single-checked",
-      apg,
       group,
       `At most 1 radio may have aria-checked="true", found ${checkedCount}.`
     )
@@ -867,9 +763,7 @@ const checkRadioGroup = Effect.fnUntraced(function* (ctx: AuditCtx) {
   )
     return
 
-  ctx.violations.push(
-    ...checkRovingTabindex(root, radios, ctx.pattern, apg, "radio")
-  )
+  ctx.violations.push(...checkRovingTabindex(root, radios, ctx, "radio"))
 
   if (ctx.options.staticOnly) return
 
@@ -890,7 +784,6 @@ const checkRadioGroup = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (afterHNext !== expectedNext) {
     ctx.add(
       "keyboard-arrow-horizontal-forward",
-      apg,
       start,
       `Pressing ${hNext} (${ctx.direction}) on radio ${startIdx} did not advance focus to ${describeNode(ctx.driver.root(), expectedNext)}.`
     )
@@ -902,7 +795,6 @@ const checkRadioGroup = Effect.fnUntraced(function* (ctx: AuditCtx) {
     ) {
       ctx.add(
         "keyboard-arrow-checks-radio",
-        apg,
         expectedNext,
         `Advancing with ${hNext} did not check the focused radio (aria-checked="${getAttr(expectedNext, "aria-checked") ?? "(missing)"}").`
       )
@@ -912,7 +804,6 @@ const checkRadioGroup = Effect.fnUntraced(function* (ctx: AuditCtx) {
     if (afterHPrev !== start) {
       ctx.add(
         "keyboard-arrow-horizontal-backward",
-        apg,
         expectedNext,
         `Pressing ${hPrev} (${ctx.direction}) did not move focus back to ${describeNode(ctx.driver.root(), start)}.`
       )
@@ -929,7 +820,6 @@ const checkRadioGroup = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (afterDown !== expectedDown) {
     ctx.add(
       "keyboard-arrow-down",
-      apg,
       cur,
       `Pressing ArrowDown did not advance focus to ${describeNode(ctx.driver.root(), expectedDown)}.`
     )
@@ -937,22 +827,14 @@ const checkRadioGroup = Effect.fnUntraced(function* (ctx: AuditCtx) {
 })
 
 const checkToolbar = Effect.fnUntraced(function* (ctx: AuditCtx) {
-  const apg = "APG Toolbar"
   const root = ctx.driver.root()
   const toolbars = queryAllByRole(root, "toolbar")
   const toolbar = toolbars[0]
   if (toolbar === undefined) {
-    ctx.add(
-      "toolbar-missing",
-      apg,
-      root,
-      'No element with role="toolbar" found.'
-    )
+    ctx.add("toolbar-missing", root, 'No element with role="toolbar" found.')
     return
   }
-  ctx.violations.push(
-    ...validateIdRefs(root, toolbar, "aria-labelledby", ctx.pattern, apg)
-  )
+  ctx.violations.push(...validateIdRefs(root, toolbar, "aria-labelledby", ctx))
   const declaredOrientation = getAttr(toolbar, "aria-orientation")
   const orientation: Orientation =
     ctx.options.orientation ??
@@ -976,7 +858,6 @@ const checkToolbar = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (items.length < 2) {
     ctx.add(
       "toolbar-items-minimum",
-      apg,
       toolbar,
       `Expected at least 2 interactive controls inside toolbar, found ${items.length}.`
     )
@@ -985,18 +866,10 @@ const checkToolbar = Effect.fnUntraced(function* (ctx: AuditCtx) {
 
   for (const item of items) {
     ctx.violations.push(
-      ...checkAccessibleName(
-        root,
-        item,
-        ctx.pattern,
-        "item-accessible-name",
-        apg
-      )
+      ...checkAccessibleName(root, item, ctx, "item-accessible-name")
     )
   }
-  ctx.violations.push(
-    ...checkRovingTabindex(root, items, ctx.pattern, apg, "toolbar item")
-  )
+  ctx.violations.push(...checkRovingTabindex(root, items, ctx, "toolbar item"))
 
   if (ctx.options.staticOnly) return
 
@@ -1023,7 +896,6 @@ const checkToolbar = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (afterNext !== expectedNext) {
     ctx.add(
       "keyboard-arrow-forward",
-      apg,
       start,
       `Pressing ${nextKey} (${orientation}, ${ctx.direction}) did not move focus to ${describeNode(ctx.driver.root(), expectedNext)}.`
     )
@@ -1033,7 +905,6 @@ const checkToolbar = Effect.fnUntraced(function* (ctx: AuditCtx) {
     if (afterPrev !== start) {
       ctx.add(
         "keyboard-arrow-backward",
-        apg,
         expectedNext,
         `Pressing ${prevKey} (${orientation}, ${ctx.direction}) did not move focus back to ${describeNode(ctx.driver.root(), start)}.`
       )
@@ -1045,7 +916,6 @@ const checkToolbar = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (currentFocusedOrTabStop(ctx.driver, focusable) !== lastFocusable) {
     ctx.add(
       "keyboard-end",
-      apg,
       cur,
       "Pressing End did not move focus to the last toolbar item."
     )
@@ -1054,7 +924,6 @@ const checkToolbar = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (currentFocusedOrTabStop(ctx.driver, focusable) !== firstFocusable) {
     ctx.add(
       "keyboard-home",
-      apg,
       lastFocusable,
       "Pressing Home did not move focus to the first toolbar item."
     )
@@ -1062,13 +931,11 @@ const checkToolbar = Effect.fnUntraced(function* (ctx: AuditCtx) {
 })
 
 const checkSlider = Effect.fnUntraced(function* (ctx: AuditCtx) {
-  const apg = "APG Slider"
   const root = ctx.driver.root()
   const sliders = queryAllByRole(root, "slider")
   if (sliders.length === 0) {
     ctx.add(
       "slider-missing",
-      apg,
       root,
       'No element with role="slider" or <input type="range"> found.'
     )
@@ -1077,8 +944,8 @@ const checkSlider = Effect.fnUntraced(function* (ctx: AuditCtx) {
 
   for (const slider of sliders) {
     ctx.violations.push(
-      ...checkAccessibleName(root, slider, ctx.pattern, "accessible-name", apg),
-      ...validateIdRefs(root, slider, "aria-describedby", ctx.pattern, apg)
+      ...checkAccessibleName(root, slider, ctx, "accessible-name"),
+      ...validateIdRefs(root, slider, "aria-describedby", ctx)
     )
     const min = readSliderBound(slider, "aria-valuemin", "min", 0)
     const max = readSliderBound(slider, "aria-valuemax", "max", 100)
@@ -1086,7 +953,6 @@ const checkSlider = Effect.fnUntraced(function* (ctx: AuditCtx) {
     if (now === undefined) {
       ctx.add(
         "aria-valuenow-missing",
-        apg,
         slider,
         "Slider must expose a numeric aria-valuenow (or range input value)."
       )
@@ -1095,7 +961,6 @@ const checkSlider = Effect.fnUntraced(function* (ctx: AuditCtx) {
     if (min >= max) {
       ctx.add(
         "slider-bounds-invalid",
-        apg,
         slider,
         `Slider min (${min}) must be less than max (${max}).`
       )
@@ -1104,18 +969,12 @@ const checkSlider = Effect.fnUntraced(function* (ctx: AuditCtx) {
     if (now < min || now > max) {
       ctx.add(
         "slider-value-range",
-        apg,
         slider,
         `Slider value (${now}) is outside [${min}, ${max}].`
       )
     }
     if (!isHardDisabled(slider) && !isFocusable(slider)) {
-      ctx.add(
-        "focusable",
-        apg,
-        slider,
-        "Enabled slider must be keyboard focusable."
-      )
+      ctx.add("focusable", slider, "Enabled slider must be keyboard focusable.")
     }
 
     if (ctx.options.staticOnly || isDisabled(slider)) continue
@@ -1147,7 +1006,6 @@ const checkSlider = Effect.fnUntraced(function* (ctx: AuditCtx) {
     if (afterInc === undefined || afterInc <= base) {
       ctx.add(
         "keyboard-increment",
-        apg,
         slider,
         `Pressing ${incKey} (${orientation}, ${ctx.direction}) did not increase slider value from ${base} (got ${afterInc ?? "undefined"}).`
       )
@@ -1159,7 +1017,6 @@ const checkSlider = Effect.fnUntraced(function* (ctx: AuditCtx) {
     if (afterDec === undefined || afterDec >= beforeDec) {
       ctx.add(
         "keyboard-decrement",
-        apg,
         slider,
         `Pressing ${decKey} (${orientation}, ${ctx.direction}) did not decrease slider value from ${beforeDec} (got ${afterDec ?? "undefined"}).`
       )
@@ -1170,7 +1027,6 @@ const checkSlider = Effect.fnUntraced(function* (ctx: AuditCtx) {
     if (atEnd !== max) {
       ctx.add(
         "keyboard-end",
-        apg,
         slider,
         `Pressing End set slider value to ${atEnd ?? "undefined"}, expected max ${max}.`
       )
@@ -1180,7 +1036,6 @@ const checkSlider = Effect.fnUntraced(function* (ctx: AuditCtx) {
     if (atHome !== min) {
       ctx.add(
         "keyboard-home",
-        apg,
         slider,
         `Pressing Home set slider value to ${atHome ?? "undefined"}, expected min ${min}.`
       )
@@ -1192,7 +1047,6 @@ const checkDialogLike = Effect.fnUntraced(function* (
   ctx: AuditCtx,
   role: "dialog" | "alertdialog"
 ) {
-  const apg = role === "alertdialog" ? "APG Alert Dialog" : "APG Dialog (Modal)"
   let root = ctx.driver.root()
   let dialogs = queryAllByRole(root, role)
 
@@ -1213,7 +1067,6 @@ const checkDialogLike = Effect.fnUntraced(function* (
       ) {
         ctx.add(
           "trigger-aria-expanded",
-          apg,
           trigger,
           `Closed dialog trigger should have aria-expanded="false", found "${getAttr(trigger, "aria-expanded")}".`
         )
@@ -1227,23 +1080,12 @@ const checkDialogLike = Effect.fnUntraced(function* (
 
   const dialog = dialogs[0]
   if (dialog === undefined) {
-    ctx.add(
-      "role-missing",
-      apg,
-      root,
-      `No open element with role="${role}" found.`
-    )
+    ctx.add("role-missing", root, `No open element with role="${role}" found.`)
     return
   }
   ctx.violations.push(
-    ...checkAccessibleName(
-      root,
-      dialog,
-      ctx.pattern,
-      "dialog-accessible-name",
-      apg
-    ),
-    ...validateIdRefs(root, dialog, "aria-describedby", ctx.pattern, apg)
+    ...checkAccessibleName(root, dialog, ctx, "dialog-accessible-name"),
+    ...validateIdRefs(root, dialog, "aria-describedby", ctx)
   )
 
   if (role === "alertdialog") {
@@ -1251,7 +1093,6 @@ const checkDialogLike = Effect.fnUntraced(function* (
     if (desc === undefined || desc.trim() === "") {
       ctx.add(
         "alertdialog-describedby",
-        apg,
         dialog,
         "Alert dialog must reference its message with aria-describedby."
       )
@@ -1263,19 +1104,12 @@ const checkDialogLike = Effect.fnUntraced(function* (
     if (exp !== undefined && exp !== "true") {
       ctx.add(
         "trigger-aria-expanded-open",
-        apg,
         openedViaTrigger,
         `Open dialog trigger should have aria-expanded="true", found "${exp}".`
       )
     }
     ctx.violations.push(
-      ...validateIdRefs(
-        root,
-        openedViaTrigger,
-        "aria-controls",
-        ctx.pattern,
-        apg
-      )
+      ...validateIdRefs(root, openedViaTrigger, "aria-controls", ctx)
     )
   }
 
@@ -1291,7 +1125,6 @@ const checkDialogLike = Effect.fnUntraced(function* (
     if (remaining.length > 0) {
       ctx.add(
         "keyboard-escape-close",
-        apg,
         dialog,
         `Pressing Escape did not dismiss the ${role}.`
       )
@@ -1307,7 +1140,6 @@ const checkDialogLike = Effect.fnUntraced(function* (
       if (remaining.length > 0) {
         ctx.add(
           "dialog-close-button",
-          apg,
           closeBtn,
           `Activating close button ${describeNode(root, closeBtn)} did not close the ${role}.`
         )
@@ -1317,35 +1149,22 @@ const checkDialogLike = Effect.fnUntraced(function* (
 })
 
 const checkListbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
-  const apg = "APG Listbox"
   const root = ctx.driver.root()
   const listboxes = queryAllByRole(root, "listbox")
   const listbox = listboxes[0]
   if (listbox === undefined) {
-    ctx.add(
-      "listbox-missing",
-      apg,
-      root,
-      'No element with role="listbox" found.'
-    )
+    ctx.add("listbox-missing", root, 'No element with role="listbox" found.')
     return
   }
   ctx.violations.push(
-    ...checkAccessibleName(
-      root,
-      listbox,
-      ctx.pattern,
-      "listbox-accessible-name",
-      apg
-    ),
-    ...validateIdRefs(root, listbox, "aria-activedescendant", ctx.pattern, apg)
+    ...checkAccessibleName(root, listbox, ctx, "listbox-accessible-name"),
+    ...validateIdRefs(root, listbox, "aria-activedescendant", ctx)
   )
 
   const options = queryAllByRole(listbox, "option")
   if (options.length < 2) {
     ctx.add(
       "options-minimum",
-      apg,
       listbox,
       `Expected at least 2 role="option" elements inside listbox, found ${options.length}.`
     )
@@ -1353,19 +1172,12 @@ const checkListbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   }
   for (const option of options) {
     ctx.violations.push(
-      ...checkAccessibleName(
-        root,
-        option,
-        ctx.pattern,
-        "option-accessible-name",
-        apg
-      )
+      ...checkAccessibleName(root, option, ctx, "option-accessible-name")
     )
     const selected = getAttr(option, "aria-selected")
     if (selected !== undefined && !isBooleanAttr(selected)) {
       ctx.add(
         "option-aria-selected",
-        apg,
         option,
         `Option aria-selected must be "true" or "false", found "${selected}".`
       )
@@ -1375,9 +1187,7 @@ const checkListbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   const usesActiveDescendant =
     getAttr(listbox, "aria-activedescendant") !== undefined
   if (!usesActiveDescendant) {
-    ctx.violations.push(
-      ...checkRovingTabindex(root, options, ctx.pattern, apg, "option")
-    )
+    ctx.violations.push(...checkRovingTabindex(root, options, ctx, "option"))
   }
 
   if (ctx.options.staticOnly) return
@@ -1398,7 +1208,6 @@ const checkListbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   ) {
     ctx.add(
       "keyboard-arrow-down",
-      apg,
       keyTarget,
       "Pressing ArrowDown in listbox did not move highlight/focus to the next option."
     )
@@ -1412,7 +1221,6 @@ const checkListbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (afterEnd !== enabledOptions[enabledOptions.length - 1]) {
     ctx.add(
       "keyboard-end",
-      apg,
       keyTarget,
       "Pressing End in listbox did not move to the last option."
     )
@@ -1426,7 +1234,6 @@ const checkListbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (afterHome !== enabledOptions[0]) {
     ctx.add(
       "keyboard-home",
-      apg,
       keyTarget,
       "Pressing Home in listbox did not move to the first option."
     )
@@ -1434,35 +1241,22 @@ const checkListbox = Effect.fnUntraced(function* (ctx: AuditCtx) {
 })
 
 const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
-  const apg = "APG Combobox"
   let root = ctx.driver.root()
   const comboboxes = queryAllByRole(root, "combobox")
   const combobox = comboboxes[0]
   if (combobox === undefined) {
-    ctx.add(
-      "combobox-missing",
-      apg,
-      root,
-      'No element with role="combobox" found.'
-    )
+    ctx.add("combobox-missing", root, 'No element with role="combobox" found.')
     return
   }
   ctx.violations.push(
-    ...checkAccessibleName(
-      root,
-      combobox,
-      ctx.pattern,
-      "combobox-accessible-name",
-      apg
-    ),
-    ...validateIdRefs(root, combobox, "aria-describedby", ctx.pattern, apg)
+    ...checkAccessibleName(root, combobox, ctx, "combobox-accessible-name"),
+    ...validateIdRefs(root, combobox, "aria-describedby", ctx)
   )
 
   const initialExpanded = getAttr(combobox, "aria-expanded")
   if (!isBooleanAttr(initialExpanded)) {
     ctx.add(
       "combobox-aria-expanded",
-      apg,
       combobox,
       `Combobox must have aria-expanded="true" or "false", found ${initialExpanded ?? "(missing)"}.`
     )
@@ -1472,7 +1266,6 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (fixed && initialExpanded !== "true") {
     ctx.add(
       "combobox-always-visible",
-      apg,
       combobox,
       `Combobox with an always-visible list must start with aria-expanded="true", found ${initialExpanded ?? "(missing)"}.`
     )
@@ -1482,14 +1275,8 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (ctx.options.staticOnly && !fixed) {
     if (initialExpanded === "true") {
       ctx.violations.push(
-        ...validateIdRefs(root, combobox, "aria-controls", ctx.pattern, apg),
-        ...validateIdRefs(
-          root,
-          combobox,
-          "aria-activedescendant",
-          ctx.pattern,
-          apg
-        )
+        ...validateIdRefs(root, combobox, "aria-controls", ctx),
+        ...validateIdRefs(root, combobox, "aria-activedescendant", ctx)
       )
     }
     return
@@ -1507,7 +1294,6 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (getAttr(combobox, "aria-expanded") !== "true") {
     ctx.add(
       "combobox-open",
-      apg,
       combobox,
       'Activating combobox with ArrowDown or click did not set aria-expanded="true".'
     )
@@ -1515,8 +1301,8 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   }
 
   ctx.violations.push(
-    ...validateIdRefs(root, combobox, "aria-controls", ctx.pattern, apg),
-    ...validateIdRefs(root, combobox, "aria-activedescendant", ctx.pattern, apg)
+    ...validateIdRefs(root, combobox, "aria-controls", ctx),
+    ...validateIdRefs(root, combobox, "aria-activedescendant", ctx)
   )
 
   const controlsId = getAttr(combobox, "aria-controls")?.trim().split(/\s+/)[0]
@@ -1527,7 +1313,6 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (popup === undefined) {
     ctx.add(
       "combobox-popup-missing",
-      apg,
       combobox,
       "Expanded combobox has no visible popup element referenced by aria-controls."
     )
@@ -1536,7 +1321,6 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (isEffectivelyHidden(root, popup)) {
     ctx.add(
       "combobox-popup-visible",
-      apg,
       popup,
       'Combobox popup is hidden while aria-expanded="true".'
     )
@@ -1546,7 +1330,6 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (options.length === 0) {
     ctx.add(
       "combobox-options-missing",
-      apg,
       popup,
       'Open combobox popup has no role="option" items.'
     )
@@ -1554,13 +1337,7 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   }
   for (const option of options) {
     ctx.violations.push(
-      ...checkAccessibleName(
-        root,
-        option,
-        ctx.pattern,
-        "option-accessible-name",
-        apg
-      )
+      ...checkAccessibleName(root, option, ctx, "option-accessible-name")
     )
   }
 
@@ -1591,7 +1368,6 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   ) {
     ctx.add(
       "combobox-arrow-down",
-      apg,
       navTarget,
       "Pressing ArrowDown did not move highlighted option in open combobox."
     )
@@ -1603,7 +1379,6 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (getAttr(combobox, "aria-expanded") !== "false") {
     ctx.add(
       "combobox-escape-close",
-      apg,
       combobox,
       'Pressing Escape did not close combobox popup (aria-expanded did not return to "false").'
     )
@@ -1611,7 +1386,6 @@ const checkCombobox = Effect.fnUntraced(function* (ctx: AuditCtx) {
 })
 
 const checkMenu = Effect.fnUntraced(function* (ctx: AuditCtx) {
-  const apg = "APG Menu"
   let root = ctx.driver.root()
   let menus = queryAllByRole(root, "menu")
   let trigger: NodeLike | undefined = undefined
@@ -1625,13 +1399,7 @@ const checkMenu = Effect.fnUntraced(function* (ctx: AuditCtx) {
     )
     if (trigger !== undefined) {
       ctx.violations.push(
-        ...checkAccessibleName(
-          root,
-          trigger,
-          ctx.pattern,
-          "trigger-accessible-name",
-          apg
-        )
+        ...checkAccessibleName(root, trigger, ctx, "trigger-accessible-name")
       )
       yield* ctx.driver.click(trigger)
       root = ctx.driver.root()
@@ -1641,26 +1409,18 @@ const checkMenu = Effect.fnUntraced(function* (ctx: AuditCtx) {
 
   const menu = menus[0]
   if (menu === undefined) {
-    ctx.add(
-      "menu-missing",
-      apg,
-      root,
-      'No open element with role="menu" found.'
-    )
+    ctx.add("menu-missing", root, 'No open element with role="menu" found.')
     return
   }
   if (trigger !== undefined) {
     if (getAttr(trigger, "aria-expanded") !== "true") {
       ctx.add(
         "trigger-aria-expanded",
-        apg,
         trigger,
         `Open menu trigger should have aria-expanded="true", found "${getAttr(trigger, "aria-expanded") ?? "(missing)"}".`
       )
     }
-    ctx.violations.push(
-      ...validateIdRefs(root, trigger, "aria-controls", ctx.pattern, apg)
-    )
+    ctx.violations.push(...validateIdRefs(root, trigger, "aria-controls", ctx))
   }
 
   const items = [
@@ -1671,7 +1431,6 @@ const checkMenu = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (items.length === 0) {
     ctx.add(
       "menuitems-missing",
-      apg,
       menu,
       "Menu contains no menuitem, menuitemcheckbox, or menuitemradio elements."
     )
@@ -1680,13 +1439,7 @@ const checkMenu = Effect.fnUntraced(function* (ctx: AuditCtx) {
 
   for (const item of items) {
     ctx.violations.push(
-      ...checkAccessibleName(
-        root,
-        item,
-        ctx.pattern,
-        "menuitem-accessible-name",
-        apg
-      )
+      ...checkAccessibleName(root, item, ctx, "menuitem-accessible-name")
     )
     const r = getRole(root, item)
     if (r === "menuitemcheckbox" || r === "menuitemradio") {
@@ -1694,7 +1447,6 @@ const checkMenu = Effect.fnUntraced(function* (ctx: AuditCtx) {
       if (!isBooleanAttr(checked)) {
         ctx.add(
           "menuitem-aria-checked",
-          apg,
           item,
           `${r} must have aria-checked="true" or "false", found ${checked ?? "(missing)"}.`
         )
@@ -1709,7 +1461,6 @@ const checkMenu = Effect.fnUntraced(function* (ctx: AuditCtx) {
     if (!(yield* arrowDownMoves(ctx.driver, menu, enabledItems, menu))) {
       ctx.add(
         "menu-arrow-down",
-        apg,
         activeItem(ctx.driver, menu, enabledItems) ?? menu,
         "Pressing ArrowDown in menu did not move highlight/focus to the next item."
       )
@@ -1726,7 +1477,6 @@ const checkMenu = Effect.fnUntraced(function* (ctx: AuditCtx) {
     if (getAttr(trigger, "aria-expanded") !== "false") {
       ctx.add(
         "menu-escape-close",
-        apg,
         menu,
         'Pressing Escape did not close menu (trigger aria-expanded did not return to "false").'
       )
@@ -1735,17 +1485,11 @@ const checkMenu = Effect.fnUntraced(function* (ctx: AuditCtx) {
 })
 
 const checkMenubar = Effect.fnUntraced(function* (ctx: AuditCtx) {
-  const apg = "APG Menubar"
   const root = ctx.driver.root()
   const menubars = queryAllByRole(root, "menubar")
   const menubar = menubars[0]
   if (menubar === undefined) {
-    ctx.add(
-      "menubar-missing",
-      apg,
-      root,
-      'No element with role="menubar" found.'
-    )
+    ctx.add("menubar-missing", root, 'No element with role="menubar" found.')
     return
   }
   const declaredOrientation = getAttr(menubar, "aria-orientation")
@@ -1763,7 +1507,6 @@ const checkMenubar = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (items.length < 2) {
     ctx.add(
       "menubar-items-minimum",
-      apg,
       menubar,
       `Expected at least 2 top-level role="menuitem" elements in menubar, found ${items.length}.`
     )
@@ -1772,19 +1515,11 @@ const checkMenubar = Effect.fnUntraced(function* (ctx: AuditCtx) {
 
   for (const item of items) {
     ctx.violations.push(
-      ...checkAccessibleName(
-        root,
-        item,
-        ctx.pattern,
-        "menuitem-accessible-name",
-        apg
-      )
+      ...checkAccessibleName(root, item, ctx, "menuitem-accessible-name")
     )
   }
 
-  ctx.violations.push(
-    ...checkRovingTabindex(root, items, ctx.pattern, apg, "menubar item")
-  )
+  ctx.violations.push(...checkRovingTabindex(root, items, ctx, "menubar item"))
 
   if (ctx.options.staticOnly) return
 
@@ -1805,7 +1540,6 @@ const checkMenubar = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (afterNext !== expectedNext) {
     ctx.add(
       "menubar-arrow-forward",
-      apg,
       start,
       `Pressing ${nextKey} (${orientation}, ${ctx.direction}) on menubar item ${startIdx} did not advance focus to ${describeNode(ctx.driver.root(), expectedNext)}.`
     )
@@ -1815,7 +1549,6 @@ const checkMenubar = Effect.fnUntraced(function* (ctx: AuditCtx) {
     if (afterPrev !== start) {
       ctx.add(
         "menubar-arrow-backward",
-        apg,
         expectedNext,
         `Pressing ${prevKey} (${orientation}, ${ctx.direction}) did not move focus back to ${describeNode(ctx.driver.root(), start)}.`
       )
@@ -1824,23 +1557,21 @@ const checkMenubar = Effect.fnUntraced(function* (ctx: AuditCtx) {
 })
 
 const checkTree = Effect.fnUntraced(function* (ctx: AuditCtx) {
-  const apg = "APG Tree View"
   const root = ctx.driver.root()
   const trees = queryAllByRole(root, "tree")
   const tree = trees[0]
   if (tree === undefined) {
-    ctx.add("tree-missing", apg, root, 'No element with role="tree" found.')
+    ctx.add("tree-missing", root, 'No element with role="tree" found.')
     return
   }
   ctx.violations.push(
-    ...checkAccessibleName(root, tree, ctx.pattern, "tree-accessible-name", apg)
+    ...checkAccessibleName(root, tree, ctx, "tree-accessible-name")
   )
 
   const items = queryAllByRole(tree, "treeitem")
   if (items.length < 2) {
     ctx.add(
       "treeitems-minimum",
-      apg,
       tree,
       `Expected at least 2 visible role="treeitem" elements in tree, found ${items.length}.`
     )
@@ -1849,28 +1580,19 @@ const checkTree = Effect.fnUntraced(function* (ctx: AuditCtx) {
 
   for (const item of items) {
     ctx.violations.push(
-      ...checkAccessibleName(
-        root,
-        item,
-        ctx.pattern,
-        "treeitem-accessible-name",
-        apg
-      )
+      ...checkAccessibleName(root, item, ctx, "treeitem-accessible-name")
     )
     const expanded = getAttr(item, "aria-expanded")
     if (expanded !== undefined && !isBooleanAttr(expanded)) {
       ctx.add(
         "treeitem-aria-expanded",
-        apg,
         item,
         `Treeitem aria-expanded must be "true" or "false", found "${expanded}".`
       )
     }
   }
 
-  ctx.violations.push(
-    ...checkRovingTabindex(root, items, ctx.pattern, apg, "treeitem")
-  )
+  ctx.violations.push(...checkRovingTabindex(root, items, ctx, "treeitem"))
 
   if (ctx.options.staticOnly) return
 
@@ -1895,7 +1617,6 @@ const checkTree = Effect.fnUntraced(function* (ctx: AuditCtx) {
   ) {
     ctx.add(
       "tree-arrow-down",
-      apg,
       start,
       "Pressing ArrowDown in tree did not move focus to the next visible treeitem."
     )
@@ -1904,7 +1625,6 @@ const checkTree = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (currentFocusedOrTabStop(ctx.driver, focusable) !== lastFocusable) {
     ctx.add(
       "tree-end",
-      apg,
       afterDown ?? start,
       "Pressing End did not move focus to the last visible treeitem."
     )
@@ -1913,7 +1633,6 @@ const checkTree = Effect.fnUntraced(function* (ctx: AuditCtx) {
   if (currentFocusedOrTabStop(ctx.driver, focusable) !== firstFocusable) {
     ctx.add(
       "tree-home",
-      apg,
       lastFocusable,
       "Pressing Home did not move focus to the first visible treeitem."
     )

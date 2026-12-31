@@ -9,6 +9,7 @@ import {
   getTag,
   isDomElement,
   isHardDisabled,
+  isNativeInput,
   isTestElement
 } from "./aria.js"
 import { FocusTracker } from "./focus.js"
@@ -59,18 +60,10 @@ const preventsDefault = (
   return false
 }
 
-const isNativeButton = (node: NodeLike): boolean => {
-  const tag = getTag(node)
-  if (tag === "button") return !isHardDisabled(node)
-  if (tag === "input") {
-    const type = (getAttr(node, "type") ?? "").toLowerCase()
-    return (
-      !isHardDisabled(node) &&
-      (type === "button" || type === "submit" || type === "reset")
-    )
-  }
-  return false
-}
+const isNativeButton = (node: NodeLike): boolean =>
+  !isHardDisabled(node) &&
+  (getTag(node) === "button" ||
+    isNativeInput(node, "button", "submit", "reset"))
 
 /** Elements that a browser clicks for Enter. */
 const isEnterClicked = (node: NodeLike): boolean => {
@@ -87,9 +80,7 @@ const isSpaceClicked = (node: NodeLike): boolean =>
   isNativeButton(node) || getTag(node) === "summary"
 
 const isNativeCheckbox = (node: NodeLike): boolean =>
-  getTag(node) === "input" &&
-  (getAttr(node, "type") ?? "").toLowerCase() === "checkbox" &&
-  !isHardDisabled(node)
+  isNativeInput(node, "checkbox") && !isHardDisabled(node)
 
 const makePlayDriver = (
   play: AnyHtmlPlay,

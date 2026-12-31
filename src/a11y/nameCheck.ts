@@ -2,8 +2,8 @@ import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import {
   allElements,
+  brokenIdRefs,
   describeNode,
-  findById,
   getAttr,
   getName,
   getRole,
@@ -103,31 +103,8 @@ const auditRoot = (
     if (!shouldCheck) continue
 
     const roleLabel = role ?? getTag(node)
-    const labelledBy = getAttr(node, "aria-labelledby")
-    if (labelledBy !== undefined) {
-      const ids = labelledBy
-        .trim()
-        .split(/\s+/)
-        .filter((s) => s.length > 0)
-      if (ids.length === 0) {
-        violations.push({
-          rule: "aria-labelledby-empty",
-          role: roleLabel,
-          element: describeNode(root, node),
-          message: "aria-labelledby is present but empty."
-        })
-      } else {
-        for (const id of ids) {
-          if (findById(root, id) === undefined) {
-            violations.push({
-              rule: "aria-labelledby-ref",
-              role: roleLabel,
-              element: describeNode(root, node),
-              message: `aria-labelledby references missing id "${id}".`
-            })
-          }
-        }
-      }
+    for (const broken of brokenIdRefs(root, node, "aria-labelledby")) {
+      violations.push({ role: roleLabel, ...broken })
     }
 
     if (getName(root, node) === "") {
