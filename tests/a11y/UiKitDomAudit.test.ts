@@ -1020,6 +1020,34 @@ const plainCases: ReadonlyArray<{
     rules: ["panel-visible"]
   },
   {
+    name: "an accordion panel that stays hidden after its trigger opens",
+    pattern: "accordion",
+    html: `<button aria-expanded="false" aria-controls="p">A</button><div id="p" hidden>P</div>`,
+    wire: toggles("aria-expanded", "click"),
+    rules: ["panel-visible"]
+  },
+  {
+    name: "an accordion panel with a broken label after its trigger opens",
+    pattern: "accordion",
+    html: `<button aria-expanded="false" aria-controls="p">A</button><div id="p" aria-labelledby="gone">P</div>`,
+    wire: toggles("aria-expanded", "click"),
+    rules: ["aria-labelledby-ref"]
+  },
+  {
+    name: "an accordion trigger that opens a panel it doesn't name",
+    pattern: "accordion",
+    html: `<button aria-expanded="false">A</button><div>P</div>`,
+    wire: toggles("aria-expanded", "click"),
+    rules: ["aria-controls-missing"]
+  },
+  {
+    name: "an accordion trigger that names a missing panel once it is open",
+    pattern: "accordion",
+    html: `<button aria-expanded="false" aria-controls="gone">A</button>`,
+    wire: toggles("aria-expanded", "click"),
+    rules: ["aria-controls-ref"]
+  },
+  {
     name: "native radio buttons of one name",
     pattern: "radio-group",
     html: radios(`name="g"`, `name="g" checked`),
@@ -1088,6 +1116,24 @@ const plainCases: ReadonlyArray<{
   }
 ]
 
+const apgNames = [
+  ["switch", "APG Switch"],
+  ["checkbox", "APG Checkbox"],
+  ["disclosure", "APG Disclosure"],
+  ["accordion", "APG Accordion"],
+  ["tabs", "APG Tabs"],
+  ["radio-group", "APG Radio Group"],
+  ["toolbar", "APG Toolbar"],
+  ["slider", "APG Slider"],
+  ["dialog", "APG Dialog (Modal)"],
+  ["alertdialog", "APG Alert Dialog"],
+  ["listbox", "APG Listbox"],
+  ["combobox", "APG Combobox"],
+  ["menu", "APG Menu"],
+  ["menubar", "APG Menubar"],
+  ["tree", "APG Tree View"]
+] as const satisfies ReadonlyArray<readonly [ApgPattern, string]>
+
 describe("audits of plain HTML", () => {
   for (const { html, name, options, pattern, rules, wire } of plainCases)
     it.effect(`${name}: ${rules.join(", ") || "passes"}`, () =>
@@ -1101,6 +1147,38 @@ describe("audits of plain HTML", () => {
         expect(found.map((v) => v.rule)).toEqual(rules)
       })
     )
+
+  for (const [pattern, apg] of apgNames)
+    it.effect(`names ${apg} in a violation of ${pattern}`, () =>
+      Effect.gen(function* () {
+        const container = yield* mountHtml("")
+        const found = yield* auditPattern(container, pattern)
+        expect(found.map((v) => [v.pattern, v.apg])).toEqual([[pattern, apg]])
+      })
+    )
+
+  it.effect("reports each broken reference in aria-labelledby", () =>
+    Effect.gen(function* () {
+      const container = yield* mountHtml(
+        `<span id="ok">Save</span><button id="empty" aria-labelledby=" ">A</button><button id="half" aria-labelledby="ok gone lost">B</button>`
+      )
+      const found = yield* auditAccessibleNames(container)
+      expect(found).toEqual([
+        {
+          rule: "aria-labelledby-empty",
+          role: "button",
+          element: '<button id="empty" role="button" name="A">',
+          message: "aria-labelledby is present but empty."
+        },
+        ...["gone", "lost"].map((id) => ({
+          rule: "aria-labelledby-ref",
+          role: "button",
+          element: '<button id="half" role="button" name="Save">',
+          message: `aria-labelledby references missing id "${id}".`
+        }))
+      ])
+    })
+  )
 
   it.effect("sends a click to a native checkbox for Space", () =>
     Effect.gen(function* () {
