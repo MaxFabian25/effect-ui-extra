@@ -966,6 +966,13 @@ const plainCases: ReadonlyArray<{
     rules: []
   },
   {
+    name: "a disclosure whose trigger is an input of type button",
+    pattern: "disclosure",
+    html: `<input type="button" value="T" aria-expanded="false">`,
+    wire: toggles("aria-expanded", "click"),
+    rules: []
+  },
+  {
     name: "a disclosure trigger that reads the code of the key",
     pattern: "disclosure",
     html: trigger(`tabindex="0"`),
