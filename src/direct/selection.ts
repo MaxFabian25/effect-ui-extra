@@ -100,17 +100,7 @@ export const computeLassoSelection = <K extends string>(
     }
   }
   if (mode === "replace") return hit
-  if (mode === "add") {
-    const out = [...previousSelected]
-    const seen = new Set<K>(out)
-    for (const k of hit) {
-      if (!seen.has(k)) {
-        seen.add(k)
-        out.push(k)
-      }
-    }
-    return out
-  }
+  if (mode === "add") return [...new Set([...previousSelected, ...hit])]
   // toggle
   const prevSet = new Set<K>(previousSelected)
   const hitSet = new Set<K>(hit)

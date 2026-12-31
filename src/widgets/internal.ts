@@ -1,3 +1,4 @@
+import { HtmlSubscription } from "effect/ui/html"
 import type { Html } from "effect/ui/html"
 import * as Match from "effect/Match"
 
@@ -15,6 +16,26 @@ export const resolveDir = (explicit?: "ltr" | "rtl"): "ltr" | "rtl" => {
   }
   return "ltr"
 }
+
+/**
+ * While a drag runs, ends it when the pointer is released or cancelled anywhere
+ * in the document, or when the window loses focus.
+ */
+export const dragEndSubscriptions = <Msg>(
+  drag: object | null,
+  end: (pointer: { readonly pointerId?: number }) => Msg
+) =>
+  drag === null
+    ? []
+    : [
+        HtmlSubscription.onDocument("pointerup", ({ pointerId }) =>
+          end({ pointerId })
+        ),
+        HtmlSubscription.onDocument("pointercancel", ({ pointerId }) =>
+          end({ pointerId })
+        ),
+        HtmlSubscription.onWindow("blur", () => end({}))
+      ]
 
 /**
  * Encodes an arbitrary item value into a valid HTML ID token with no whitespace.

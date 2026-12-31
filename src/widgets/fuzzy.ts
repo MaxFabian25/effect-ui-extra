@@ -204,13 +204,8 @@ export const fuzzyFilter = <A>(
   if (trimmed.length === 0) {
     return items.map((item) => ({ item, match: { score: 1, ranges: [] } }))
   }
-  const scored: Array<{
-    readonly item: A
-    readonly match: FuzzyMatch
-    readonly index: number
-  }> = []
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i]
+  const scored: Array<FuzzyFiltered<A>> = []
+  for (const item of items) {
     if (item === undefined) continue
     const primary = fuzzyMatch(trimmed, getText(item))
     let best = primary
@@ -230,13 +225,8 @@ export const fuzzyFilter = <A>(
       }
     }
     if (best !== undefined) {
-      scored.push({ item, match: best, index: i })
+      scored.push({ item, match: best })
     }
   }
-  scored.sort((a, b) =>
-    b.match.score !== a.match.score
-      ? b.match.score - a.match.score
-      : a.index - b.index
-  )
-  return scored.map(({ item, match }) => ({ item, match }))
+  return scored.sort((a, b) => b.match.score - a.match.score)
 }

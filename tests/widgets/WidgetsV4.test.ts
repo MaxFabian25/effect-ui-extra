@@ -321,6 +321,48 @@ describe("Timeline widget", () => {
       )
     ))
 
+  it.each([
+    ["vertical", "ltr", "ArrowUp", "ArrowDown", "ArrowRight"],
+    ["horizontal", "ltr", "ArrowLeft", "ArrowRight", "ArrowDown"],
+    ["horizontal", "rtl", "ArrowRight", "ArrowLeft", "ArrowDown"]
+  ] as const)(
+    "moves by keyboard on a %s %s timeline",
+    (orientation, dir, previous, next, across) =>
+      runPlay(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const play = yield* HtmlPlay.make(Timeline, {
+              label: "Run",
+              selectable: true,
+              orientation,
+              dir,
+              items: ["a", "b", "c"].map((id) => ({ id, title: id }))
+            })
+            const pressed = Effect.fnUntraced(function* (
+              name: string,
+              key: string
+            ) {
+              const before = play.root.emitted.length
+              yield* play.keydown(HtmlLocator.role("button", { name }), key)
+              const [event, ...more] = play.root.emitted.slice(before)
+              expect(more).toEqual([])
+              if (event === undefined) yield* play.expectIgnored()
+              return event?.id
+            })
+            expect(yield* pressed("b", previous)).toBe("a")
+            expect(yield* pressed("b", next)).toBe("c")
+            expect(yield* pressed("b", across)).toBeUndefined()
+            expect(yield* pressed("a", previous)).toBeUndefined()
+            expect(yield* pressed("c", next)).toBeUndefined()
+            expect(yield* pressed("b", "Home")).toBe("a")
+            expect(yield* pressed("b", "End")).toBe("c")
+            expect(yield* pressed("a", "Home")).toBe("a")
+            expect(yield* pressed("c", "End")).toBe("c")
+          })
+        )
+      )
+  )
+
   it("keeps one current marker on a read-only timeline", () =>
     runPlay(
       Effect.scoped(

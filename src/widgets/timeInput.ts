@@ -1,7 +1,8 @@
 import { UiSchema } from "effect/ui"
-import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as Match from "effect/Match"
 import * as Schema from "effect/Schema"
+import { dragEndSubscriptions } from "./internal.js"
 
 export type TimeGranularity = "minute" | "second"
 export type HourCycle = 12 | 24
@@ -147,17 +148,7 @@ export const TimeInput = Html.component({
 }).make({
   init: () => ({ bufferSeg: null, bufferDigits: "", drag: null }),
   subscriptions: ($) =>
-    $.model.drag === null
-      ? []
-      : [
-          HtmlSubscription.onDocument("pointerup", ({ pointerId }) =>
-            TimeInputMsg.DragEnded({ pointerId })
-          ),
-          HtmlSubscription.onDocument("pointercancel", ({ pointerId }) =>
-            TimeInputMsg.DragEnded({ pointerId })
-          ),
-          HtmlSubscription.onWindow("blur", () => TimeInputMsg.DragEnded({}))
-        ],
+    dragEndSubscriptions($.model.drag, TimeInputMsg.DragEnded),
   update: {
     Stepped: ($, { delta, segment }) => {
       if ($.props.disabled) return $.model

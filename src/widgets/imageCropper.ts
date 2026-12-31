@@ -1,7 +1,8 @@
 import { UiSchema } from "effect/ui"
-import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import { dragEndSubscriptions } from "./internal.js"
 
 export const CropRectSchema = Schema.Struct({
   /** Normalized `[0, 1]` left offset within the source image. */
@@ -211,17 +212,7 @@ export const ImageCropper = Html.component({
     drag: null
   }),
   subscriptions: ($) =>
-    $.model.drag === null
-      ? []
-      : [
-          HtmlSubscription.onDocument("pointerup", ({ pointerId }) =>
-            ImageCropperMsg.DragEnd({ pointerId })
-          ),
-          HtmlSubscription.onDocument("pointercancel", ({ pointerId }) =>
-            ImageCropperMsg.DragEnd({ pointerId })
-          ),
-          HtmlSubscription.onWindow("blur", () => ImageCropperMsg.DragEnd({}))
-        ],
+    dragEndSubscriptions($.model.drag, ImageCropperMsg.DragEnd),
   update: {
     Move: ($, { dx, dy }) => {
       const current = $.props.crop ?? $.model.crop

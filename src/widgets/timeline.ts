@@ -1,5 +1,6 @@
 import { UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
+import { ListNavigation } from "effect/ui/kit"
 import * as Schema from "effect/Schema"
 import { resolveDir } from "./internal.js"
 
@@ -139,40 +140,19 @@ export const Timeline = Html.component({
                     .on(
                       "keydown",
                       ({ key }) => {
-                        const isRtl = resolveDir(p.dir) === "rtl"
-                        const prevKey =
-                          orientation === "horizontal"
-                            ? isRtl
-                              ? "ArrowRight"
-                              : "ArrowLeft"
-                            : "ArrowUp"
-                        const nextKey =
-                          orientation === "horizontal"
-                            ? isRtl
-                              ? "ArrowLeft"
-                              : "ArrowRight"
-                            : "ArrowDown"
-                        if (key === nextKey) {
-                          const next = p.items[idx + 1]
-                          if (next !== undefined)
-                            return TimelineMsg.Select({ id: next.id })
-                        }
-                        if (key === prevKey) {
-                          const prev = p.items[idx - 1]
-                          if (prev !== undefined)
-                            return TimelineMsg.Select({ id: prev.id })
-                        }
-                        if (key === "Home") {
-                          const first = p.items[0]
-                          if (first !== undefined)
-                            return TimelineMsg.Select({ id: first.id })
-                        }
-                        if (key === "End") {
-                          const last = p.items[p.items.length - 1]
-                          if (last !== undefined)
-                            return TimelineMsg.Select({ id: last.id })
-                        }
-                        return undefined
+                        const target = ListNavigation.target(key, {
+                          at: idx,
+                          last: p.items.length - 1,
+                          orientation,
+                          rtl: resolveDir(p.dir) === "rtl",
+                          loop: "escape"
+                        })
+                        // An arrow key past either end gives -1.
+                        const next =
+                          target === undefined ? undefined : p.items[target]
+                        return next === undefined
+                          ? undefined
+                          : TimelineMsg.Select({ id: next.id })
                       },
                       { preventDefault: true }
                     )
