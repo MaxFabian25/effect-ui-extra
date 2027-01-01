@@ -83,6 +83,30 @@ it.effect("gives the browser bar the background of the shown preset", () =>
   }).pipe(Effect.provide(TestLayer))
 )
 
+it.effect("keeps every choice that is made before the next render", () =>
+  Effect.gen(function* () {
+    const play = yield* HtmlPlay.make(App, props)
+    const button = (text: string) =>
+      Locator.get(
+        play.root.container,
+        Locator.and(Locator.tag("button"), Locator.text(text, { exact: true }))
+      )
+    for (const choice of ["sera", "stone", "emerald", "lg", "dark"]) {
+      Locator.fire(button(choice), "click")
+    }
+    yield* TestHost.settle
+    expect(play.root.model()).toMatchObject({
+      spec: {
+        style: "sera",
+        baseColor: "stone",
+        accent: "emerald",
+        radius: "lg"
+      },
+      mode: "dark"
+    })
+  }).pipe(Effect.provide(TestLayer))
+)
+
 it.effect("stops listening for history changes when the app closes", () =>
   Effect.gen(function* () {
     const live = new Set<string>()

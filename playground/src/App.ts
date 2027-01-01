@@ -86,11 +86,14 @@ const CopyResultSchema = Schema.Struct({
 type CopyResult = typeof CopyResultSchema.Type
 
 const AppMessage = UiSchema.TaggedEnum({
-  PickedStyle: { value: PresetNameSchema },
-  PickedBase: { value: BaseColorSchema },
-  PickedAccent: { value: AccentColorSchema },
-  PickedRadius: { value: RadiusScaleSchema },
-  PickedMode: { mode: ModeSchema },
+  // Carries only what the click changes: a whole spec would undo another click before the next render.
+  PickedTheme: {
+    style: Schema.optionalKey(PresetNameSchema),
+    baseColor: Schema.optionalKey(BaseColorSchema),
+    accent: Schema.optionalKey(AccentColorSchema),
+    radius: Schema.optionalKey(RadiusScaleSchema),
+    mode: Schema.optionalKey(ModeSchema)
+  },
   SelectedSection: { section: SectionIdSchema },
   SyncedFromUrl: {
     spec: PresetSpecSchema,
@@ -309,64 +312,17 @@ export const App = Html.component({
     copyResult: null
   }),
   update: {
-    PickedStyle: ($, { value }) => {
-      const spec: PresetSpec = { ...$.model.spec, style: value }
+    PickedTheme: ($, { _tag, mode = $.model.mode, ...change }) => {
+      const spec: PresetSpec = { ...$.model.spec, ...change }
       return $.evolve({
         spec,
-        notice: null,
-        dismissedNotice: null,
-        copyRequestId: $.model.copyRequestId + 1,
-        copyResult: null
-      }).run(
-        Command.asNoop(WriteUrl.make({ search: searchOf(spec, $.model.mode) }))
-      )
-    },
-    PickedBase: ($, { value }) => {
-      const spec: PresetSpec = { ...$.model.spec, baseColor: value }
-      return $.evolve({
-        spec,
-        notice: null,
-        dismissedNotice: null,
-        copyRequestId: $.model.copyRequestId + 1,
-        copyResult: null
-      }).run(
-        Command.asNoop(WriteUrl.make({ search: searchOf(spec, $.model.mode) }))
-      )
-    },
-    PickedAccent: ($, { value }) => {
-      const spec: PresetSpec = { ...$.model.spec, accent: value }
-      return $.evolve({
-        spec,
-        notice: null,
-        dismissedNotice: null,
-        copyRequestId: $.model.copyRequestId + 1,
-        copyResult: null
-      }).run(
-        Command.asNoop(WriteUrl.make({ search: searchOf(spec, $.model.mode) }))
-      )
-    },
-    PickedRadius: ($, { value }) => {
-      const spec: PresetSpec = { ...$.model.spec, radius: value }
-      return $.evolve({
-        spec,
-        notice: null,
-        dismissedNotice: null,
-        copyRequestId: $.model.copyRequestId + 1,
-        copyResult: null
-      }).run(
-        Command.asNoop(WriteUrl.make({ search: searchOf(spec, $.model.mode) }))
-      )
-    },
-    PickedMode: ($, { mode }) =>
-      $.evolve({
         mode,
         notice: null,
         dismissedNotice: null,
         copyRequestId: $.model.copyRequestId + 1,
         copyResult: null
-      }).run(
-        Command.asNoop(WriteUrl.make({ search: searchOf($.model.spec, mode) }))
-      ),
+      }).run(Command.asNoop(WriteUrl.make({ search: searchOf(spec, mode) })))
+    },
     SelectedSection: ($, { section }) => $.evolve({ activeSection: section }),
     SyncedFromUrl: ($, { spec, mode, notice, section }) => {
       const copyInvalidated =
@@ -580,7 +536,7 @@ export const App = Html.component({
                   : "text-muted-foreground hover:text-foreground"
               )
             )
-            .on("click", AppMessage.PickedMode({ mode: m }))
+            .on("click", AppMessage.PickedTheme({ mode: m }))
             .children(m)
         )
       )
@@ -1297,7 +1253,7 @@ export const App = Html.component({
                         chip(
                           spec.style === s,
                           s,
-                          AppMessage.PickedStyle({ value: s })
+                          AppMessage.PickedTheme({ style: s })
                         )
                       )
                     ),
@@ -1307,7 +1263,7 @@ export const App = Html.component({
                         chip(
                           spec.baseColor === b,
                           b,
-                          AppMessage.PickedBase({ value: b }),
+                          AppMessage.PickedTheme({ baseColor: b }),
                           baseSwatchOf(b)
                         )
                       )
@@ -1318,7 +1274,7 @@ export const App = Html.component({
                         chip(
                           spec.accent === a,
                           a,
-                          AppMessage.PickedAccent({ value: a }),
+                          AppMessage.PickedTheme({ accent: a }),
                           accentSwatchOf(a)
                         )
                       )
@@ -1329,7 +1285,7 @@ export const App = Html.component({
                         chip(
                           spec.radius === r,
                           r,
-                          AppMessage.PickedRadius({ value: r })
+                          AppMessage.PickedTheme({ radius: r })
                         )
                       )
                     ),
