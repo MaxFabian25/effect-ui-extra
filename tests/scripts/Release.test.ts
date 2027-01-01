@@ -43,6 +43,17 @@ const workflow = Schema.decodeUnknownSync(
   )
 )
 
+// oxlint-disable-next-line anti-slop/require-excess-property-error -- package.json carries every npm field; only these are read here
+const { scripts, version } = Schema.decodeUnknownSync(
+  Schema.Struct({
+    version: Schema.String,
+    scripts: Schema.Struct({
+      verify: Schema.String,
+      "check:package": Schema.String
+    })
+  })
+)(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")))
+
 const versionAtLeast = (actual: string, minimum: string): boolean =>
   Bun.semver.order(actual, minimum) >= 0
 
@@ -56,10 +67,6 @@ describe("release tag check", () => {
   })
 
   it("exits 0 for this package.json's tag and 1 for any other", () => {
-    // oxlint-disable-next-line anti-slop/require-excess-property-error -- package.json carries every npm field; only version is read here
-    const { version } = Schema.decodeUnknownSync(
-      Schema.Struct({ version: Schema.String })
-    )(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")))
     const exitFor = (tag: string) =>
       Bun.spawnSync(["bun", join(ROOT, "scripts/check-release-tag.ts"), tag], {
         cwd: ROOT
@@ -78,18 +85,31 @@ describe("release workflow", () => {
     expect(workflow.permissions).toEqual({ contents: "read" })
   })
 
-  it("verifies, refuses a mismatched tag, packs and checks, then uploads, in that order", () => {
+  it("packs the tarball in verify, checks it and installs it, in that order", () => {
+    expect(scripts.verify.split(" && ")).toContain("bun run check:package")
+    expect(scripts["check:package"].split(" && ").slice(0, 4)).toEqual([
+      "bun run build",
+      "bun run pack --skip-build",
+      "bun run check:tarball artifacts/*.tgz",
+      "bun run check:consumer --tarball artifacts/*.tgz"
+    ])
+    // A second pack in the workflow would upload a tarball that nothing checked.
+    expect(runs.filter((run) => /\bpack\b/.test(run))).toEqual([])
+  })
+
+  it("verifies, refuses a mismatched tag, records the SHA-256, then uploads, in that order", () => {
     const at = (pattern: RegExp) => runs.findIndex((run) => pattern.test(run))
     const order = [
       at(/^bun run verify$/),
       at(/check-release-tag\.ts "\$TAG"/),
-      at(/bun run pack --skip-build/),
-      at(/bun run check:tarball/),
-      at(/bun run check:consumer --tarball/),
+      at(/sha256sum "\$tarball"/),
       at(/^actions\/upload-artifact@[0-9a-f]{40}$/)
     ]
     expect(order.every((index) => index >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
+    expect(runs[order[2] ?? -1]).toContain(
+      'test "$(git rev-parse --verify HEAD)" = "$GITHUB_SHA"'
+    )
     const tagStep = pack.steps.find((s) => s.run?.includes("check-release-tag"))
     expect(tagStep?.if).toBe("github.ref_type == 'tag'")
     const upload = pack.steps.find((s) =>
