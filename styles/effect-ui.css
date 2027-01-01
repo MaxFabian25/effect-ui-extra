@@ -193,11 +193,6 @@
 
   :is(button:not([role]), [role="button"]):not(:disabled, [aria-disabled="true"]):active { transform: scale(0.97); }
 
-  :is(button:not([role]), [role="button"])[data-hovered]:not([data-variant="primary"], [data-variant="destructive"], [aria-current="page"], :disabled, [aria-disabled="true"]) {
-    background-color: var(--eui-accent);
-    color: var(--eui-accent-fg);
-  }
-
   @media (hover: hover) and (pointer: fine) {
     :is(button:not([role]), [role="button"]):not([data-variant="primary"], [data-variant="destructive"], [aria-current="page"], :disabled, [aria-disabled="true"]):hover,
     [data-inline-edit="viewing"]:not(:disabled, [aria-disabled="true"]):hover {
@@ -214,7 +209,7 @@
       background-color: color-mix(in oklab, var(--eui-destructive), var(--eui-destructive-fg) 10%);
     }
 
-    [role="separator"]:is([data-resize-handle], [data-resizable-handle]):hover { background-color: var(--eui-primary); }
+    [role="separator"][data-resize-handle]:hover { background-color: var(--eui-primary); }
   }
 
   :is(button, input, select, textarea, [aria-disabled="true"], [data-disabled]):is(:disabled, [aria-disabled="true"], [data-disabled]) { opacity: 0.55; cursor: not-allowed; }
@@ -391,13 +386,13 @@
   [data-overlay-actions] { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin-block-start: 1rem; }
 
   [data-resizable] > [data-pane] { min-width: 0; min-height: 0; overflow: auto; }
-  [role="separator"]:is([data-resize-handle], [data-resizable-handle]) {
+  [role="separator"][data-resize-handle] {
     flex: 0 0 1.5rem; min-width: 1.5rem; min-height: 1.5rem; padding: 0 0.5625rem;
     background-color: var(--eui-input-border); background-clip: content-box; border-radius: var(--eui-radius-full);
     cursor: col-resize; touch-action: none; transition: background-color var(--eui-duration-fast) var(--eui-ease);
   }
-  [role="separator"]:is([data-resize-handle], [data-resizable-handle])[aria-orientation="horizontal"] { padding: 0.5625rem 0; cursor: row-resize; }
-  [role="separator"]:is([data-resize-handle], [data-resizable-handle]):focus-visible { background-color: var(--eui-primary); }
+  [role="separator"][data-resize-handle][aria-orientation="horizontal"] { padding: 0.5625rem 0; cursor: row-resize; }
+  [role="separator"][data-resize-handle]:focus-visible { background-color: var(--eui-primary); }
 
   input[type="range"] { min-height: 1.5rem; accent-color: var(--eui-primary); cursor: pointer; touch-action: none; }
   [role="slider"]:not(input[type="range"]),
@@ -461,8 +456,8 @@
     [role="switch"] > span { width: 1.75rem; height: 1.75rem; }
     [role="switch"][aria-checked="true"] > span { transform: translateX(1.125rem); }
     [dir="rtl"] [role="switch"][aria-checked="true"] > span { transform: translateX(-1.125rem); }
-    [role="separator"]:is([data-resize-handle], [data-resizable-handle]) { flex: 0 0 2.75rem; min-width: 2.75rem; min-height: 2.75rem; padding: 0 1.1875rem; }
-    [role="separator"]:is([data-resize-handle], [data-resizable-handle])[aria-orientation="horizontal"] { padding: 1.1875rem 0; }
+    [role="separator"][data-resize-handle] { flex: 0 0 2.75rem; min-width: 2.75rem; min-height: 2.75rem; padding: 0 1.1875rem; }
+    [role="separator"][data-resize-handle][aria-orientation="horizontal"] { padding: 1.1875rem 0; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -478,7 +473,7 @@
     [role="slider"]:not(input[type="range"]), [data-cropper-region] { border: 2px solid CanvasText; }
     [data-waterfall-bar], [data-timeline-marker] { border: 1px solid CanvasText; background-color: CanvasText; }
     [role="switch"] > span { background-color: CanvasText; border-color: CanvasText; }
-    [role="separator"]:is([data-resize-handle], [data-resizable-handle]) { border: 2px solid CanvasText; background-color: CanvasText; }
+    [role="separator"][data-resize-handle] { border: 2px solid CanvasText; background-color: CanvasText; }
     [data-rating] [role="radio"][data-filled="true"] { color: Highlight; }
     :is([role="tab"][aria-selected="true"], [role="option"][aria-selected="true"], [role="menuitem"][aria-selected="true"], [role="radio"][aria-checked="true"], [role="checkbox"][aria-checked="true"], [aria-current="page"], [aria-current="true"], [aria-current="step"], [data-active="true"], [data-highlighted="true"], [data-highlighted=""]) { background-color: Highlight; color: HighlightText; }
     [role="treeitem"][aria-selected="true"] > span { background-color: Highlight; color: HighlightText; }

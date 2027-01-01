@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Breaking changes
+
+- **`ColorPicker` with a `value` that it can't read, such as `tomato` or an empty string:** it still shows blue, but moving a slider with the keyboard no longer stores a color near that blue. The new color is sent when the user presses Enter or leaves the hex field. With a pointer, it is sent on release and not while the slider moves. A new `value` from outside drops a color that wasn't sent yet. A readable value works as before, except that Page Up and Page Down keep an amount between two slider steps, so 0.523 becomes 0.623 and not 0.6.
+- **`Resizable`:** the handle no longer has the attribute `data-resizable-handle`. Use `data-resize-handle`, which has the same value.
+- **`effect-ui-extra/theme/effect-ui.css`:** the rules for `data-resizable-handle` and for buttons with `data-hovered` are gone. The package sets neither.
+- **Keys with the old name `effect-ui-page`:** `ResolveOverlay` is now `effect-ui-extra/page/ResolveOverlay`, and the subscriptions are `effect-ui-extra/page/overlays-queue`, `effect-ui-extra/page/live-announcer` and `effect-ui-extra/page/preference/KEY`. This matters only to a test that names one, such as with `Steps.subscription`.
+- **`blendThemeColor` and `createThemeColorDimmer`:** they read colors as `parseColor` does. `#rgba` and `#rrggbbaa` are now blended too, without their transparency. An `rgb()` without its closing bracket is refused, and channels above 255 count as 255. Channels are rounded before the blend, so an `oklch()` color can come out one step of 255 lighter or darker.
+- **`A11yDriver`:** `click`, `focus`, `keydown` and `keyup` return `Effect<void>` instead of `Effect<boolean>`. No audit read the answer.
+- **`A11yFocus.isSameNode`:** removed. Compare the two nodes with `===`, and check that they aren't both `undefined`.
+- **`ServerPurityViolation`:** the kind `"serialization"`, which was never reported, is gone from the type.
+- **`ImageCropper`:** the hidden instructions use `clip-path` and `position: fixed` in their `style` attribute, as the other widgets do.
+
 ### Added
 
 - **`checkPattern` and `auditPattern`:** `comboboxList: "always-visible"` audits a combobox whose list never closes, such as a command palette in a dialog. The combobox must start with `aria-expanded="true"`, and the audit doesn't check Escape, because that key belongs to the dialog. With `staticOnly`, the audit checks the list and its options too. The default stays `"popup"`, where Escape must close the list.

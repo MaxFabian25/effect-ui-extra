@@ -33,7 +33,8 @@ const ColorPickerMsg = UiSchema.TaggedEnum({
   },
   DraftEdited: { raw: Schema.String },
   DraftCommitted: {},
-  DraftReverted: {}
+  DraftReverted: {},
+  ValueReplaced: {}
 })
 
 const isFullColorLiteral = (raw: string): boolean => {
@@ -49,62 +50,76 @@ const valueChanged = (color: OklchColor) =>
     hex: formatHex(color)
   })
 
+/** The blue that the picker starts from when `value` is no color. */
+const START_COLOR: OklchColor = { l: 0.5, c: 0.14, h: 260, alpha: 1 }
+
+const shownColor = (value: string, unsaved: string | null): OklchColor =>
+  parseColor(value) ?? parseColor(unsaved ?? "") ?? START_COLOR
+
 /**
  * Accessible OKLCH ColorPicker built directly on `effect-ui-extra/theme`, with
  * hue-preserving gamut clamping, live swatch preview, non-blocking hex/OKLCH
  * draft editing, and optional live WCAG 2.1 contrast ratio readout.
+ *
+ * While `value` is no color that `parseColor` reads, such as an empty string,
+ * the picker shows a blue that it never emits by itself. The sliders then move
+ * an unsaved color, and `ValueChanged` follows when the user releases the
+ * pointer, presses Enter or leaves the hex field.
  */
 export const ColorPicker = Html.component({
   name: "ColorPicker",
   props: ColorPickerProps,
   model: Schema.Struct({
-    draft: Schema.NullOr(Schema.String)
+    draft: Schema.NullOr(Schema.String),
+    unsaved: Schema.NullOr(Schema.String)
   }),
   message: ColorPickerMsg,
   events: ColorPickerEvents
 }).make({
-  init: () => ({ draft: null }),
+  init: () => ({ draft: null, unsaved: null }),
+  onPropsChange: (props, previous) =>
+    props.value === previous.value ? undefined : ColorPickerMsg.ValueReplaced(),
   update: {
     ChannelChanged: ($, { channel, value }) => {
-      const base = parseColor($.props.value) ?? {
-        l: 0.5,
-        c: 0.14,
-        h: 260,
-        alpha: 1
-      }
       const updated = clampToGamut(
         {
-          ...base,
+          ...shownColor($.props.value, $.model.unsaved),
           [channel]: value
         },
         $.props.gamut ?? "srgb"
       )
-      return $.evolve({ draft: null }).emit(valueChanged(updated))
+      return parseColor($.props.value) === undefined
+        ? $.evolve({ draft: null, unsaved: formatOklch(updated) })
+        : $.evolve({ draft: null }).emit(valueChanged(updated))
     },
     DraftEdited: ($, { raw }) => {
       if (isFullColorLiteral(raw)) {
         const parsed = parseColor(raw)
         if (parsed !== undefined) {
           const clamped = clampToGamut(parsed, $.props.gamut ?? "srgb")
-          return $.evolve({ draft: null }).emit(valueChanged(clamped))
+          return $.evolve({ draft: null, unsaved: null }).emit(
+            valueChanged(clamped)
+          )
         }
       }
       return $.evolve({ draft: raw })
     },
     DraftCommitted: ($) => {
-      if ($.model.draft === null) return $.model
-      const parsed = parseColor($.model.draft)
+      const parsed = parseColor($.model.draft ?? $.model.unsaved ?? "")
       if (parsed === undefined) return $.model
       const clamped = clampToGamut(parsed, $.props.gamut ?? "srgb")
-      return $.evolve({ draft: null }).emit(valueChanged(clamped))
+      return $.evolve({ draft: null, unsaved: null }).emit(
+        valueChanged(clamped)
+      )
     },
-    DraftReverted: ($) => $.evolve({ draft: null })
+    DraftReverted: ($) => $.evolve({ draft: null, unsaved: null }),
+    ValueReplaced: ($) => $.evolve({ unsaved: null })
   },
   view: (h, model) => {
     const p = h.props
     const prefix = p.idPrefix ?? "color"
     const parsed = clampToGamut(
-      parseColor(p.value) ?? { l: 0.5, c: 0.14, h: 260, alpha: 1 },
+      shownColor(p.value, model.unsaved),
       p.gamut ?? "srgb"
     )
     const hex = formatHex(parsed)
@@ -127,6 +142,9 @@ export const ColorPicker = Html.component({
     ) => {
       const rounded = Math.min(max, Math.round(value * 1000) / 1000)
       const id = `${prefix}-${channel}`
+      // A tenth of the range, as browsers move a slider. Left to the browser, the
+      // key would fire "change" and store the color at once.
+      const page = Math.round((max - min) / 10 / step) * step
       return h.label
         .key(channel)
         .attrs({ for: id, "data-color-channel": channel })
@@ -155,9 +173,13 @@ export const ColorPicker = Html.component({
                   })
                 : undefined
             })
+            .on("change", () => ColorPickerMsg.DraftCommitted())
             .on(
               "keydown",
               ({ key }) => {
+                if (key === "Enter" && model.unsaved !== null) {
+                  return ColorPickerMsg.DraftCommitted()
+                }
                 const isRtl = resolveDir(p.dir) === "rtl"
                 const incKey = isRtl ? "ArrowLeft" : "ArrowRight"
                 const decKey = isRtl ? "ArrowRight" : "ArrowLeft"
@@ -171,6 +193,18 @@ export const ColorPicker = Html.component({
                   return ColorPickerMsg.ChannelChanged({
                     channel,
                     value: Math.max(min, value - step)
+                  })
+                }
+                if (key === "PageUp") {
+                  return ColorPickerMsg.ChannelChanged({
+                    channel,
+                    value: Math.min(max, value + page)
+                  })
+                }
+                if (key === "PageDown") {
+                  return ColorPickerMsg.ChannelChanged({
+                    channel,
+                    value: Math.max(min, value - page)
                   })
                 }
                 if (key === "Home") {

@@ -4,6 +4,7 @@ import { UiSchema } from "effect/ui"
 import { GlobalWindow } from "happy-dom"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { Effect, Schema } from "effect"
 import {
@@ -12,6 +13,7 @@ import {
   checkPattern
 } from "../../src/a11y/index.js"
 import { checkServer } from "../../src/page/index.js"
+import { formatHex } from "../../src/theme/index.js"
 import {
   ColorPicker,
   Command,
@@ -344,6 +346,102 @@ describe("ColorPicker", () => {
         })
       )
     ))
+
+  it.each(["tomato", ""])(
+    "stores nothing for %j until the user picks a color",
+    (value) =>
+      runPlay(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const play = yield* HtmlPlay.make(ColorPicker, {
+              label: "Brand color",
+              value
+            })
+            const slider = (name: string) =>
+              HtmlLocator.role("slider", { name: `Brand color ${name}` })
+            const hex = HtmlLocator.role("textbox", {
+              name: "Brand color hex value"
+            })
+            const emitted = () => play.root.emitted.length
+            const blue = formatHex({ l: 0.5, c: 0.14, h: 260, alpha: 1 })
+            yield* play.expect(hex).toHaveValue(blue)
+            yield* play.fire(hex, "blur", {})
+            yield* play.keydown(hex, "Enter")
+
+            // The sliders build on each other, and nothing is stored yet.
+            yield* play.keydown(slider("Lightness"), "ArrowRight")
+            yield* play.keydown(slider("Hue"), "Home")
+            yield* play
+              .expect(slider("Lightness"))
+              .toHaveAttribute("aria-valuenow", "0.55")
+            yield* play
+              .expect(slider("Hue"))
+              .toHaveAttribute("aria-valuenow", "0")
+            yield* play.keydown(slider("Chroma"), "PageDown")
+            yield* play
+              .expect(slider("Chroma"))
+              .toHaveAttribute("aria-valuenow", "0.1")
+            yield* play.keydown(slider("Chroma"), "PageUp")
+            yield* play
+              .expect(slider("Chroma"))
+              .toHaveAttribute("aria-valuenow", "0.14")
+            expect(emitted()).toBe(0)
+
+            yield* play.keydown(hex, "Escape")
+            yield* play.expect(hex).toHaveValue(blue)
+            yield* play.keydown(hex, "Enter")
+            expect(emitted()).toBe(0)
+
+            yield* play.keydown(slider("Lightness"), "ArrowRight")
+            yield* play.keydown(slider("Lightness"), "Enter")
+            expect(play.root.emitted).toMatchObject([
+              { oklch: "oklch(0.55 0.14 260)" }
+            ])
+
+            // A pointer stores the color when it is released.
+            yield* play.type(slider("Lightness"), "0.4")
+            expect(emitted()).toBe(1)
+            yield* play.fire(slider("Lightness"), "change", { value: "0.4" })
+            expect(play.root.emitted.at(-1)).toMatchObject({
+              oklch: "oklch(0.4 0.14 260)"
+            })
+
+            yield* play.type(hex, "#ffffff")
+            expect(play.root.emitted.at(-1)).toMatchObject({ hex: "#ffffff" })
+            expect(emitted()).toBe(3)
+          })
+        )
+      )
+  )
+
+  it.each([{ values: ["#ff0000"] }, { values: ["#ff0000", ""] }])(
+    "drops an unsaved color when value changes to $values",
+    ({ values }) =>
+      runPlay(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const play = yield* HtmlPlay.make(ColorPicker, {
+              label: "Brand color",
+              value: ""
+            })
+            const lightness = HtmlLocator.role("slider", {
+              name: "Brand color Lightness"
+            })
+            const hex = HtmlLocator.role("textbox", {
+              name: "Brand color hex value"
+            })
+            yield* play.keydown(lightness, "ArrowRight")
+            for (const value of values) {
+              play.root.setProps({ label: "Brand color", value })
+              yield* TestHost.settle
+            }
+            yield* play.fire(hex, "blur", {})
+            yield* play.fire(lightness, "change", { value: "0.55" })
+            expect(play.root.emitted).toEqual([])
+          })
+        )
+      )
+  )
 
   it("keeps a hue between 359 and 360 inside the slider's range", () =>
     runPlay(

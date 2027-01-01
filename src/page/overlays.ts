@@ -216,7 +216,7 @@ export const makeOverlays: Effect.Effect<OverlaysService> = Effect.gen(
 )
 
 export class ResolveOverlay extends Command.Service<ResolveOverlay>()(
-  "effect-ui-page/ResolveOverlay",
+  "effect-ui-extra/page/ResolveOverlay",
   {
     args: {
       id: Schema.String,
@@ -286,7 +286,7 @@ export const OverlayHost = Html.component({
   init: () => ({ entries: [], draft: "", draftForId: null }),
   subscriptions: () => [
     Subscription.make(
-      "effect-ui-page/overlays-queue",
+      "effect-ui-extra/page/overlays-queue",
       Stream.unwrap(
         Overlays.use((overlays) =>
           Effect.map(overlays.queue, (initial) =>

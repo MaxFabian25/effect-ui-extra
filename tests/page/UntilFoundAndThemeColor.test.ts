@@ -68,7 +68,11 @@ describe("blendThemeColor and createThemeColorDimmer", () => {
         expect(blendThemeColor("oklch(0.99 0.002 260)", 1, 0.5)).toMatch(
           /^#[0-9a-f]{6}$/
         )
-        expect(blendThemeColor("not-a-color", 1, 0.5)).toBeUndefined()
+        // A color's own transparency is ignored, in every form.
+        for (const white of ["#fff", "#ffff", "#ffffff80", "rgb(300 255 255)"])
+          expect(blendThemeColor(white, 1, 0.5)).toBe("#808080")
+        for (const unreadable of ["not-a-color", "rgb(1, 2, 3", "#12345g"])
+          expect(blendThemeColor(unreadable, 1, 0.5)).toBeUndefined()
 
         yield* installHappyDom("document")
         const meta = document.createElement("meta")

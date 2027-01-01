@@ -4,7 +4,6 @@ import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { isTestElement } from "./aria.js"
-import type { NodeLike } from "./types.js"
 
 export interface FocusTrackerService {
   readonly activeElement: () => TestHost.TestElement | undefined
@@ -109,8 +108,3 @@ export const layer: Layer.Layer<FocusTracker | Html.Host> = Layer.effectContext(
     )
   })
 )
-
-export const isSameNode = (
-  a: NodeLike | undefined,
-  b: NodeLike | undefined
-): boolean => a !== undefined && b !== undefined && a === b

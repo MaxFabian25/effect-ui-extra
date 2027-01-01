@@ -94,27 +94,26 @@ const makePlayDriver = (
 
   const runStep = (
     step: Effect.Effect<void, Play.StepError, never>
-  ): Effect.Effect<{ readonly reached: boolean; readonly handled: boolean }> =>
+  ): Effect.Effect<boolean> =>
     Effect.gen(function* () {
       const exit = yield* Effect.exit(step)
       if (Exit.isFailure(exit)) {
-        return { reached: false, handled: false }
+        return false
       }
       const ignored = yield* Effect.exit(play.expectIgnored())
-      return { reached: true, handled: Exit.isFailure(ignored) }
+      return Exit.isFailure(ignored)
     })
 
-  const click = (node: NodeLike): Effect.Effect<boolean> =>
+  const click = (node: NodeLike): Effect.Effect<void> =>
     Effect.gen(function* () {
       const loc = exactLocator(play.root.container, node)
-      const res = yield* runStep(play.click(loc))
-      return res.handled
+      yield* runStep(play.click(loc))
     })
 
-  const keyboardClick = (node: NodeLike): Effect.Effect<boolean> =>
+  const keyboardClick = (node: NodeLike): Effect.Effect<void> =>
     Effect.gen(function* () {
       const loc = exactLocator(play.root.container, node)
-      const res = yield* runStep(
+      yield* runStep(
         play.fire(loc, "click", {
           button: 0,
           x: 0,
@@ -127,10 +126,9 @@ const makePlayDriver = (
           pointerType: ""
         })
       )
-      return res.handled
     })
 
-  const focus = (node: NodeLike): Effect.Effect<boolean> =>
+  const focus = (node: NodeLike): Effect.Effect<void> =>
     Effect.gen(function* () {
       localActive = node
       if (tracker !== undefined && isTestElement(node)) {
@@ -141,15 +139,14 @@ const makePlayDriver = (
         tracker.focus(node)
       }
       const loc = exactLocator(play.root.container, node)
-      const res = yield* runStep(play.focus(loc))
-      return res.reached
+      yield* runStep(play.focus(loc))
     })
 
   const keydown = (
     node: NodeLike,
     key: string,
     modifiers?: KeyModifiers
-  ): Effect.Effect<boolean> =>
+  ): Effect.Effect<void> =>
     Effect.gen(function* () {
       const loc = exactLocator(play.root.container, node)
       const willPrevent = preventsDefault(node, "keydown")
@@ -163,8 +160,8 @@ const makePlayDriver = (
               alt: modifiers.alt ?? false,
               meta: modifiers.meta ?? false
             }
-      const res = yield* runStep(play.keydown(loc, key, details))
-      const prevented = res.handled && willPrevent
+      const handled = yield* runStep(play.keydown(loc, key, details))
+      const prevented = handled && willPrevent
       spaceDown = key === " " && !prevented ? node : undefined
       // Enter clicks what has the focus after the press
       if (
@@ -173,23 +170,21 @@ const makePlayDriver = (
         activeElement() === before &&
         isEnterClicked(node)
       ) {
-        const clicked = yield* keyboardClick(node)
-        if (clicked) return true
+        yield* keyboardClick(node)
       }
-      return res.handled
     })
 
   const keyup = (
     node: NodeLike,
     key: string,
     modifiers?: KeyModifiers
-  ): Effect.Effect<boolean> =>
+  ): Effect.Effect<void> =>
     Effect.gen(function* () {
       const loc = exactLocator(play.root.container, node)
       const willPrevent = preventsDefault(node, "keyup")
       const pressed = key === " " && spaceDown === node
       spaceDown = undefined
-      const res = yield* runStep(
+      const handled = yield* runStep(
         play.fire(loc, "keyup", {
           key,
           shift: modifiers?.shift ?? false,
@@ -203,11 +198,10 @@ const makePlayDriver = (
           selectionEnd: null
         })
       )
-      if (pressed && !(res.handled && willPrevent)) {
+      if (pressed && !(handled && willPrevent)) {
         if (isSpaceClicked(node)) yield* keyboardClick(node)
         else if (isNativeCheckbox(node)) yield* click(node)
       }
-      return res.handled
     })
 
   return {
@@ -244,9 +238,9 @@ const makeDomDriver = (
       return settle
     })
 
-  const click = (node: NodeLike): Effect.Effect<boolean> =>
+  const click = (node: NodeLike): Effect.Effect<void> =>
     Effect.gen(function* () {
-      if (!isDomElement(node) || isHardDisabled(node)) return false
+      if (!isDomElement(node) || isHardDisabled(node)) return
       const PointerCtor =
         typeof PointerEvent !== "undefined" ? PointerEvent : MouseEvent
       node.dispatchEvent(
@@ -292,26 +286,24 @@ const makeDomDriver = (
         })
       )
       yield* settle
-      return true
     })
 
-  const focus = (node: NodeLike): Effect.Effect<boolean> =>
+  const focus = (node: NodeLike): Effect.Effect<void> =>
     Effect.gen(function* () {
-      if (!isDomElement(node) || isHardDisabled(node)) return false
+      if (!isDomElement(node) || isHardDisabled(node)) return
       if (typeof HTMLElement !== "undefined" && node instanceof HTMLElement) {
         node.focus()
       }
       yield* settle
-      return doc.activeElement === node
     })
 
   const keydown = (
     node: NodeLike,
     key: string,
     modifiers?: KeyModifiers
-  ): Effect.Effect<boolean> =>
+  ): Effect.Effect<void> =>
     Effect.gen(function* () {
-      if (!isDomElement(node)) return false
+      if (!isDomElement(node)) return
       const before = doc.activeElement
       const event = new KeyboardEvent("keydown", {
         key,
@@ -336,18 +328,16 @@ const makeDomDriver = (
         isEnterClicked(node)
       ) {
         yield* keyboardClick(node)
-        return true
       }
-      return event.defaultPrevented
     })
 
   const keyup = (
     node: NodeLike,
     key: string,
     modifiers?: KeyModifiers
-  ): Effect.Effect<boolean> =>
+  ): Effect.Effect<void> =>
     Effect.gen(function* () {
-      if (!isDomElement(node)) return false
+      if (!isDomElement(node)) return
       const pressed = key === " " && spaceDown === node
       spaceDown = undefined
       const event = new KeyboardEvent("keyup", {
@@ -369,9 +359,7 @@ const makeDomDriver = (
         (isSpaceClicked(node) || isNativeCheckbox(node))
       ) {
         yield* keyboardClick(node)
-        return true
       }
-      return event.defaultPrevented
     })
 
   return {

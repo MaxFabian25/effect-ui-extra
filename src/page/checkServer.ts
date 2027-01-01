@@ -10,21 +10,14 @@ import * as Schema from "effect/Schema"
 import * as Semaphore from "effect/Semaphore"
 
 export interface ServerPurityViolation {
-  readonly kind:
-    "browser-global" | "clock" | "random" | "render" | "serialization"
+  readonly kind: "browser-global" | "clock" | "random" | "render"
   /** The name that was read, or for `render` the path of the component that failed. */
   readonly symbol: string
   readonly message: string
 }
 
 const ServerPurityViolationSchema = Schema.Struct({
-  kind: Schema.Literals([
-    "browser-global",
-    "clock",
-    "random",
-    "render",
-    "serialization"
-  ]),
+  kind: Schema.Literals(["browser-global", "clock", "random", "render"]),
   symbol: Schema.String,
   message: Schema.String
 })
