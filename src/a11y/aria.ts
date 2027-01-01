@@ -2,7 +2,7 @@ import type { Html } from "effect/ui/html"
 import { HtmlLocator } from "effect/ui/html/testing"
 import type { TestHost } from "effect/ui/testing"
 import * as Predicate from "effect/Predicate"
-import type { ApgPattern, NodeLike, PatternViolation } from "./types.js"
+import type { NodeLike, PatternViolation } from "./types.js"
 
 export const isDomElement = (node: unknown): node is globalThis.Element =>
   typeof node === "object" &&
@@ -164,6 +164,13 @@ export const isEffectivelyHidden = (
   return false
 }
 
+export const isNativeInput = (
+  node: NodeLike,
+  ...types: ReadonlyArray<string>
+): boolean =>
+  getTag(node) === "input" &&
+  types.includes((getAttr(node, "type") ?? "").toLowerCase())
+
 export const isHardDisabled = (node: NodeLike): boolean =>
   getAttr(node, "disabled") !== undefined
 
@@ -235,20 +242,21 @@ export const describeNode = (root: NodeLike, node: NodeLike): string => {
   return `${parts.join(" ")}>`
 }
 
-export const validateIdRefs = (
+type IdRefAttr =
+  | "aria-labelledby"
+  | "aria-describedby"
+  | "aria-controls"
+  | "aria-owns"
+  | "aria-activedescendant"
+
+export const brokenIdRefs = <A extends IdRefAttr>(
   root: NodeLike,
   node: NodeLike,
-  attrName:
-    | "aria-labelledby"
-    | "aria-describedby"
-    | "aria-controls"
-    | "aria-owns"
-    | "aria-activedescendant",
-  pattern: ApgPattern,
-  apg: string
-): ReadonlyArray<PatternViolation> => {
+  attrName: A
+) => {
   const raw = getAttr(node, attrName)
   if (raw === undefined) return []
+  const element = describeNode(root, node)
   const ids = raw
     .trim()
     .split(/\s+/)
@@ -256,38 +264,45 @@ export const validateIdRefs = (
   if (ids.length === 0) {
     return [
       {
-        pattern,
-        rule: `${attrName}-empty`,
-        apg,
-        element: describeNode(root, node),
+        rule: `${attrName}-empty` as const,
+        element,
         message: `${attrName} is present but empty.`
       }
     ]
   }
-  const violations: Array<PatternViolation> = []
-  for (const id of ids) {
-    if (findById(root, id) === undefined) {
-      violations.push({
-        pattern,
-        rule: `${attrName}-ref`,
-        apg,
-        element: describeNode(root, node),
-        message: `${attrName} references missing id "${id}".`
-      })
-    }
-  }
-  return violations
+  return ids
+    .filter((id) => findById(root, id) === undefined)
+    .map((id) => ({
+      rule: `${attrName}-ref` as const,
+      element,
+      message: `${attrName} references missing id "${id}".`
+    }))
 }
+
+/** The audited pattern and its name in the APG, which every violation carries. */
+export type AuditedPattern = Pick<PatternViolation, "pattern" | "apg">
+
+export const validateIdRefs = (
+  root: NodeLike,
+  node: NodeLike,
+  attrName: IdRefAttr,
+  { apg, pattern }: AuditedPattern
+): ReadonlyArray<PatternViolation> =>
+  brokenIdRefs(root, node, attrName).map((broken) => ({
+    pattern,
+    apg,
+    ...broken
+  }))
 
 export const checkAccessibleName = (
   root: NodeLike,
   node: NodeLike,
-  pattern: ApgPattern,
-  rule: string,
-  apg: string
+  audited: AuditedPattern,
+  rule: string
 ): ReadonlyArray<PatternViolation> => {
+  const { apg, pattern } = audited
   const violations: Array<PatternViolation> = [
-    ...validateIdRefs(root, node, "aria-labelledby", pattern, apg)
+    ...validateIdRefs(root, node, "aria-labelledby", audited)
   ]
   if (getName(root, node) === "") {
     violations.push({
@@ -304,8 +319,7 @@ export const checkAccessibleName = (
 export const checkRovingTabindex = (
   root: NodeLike,
   items: ReadonlyArray<NodeLike>,
-  pattern: ApgPattern,
-  apg: string,
+  { apg, pattern }: AuditedPattern,
   itemLabel: string
 ): ReadonlyArray<PatternViolation> => {
   const focusableItems = items.filter((item) => !isHardDisabled(item))
