@@ -256,7 +256,6 @@ export const brokenIdRefs = <A extends IdRefAttr>(
 ) => {
   const raw = getAttr(node, attrName)
   if (raw === undefined) return []
-  const element = describeNode(root, node)
   const ids = raw
     .trim()
     .split(/\s+/)
@@ -265,7 +264,7 @@ export const brokenIdRefs = <A extends IdRefAttr>(
     return [
       {
         rule: `${attrName}-empty` as const,
-        element,
+        element: describeNode(root, node),
         message: `${attrName} is present but empty.`
       }
     ]
@@ -274,7 +273,7 @@ export const brokenIdRefs = <A extends IdRefAttr>(
     .filter((id) => findById(root, id) === undefined)
     .map((id) => ({
       rule: `${attrName}-ref` as const,
-      element,
+      element: describeNode(root, node),
       message: `${attrName} references missing id "${id}".`
     }))
 }

@@ -163,6 +163,87 @@ const pressRerun = Effect.fn("pressRerun")(function* (
   }
 })
 
+/** The WCAG contrast of two stacks of colours, each painted from the bottom up. */
+const contrast = (
+  targetPage: Page,
+  first: ReadonlyArray<string>,
+  second: ReadonlyArray<string>
+) =>
+  targetPage.evaluate(
+    (stacks) => {
+      const canvas = document.createElement("canvas")
+      canvas.width = 1
+      canvas.height = 1
+      const ctx = canvas.getContext("2d")
+      if (ctx === null) throw new Error("Missing 2d canvas context")
+      const [a = 0, b = 0] = stacks.map((colors) => {
+        ctx.clearRect(0, 0, 1, 1)
+        for (const color of colors) {
+          ctx.fillStyle = color
+          ctx.fillRect(0, 0, 1, 1)
+        }
+        const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data
+        const lin = (c: number) => {
+          const s = c / 255
+          return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+        }
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+      })
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+    },
+    [first, second]
+  )
+
+const expectDefectVisible = async (targetPage: Page, size: string) => {
+  const box = await targetPage.evaluate(() => {
+    const list = document.getElementById("mobile-audit-list")
+    const rule = document.querySelector<HTMLElement>(
+      '#mobile-audit-drawer [data-violation-rule="keyboard-arrow-down"]'
+    )
+    if (list === null || rule === null) return null
+    const listRect = list.getBoundingClientRect()
+    const ruleRect = rule.getBoundingClientRect()
+    return {
+      viewportHeight: window.innerHeight,
+      listTop: listRect.top,
+      listBottom: listRect.bottom,
+      ruleTop: ruleRect.top,
+      ruleBottom: ruleRect.bottom,
+      ruleHeight: ruleRect.height
+    }
+  })
+  if (
+    box === null ||
+    box.ruleHeight <= 0 ||
+    box.ruleTop < box.listTop ||
+    box.ruleBottom > Math.min(box.listBottom, box.viewportHeight)
+  ) {
+    throw new Error(
+      `Expected keyboard-arrow-down to be visibly inside ${size} drawer without scrolling (B5), got ${JSON.stringify(box)}`
+    )
+  }
+}
+
+const expectForcedOutline = async (targetPage: Page, selector: string) => {
+  const outline = await targetPage.locator(selector).evaluate((el) => {
+    const s = getComputedStyle(el)
+    return {
+      style: s.outlineStyle,
+      width: s.outlineWidth,
+      offset: s.outlineOffset
+    }
+  })
+  if (
+    outline.style !== "solid" ||
+    outline.width !== "2px" ||
+    outline.offset !== "-2px"
+  ) {
+    throw new Error(
+      `Expected forced-colors 2px solid -2px outline on ${selector}, got ${JSON.stringify(outline)}`
+    )
+  }
+}
+
 try {
   // 1. Desktop 1280x800: preset switch changes computed button colour, URL persists across reload, dark mode works.
   const desktopCtx = await browser.newContext({
@@ -213,42 +294,26 @@ try {
   const measureDeleteContrast = async (label: string) => {
     const deleteBtn = page.getByRole("button", { name: "Delete", exact: true })
     await deleteBtn.hover()
-    const hoverRatio = await page.evaluate(() => {
+    const hover = await page.evaluate(() => {
       for (const anim of document.getAnimations()) anim.finish()
-      const canvas = document.createElement("canvas")
-      canvas.width = 1
-      canvas.height = 1
-      const ctx = canvas.getContext("2d")
-      if (ctx === null) throw new Error("Missing 2d canvas context")
-      const sample = (bg: string, fg?: string) => {
-        ctx.clearRect(0, 0, 1, 1)
-        ctx.fillStyle = bg
-        ctx.fillRect(0, 0, 1, 1)
-        if (fg !== undefined) {
-          ctx.fillStyle = fg
-          ctx.fillRect(0, 0, 1, 1)
-        }
-        const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data
-        const lin = (c: number) => {
-          const s = c / 255
-          return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-        }
-        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
-      }
-      const ratio = (l1: number, l2: number) =>
-        (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
       const btn = Array.from(
         document.querySelectorAll<HTMLElement>('#gallery [data-slot="button"]')
       ).find((el) => el.textContent?.trim() === "Delete")
       if (btn === undefined) throw new Error("Missing Delete button")
       const card = btn.parentElement
       if (card === null) throw new Error("Missing Delete card parent")
-      const cardBg = getComputedStyle(card).backgroundColor
-      const btnStyle = getComputedStyle(btn)
-      const bgLum = sample(cardBg, btnStyle.backgroundColor)
-      const fgLum = sample(cardBg, btnStyle.color)
-      return ratio(fgLum, bgLum)
+      const style = getComputedStyle(btn)
+      return {
+        card: getComputedStyle(card).backgroundColor,
+        fill: style.backgroundColor,
+        text: style.color
+      }
     })
+    const hoverRatio = await contrast(
+      page,
+      [hover.card, hover.text],
+      [hover.card, hover.fill]
+    )
     if (hoverRatio < 4.5) {
       throw new Error(
         `Delete hover contrast failed (${label}): ${hoverRatio.toFixed(2)}:1 < 4.5:1`
@@ -259,71 +324,47 @@ try {
     const ghostBtn = page.getByRole("button", { name: "Ghost", exact: true })
     await ghostBtn.focus()
     await page.keyboard.press("Tab")
-    const focusMetrics = await page.evaluate(() => {
+    const focus = await page.evaluate(() => {
       for (const anim of document.getAnimations()) anim.finish()
       const active = document.activeElement
       if (!(active instanceof HTMLElement)) {
         throw new Error("No focused HTMLElement after Tab from Ghost")
       }
-      const canvas = document.createElement("canvas")
-      canvas.width = 1
-      canvas.height = 1
-      const ctx = canvas.getContext("2d")
-      if (ctx === null) throw new Error("Missing 2d canvas context")
-      const sample = (bg: string, fg?: string) => {
-        ctx.clearRect(0, 0, 1, 1)
-        ctx.fillStyle = bg
-        ctx.fillRect(0, 0, 1, 1)
-        if (fg !== undefined) {
-          ctx.fillStyle = fg
-          ctx.fillRect(0, 0, 1, 1)
-        }
-        const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data
-        const lin = (c: number) => {
-          const s = c / 255
-          return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-        }
-        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
-      }
-      const ratio = (l1: number, l2: number) =>
-        (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
       const card = active.parentElement
       if (card === null) throw new Error("Missing card parent")
-      const cardBg = getComputedStyle(card).backgroundColor
       const style = getComputedStyle(active)
-      const cardLum = sample(cardBg)
-      const borderLum = sample(cardBg, style.borderTopColor)
       // Extract the ring color from the 3px focus-ring layer in computed boxShadow
       const ringLayer = style.boxShadow
         .split(/,(?![^(]*\))/)
         .find((part) => /\b3px\b/.test(part))
-      const ringColor = ringLayer?.match(
-        /(?:oklch|oklab|rgba?|color)\([^)]+\)/
-      )?.[0]
-      if (ringColor === undefined) {
+      const ring = ringLayer?.match(/(?:oklch|oklab|rgba?|color)\([^)]+\)/)?.[0]
+      if (ring === undefined) {
         throw new Error(`Missing 3px focus ring box-shadow: ${style.boxShadow}`)
       }
-      const ringLum = sample(cardBg, ringColor)
       return {
         text: active.textContent?.trim() ?? "",
-        borderRatio: ratio(borderLum, cardLum),
-        ringRatio: ratio(ringLum, cardLum)
+        card: getComputedStyle(card).backgroundColor,
+        border: style.borderTopColor,
+        ring
       }
     })
-    if (focusMetrics.text !== "Delete") {
+    if (focus.text !== "Delete") {
       throw new Error(
-        `Expected Tab from Ghost to focus Delete, got "${focusMetrics.text}"`
+        `Expected Tab from Ghost to focus Delete, got "${focus.text}"`
       )
     }
-    if (focusMetrics.borderRatio < 3 || focusMetrics.ringRatio < 3) {
+    const { border, card, ring } = focus
+    const borderRatio = await contrast(page, [card, border], [card])
+    const ringRatio = await contrast(page, [card, ring], [card])
+    if (borderRatio < 3 || ringRatio < 3) {
       throw new Error(
-        `Delete focus indicator contrast failed (${label}): border=${focusMetrics.borderRatio.toFixed(2)}:1 ring=${focusMetrics.ringRatio.toFixed(2)}:1`
+        `Delete focus indicator contrast failed (${label}): border=${borderRatio.toFixed(2)}:1 ring=${ringRatio.toFixed(2)}:1`
       )
     }
     return {
       hoverRatio: Number(hoverRatio.toFixed(2)),
-      borderRatio: Number(focusMetrics.borderRatio.toFixed(2)),
-      ringRatio: Number(focusMetrics.ringRatio.toFixed(2))
+      borderRatio: Number(borderRatio.toFixed(2)),
+      ringRatio: Number(ringRatio.toFixed(2))
     }
   }
 
@@ -1907,34 +1948,7 @@ try {
   await phone
     .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="failed"]')
     .waitFor({ state: "visible", timeout: 15000 })
-  const phone390Visibility = await phone.evaluate(() => {
-    const list = document.getElementById("mobile-audit-list")
-    const rule = document.querySelector<HTMLElement>(
-      '#mobile-audit-drawer [data-violation-rule="keyboard-arrow-down"]'
-    )
-    if (list === null || rule === null) return null
-    const listRect = list.getBoundingClientRect()
-    const ruleRect = rule.getBoundingClientRect()
-    return {
-      viewportHeight: window.innerHeight,
-      listTop: listRect.top,
-      listBottom: listRect.bottom,
-      ruleTop: ruleRect.top,
-      ruleBottom: ruleRect.bottom,
-      ruleHeight: ruleRect.height
-    }
-  })
-  if (
-    phone390Visibility === null ||
-    phone390Visibility.ruleHeight <= 0 ||
-    phone390Visibility.ruleTop < phone390Visibility.listTop ||
-    phone390Visibility.ruleBottom >
-      Math.min(phone390Visibility.listBottom, phone390Visibility.viewportHeight)
-  ) {
-    throw new Error(
-      `Expected keyboard-arrow-down to be visibly inside 390x844 drawer without scrolling (B5), got ${JSON.stringify(phone390Visibility)}`
-    )
-  }
+  await expectDefectVisible(phone, "390x844")
   const mobileFailedStatus =
     (await phone.locator('[data-testid="mobile-a11y-status"]').textContent()) ??
     ""
@@ -2172,34 +2186,7 @@ try {
   await phone
     .locator('[data-testid="mobile-a11y-panel"][data-a11y-state="failed"]')
     .waitFor({ state: "visible", timeout: 15000 })
-  const phone320Visibility = await phone.evaluate(() => {
-    const list = document.getElementById("mobile-audit-list")
-    const rule = document.querySelector<HTMLElement>(
-      '#mobile-audit-drawer [data-violation-rule="keyboard-arrow-down"]'
-    )
-    if (list === null || rule === null) return null
-    const listRect = list.getBoundingClientRect()
-    const ruleRect = rule.getBoundingClientRect()
-    return {
-      viewportHeight: window.innerHeight,
-      listTop: listRect.top,
-      listBottom: listRect.bottom,
-      ruleTop: ruleRect.top,
-      ruleBottom: ruleRect.bottom,
-      ruleHeight: ruleRect.height
-    }
-  })
-  if (
-    phone320Visibility === null ||
-    phone320Visibility.ruleHeight <= 0 ||
-    phone320Visibility.ruleTop < phone320Visibility.listTop ||
-    phone320Visibility.ruleBottom >
-      Math.min(phone320Visibility.listBottom, phone320Visibility.viewportHeight)
-  ) {
-    throw new Error(
-      `Expected keyboard-arrow-down to be visibly inside 320x800 drawer without scrolling (B5), got ${JSON.stringify(phone320Visibility)}`
-    )
-  }
+  await expectDefectVisible(phone, "320x800")
   if (shotsDir.length > 0) {
     await phone.screenshot({
       path: join(shotsDir, "playground-320-light-a11y-defect.png")
@@ -2455,26 +2442,7 @@ try {
       undefined,
       { timeout: 5000 }
     )
-    const forcedMobileOutline = await forcedPhone.evaluate(() => {
-      const el = document.getElementById("mobile-audit-list")
-      if (el === null) return null
-      const s = getComputedStyle(el)
-      return {
-        style: s.outlineStyle,
-        width: s.outlineWidth,
-        offset: s.outlineOffset
-      }
-    })
-    if (
-      forcedMobileOutline === null ||
-      forcedMobileOutline.style !== "solid" ||
-      forcedMobileOutline.width !== "2px" ||
-      forcedMobileOutline.offset !== "-2px"
-    ) {
-      throw new Error(
-        `Expected forced-colors 2px solid -2px outline on #mobile-audit-list, got ${JSON.stringify(forcedMobileOutline)}`
-      )
-    }
+    await expectForcedOutline(forcedPhone, "#mobile-audit-list")
     // PR #49 B1: also verify real >= 44px phone switch hit target under forced-colors (2px borders)
     await forcedPhone.locator('[data-testid="mobile-audit-tab-a11y"]').click()
     await forcedPhone
@@ -2506,26 +2474,7 @@ try {
         "Expected forced-colors desktop Tab order to reach #desktop-audit"
       )
     }
-    const forcedDesktopOutline = await forcedDesktop.evaluate(() => {
-      const el = document.getElementById("desktop-audit")
-      if (el === null) return null
-      const s = getComputedStyle(el)
-      return {
-        style: s.outlineStyle,
-        width: s.outlineWidth,
-        offset: s.outlineOffset
-      }
-    })
-    if (
-      forcedDesktopOutline === null ||
-      forcedDesktopOutline.style !== "solid" ||
-      forcedDesktopOutline.width !== "2px" ||
-      forcedDesktopOutline.offset !== "-2px"
-    ) {
-      throw new Error(
-        `Expected forced-colors 2px solid -2px outline on #desktop-audit, got ${JSON.stringify(forcedDesktopOutline)}`
-      )
-    }
+    await expectForcedOutline(forcedDesktop, "#desktop-audit")
 
     // Chromium forced-colors preserves distinct switch thumb/track colors in OFF and ON states
     // AND distinct pressed vs unpressed styling on Contrast/Accessibility view selector buttons
@@ -2665,27 +2614,6 @@ try {
           '#section-nav a[href="#section-overlays"]'
         )
         if (current === null || other === null) return null
-        const canvas = document.createElement("canvas")
-        canvas.width = 1
-        canvas.height = 1
-        const ctx = canvas.getContext("2d")
-        if (ctx === null) return null
-        const lum = (color: string) => {
-          ctx.clearRect(0, 0, 1, 1)
-          ctx.fillStyle = color
-          ctx.fillRect(0, 0, 1, 1)
-          const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data
-          const lin = (c: number) => {
-            const s = c / 255
-            return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-          }
-          return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
-        }
-        const ratio = (c1: string, c2: string) => {
-          const l1 = lum(c1)
-          const l2 = lum(c2)
-          return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
-        }
         const cs = getComputedStyle(current)
         const os = getComputedStyle(other)
         return {
@@ -2695,11 +2623,18 @@ try {
           currentOutlineStyle: cs.outlineStyle,
           currentOutlineWidth: cs.outlineWidth,
           currentOutlineColor: cs.outlineColor,
-          currentFocusRatio: ratio(cs.outlineColor, cs.backgroundColor),
           otherBg: os.backgroundColor,
           otherColor: os.color
         }
       })
+      const currentFocusRatio =
+        forcedCurrentFocus === null
+          ? 0
+          : await contrast(
+              forcedStatePage,
+              [forcedCurrentFocus.currentOutlineColor],
+              [forcedCurrentFocus.currentBg]
+            )
       if (
         forcedCurrentFocus === null ||
         !forcedCurrentFocus.focusedIsCurrent ||
@@ -2707,10 +2642,10 @@ try {
         forcedCurrentFocus.currentColor === forcedCurrentFocus.otherColor ||
         forcedCurrentFocus.currentOutlineStyle !== "solid" ||
         forcedCurrentFocus.currentOutlineWidth !== "2px" ||
-        forcedCurrentFocus.currentFocusRatio < 3
+        currentFocusRatio < 3
       ) {
         throw new Error(
-          `Expected forced-colors (${scheme}) focused current #section-nav link to have >= 3:1 2px solid outline contrast, got ${JSON.stringify(forcedCurrentFocus)}`
+          `Expected forced-colors (${scheme}) focused current #section-nav link to have >= 3:1 2px solid outline contrast, got ${JSON.stringify({ ...forcedCurrentFocus, currentFocusRatio })}`
         )
       }
       if (shotsDir.length > 0) {

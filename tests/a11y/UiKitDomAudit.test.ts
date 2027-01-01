@@ -10,10 +10,7 @@ import {
   Menu,
   Menubar,
   RadioGroup,
-  Select,
-  Slider,
-  Tabs,
-  Toolbar
+  Select
 } from "effect/ui/kit"
 import { BrowserHost, Html } from "effect/ui/html"
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest"
@@ -30,6 +27,7 @@ import type {
   CheckPatternOptions,
   Direction
 } from "../../src/a11y/index.js"
+import { SliderDemo, TabsDemo, ToolbarDemo } from "./kitDemos.js"
 
 let win: GlobalWindow | undefined
 const savedGlobals = new Map<string, PropertyDescriptor | undefined>()
@@ -235,50 +233,6 @@ const AlertDialogDomDemo = Html.component({
     })
 })
 
-const TabsMsg = UiSchema.TaggedEnum({ Selected: { value: Schema.String } })
-const TabsDomDemo = Html.component({
-  name: "TabsDomDemo",
-  props: Schema.Struct({ direction: Schema.Literals(["ltr", "rtl"]) }),
-  model: Schema.String,
-  message: TabsMsg
-}).make({
-  init: () => "a",
-  update: { Selected: (_, { value }) => value },
-  view: (h, tab) =>
-    DirectionProvider(h, {
-      props: { direction: h.props.direction },
-      view: () =>
-        Tabs(h, {
-          props: {
-            value: tab,
-            tabs: [{ value: "a" }, { value: "b" }, { value: "c" }]
-          },
-          onEmit: { Selected: ({ value }) => TabsMsg.Selected({ value }) },
-          view: (tabs) =>
-            tabs
-              .root(h.div)
-              .children(
-                tabs
-                  .list(h.div)
-                  .children(
-                    tabs
-                      .tab({ element: h.button, value: "a" })
-                      .children("Alpha"),
-                    tabs
-                      .tab({ element: h.button, value: "b" })
-                      .children("Beta"),
-                    tabs
-                      .tab({ element: h.button, value: "c" })
-                      .children("Gamma")
-                  ),
-                tabs.panel({ element: h.div, value: "a" })?.children("A"),
-                tabs.panel({ element: h.div, value: "b" })?.children("B"),
-                tabs.panel({ element: h.div, value: "c" })?.children("C")
-              )
-        })
-    })
-})
-
 const RadioMsg = UiSchema.TaggedEnum({ Picked: { value: Schema.String } })
 const RadioDomDemo = Html.component({
   name: "RadioDomDemo",
@@ -314,78 +268,6 @@ const RadioDomDemo = Html.component({
                 element: h.button.attr("aria-label", "Large"),
                 value: "c"
               })
-            )
-        })
-    })
-})
-
-const ToolbarDomDemo = Html.component({
-  name: "ToolbarDomDemo",
-  props: Schema.Struct({ direction: Schema.Literals(["ltr", "rtl"]) }),
-  model: Schema.Null,
-  message: Schema.Never
-}).make({
-  init: () => null,
-  update: ($) => $.model,
-  view: (h) =>
-    DirectionProvider(h, {
-      props: { direction: h.props.direction },
-      view: () =>
-        Toolbar(h, {
-          props: {
-            items: [{ value: "cut" }, { value: "copy" }, { value: "paste" }]
-          },
-          view: (tb) =>
-            tb
-              .root(h.div.attr("aria-label", "Clipboard"))
-              .children(
-                tb.button({ element: h.button, value: "cut" }).children("Cut"),
-                tb
-                  .button({ element: h.button, value: "copy" })
-                  .children("Copy"),
-                tb
-                  .button({ element: h.button, value: "paste" })
-                  .children("Paste")
-              )
-        })
-    })
-})
-
-const SliderMsg = UiSchema.TaggedEnum({ Moved: { value: Schema.Finite } })
-const SliderDomDemo = Html.component({
-  name: "SliderDomDemo",
-  props: Schema.Struct({ direction: Schema.Literals(["ltr", "rtl"]) }),
-  model: Schema.Finite,
-  message: SliderMsg
-}).make({
-  init: () => 40,
-  update: { Moved: (_, { value }) => value },
-  view: (h, value) =>
-    DirectionProvider(h, {
-      props: { direction: h.props.direction },
-      view: () =>
-        Slider(h, {
-          props: { value, min: 0, max: 100, step: 10 },
-          onEmit: {
-            Moved: ({ value: next }) => {
-              const first: unknown = Array.isArray(next) ? next[0] : next
-              return SliderMsg.Moved({
-                value: typeof first === "number" ? first : 0
-              })
-            },
-            Committed: () => undefined
-          },
-          view: (sl) =>
-            sl.root(h.div).children(
-              sl.control(h.div).children(
-                sl.track(h.div).children(
-                  sl.indicator(h.div),
-                  sl.thumb({
-                    element: h.div,
-                    input: h.input.attr("aria-label", "Brightness")
-                  })
-                )
-              )
             )
         })
     })
@@ -704,7 +586,7 @@ describe("effect/ui/kit APG audit on BrowserHost (happy-dom, full onMount + acti
 
   it.live("Tabs passes checkDirection in real DOM", () =>
     checkDirection(
-      (direction: Direction) => mountDom(TabsDomDemo, { direction }),
+      (direction: Direction) => mountDom(TabsDemo, { direction }),
       "tabs"
     )
   )
@@ -718,14 +600,14 @@ describe("effect/ui/kit APG audit on BrowserHost (happy-dom, full onMount + acti
 
   it.live("Toolbar passes checkDirection in real DOM", () =>
     checkDirection(
-      (direction: Direction) => mountDom(ToolbarDomDemo, { direction }),
+      (direction: Direction) => mountDom(ToolbarDemo, { direction }),
       "toolbar"
     )
   )
 
   it.live("Slider passes checkDirection in real DOM", () =>
     checkDirection(
-      (direction: Direction) => mountDom(SliderDomDemo, { direction }),
+      (direction: Direction) => mountDom(SliderDemo, { direction }),
       "slider"
     )
   )
