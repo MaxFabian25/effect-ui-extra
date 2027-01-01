@@ -4,6 +4,7 @@ import { UiSchema } from "effect/ui"
 import { GlobalWindow } from "happy-dom"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { Effect, Schema } from "effect"
 import {
@@ -376,6 +377,14 @@ describe("ColorPicker", () => {
             yield* play
               .expect(slider("Hue"))
               .toHaveAttribute("aria-valuenow", "0")
+            yield* play.keydown(slider("Chroma"), "PageDown")
+            yield* play
+              .expect(slider("Chroma"))
+              .toHaveAttribute("aria-valuenow", "0.1")
+            yield* play.keydown(slider("Chroma"), "PageUp")
+            yield* play
+              .expect(slider("Chroma"))
+              .toHaveAttribute("aria-valuenow", "0.14")
             expect(emitted()).toBe(0)
 
             yield* play.keydown(hex, "Escape")
@@ -400,6 +409,35 @@ describe("ColorPicker", () => {
             yield* play.type(hex, "#ffffff")
             expect(play.root.emitted.at(-1)).toMatchObject({ hex: "#ffffff" })
             expect(emitted()).toBe(3)
+          })
+        )
+      )
+  )
+
+  it.each([{ values: ["#ff0000"] }, { values: ["#ff0000", ""] }])(
+    "drops an unsaved color when value changes to $values",
+    ({ values }) =>
+      runPlay(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const play = yield* HtmlPlay.make(ColorPicker, {
+              label: "Brand color",
+              value: ""
+            })
+            const lightness = HtmlLocator.role("slider", {
+              name: "Brand color Lightness"
+            })
+            const hex = HtmlLocator.role("textbox", {
+              name: "Brand color hex value"
+            })
+            yield* play.keydown(lightness, "ArrowRight")
+            for (const value of values) {
+              play.root.setProps({ label: "Brand color", value })
+              yield* TestHost.settle
+            }
+            yield* play.fire(hex, "blur", {})
+            yield* play.fire(lightness, "change", { value: "0.55" })
+            expect(play.root.emitted).toEqual([])
           })
         )
       )

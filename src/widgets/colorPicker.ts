@@ -33,7 +33,8 @@ const ColorPickerMsg = UiSchema.TaggedEnum({
   },
   DraftEdited: { raw: Schema.String },
   DraftCommitted: {},
-  DraftReverted: {}
+  DraftReverted: {},
+  ValueReplaced: {}
 })
 
 const isFullColorLiteral = (raw: string): boolean => {
@@ -76,6 +77,8 @@ export const ColorPicker = Html.component({
   events: ColorPickerEvents
 }).make({
   init: () => ({ draft: null, unsaved: null }),
+  onPropsChange: (props, previous) =>
+    props.value === previous.value ? undefined : ColorPickerMsg.ValueReplaced(),
   update: {
     ChannelChanged: ($, { channel, value }) => {
       const updated = clampToGamut(
@@ -109,7 +112,8 @@ export const ColorPicker = Html.component({
         valueChanged(clamped)
       )
     },
-    DraftReverted: ($) => $.evolve({ draft: null, unsaved: null })
+    DraftReverted: ($) => $.evolve({ draft: null, unsaved: null }),
+    ValueReplaced: ($) => $.evolve({ unsaved: null })
   },
   view: (h, model) => {
     const p = h.props
@@ -138,6 +142,9 @@ export const ColorPicker = Html.component({
     ) => {
       const rounded = Math.min(max, Math.round(value * 1000) / 1000)
       const id = `${prefix}-${channel}`
+      // A tenth of the range, as browsers move a slider. Left to the browser, the
+      // key would fire "change" and store the color at once.
+      const page = Math.round((max - min) / 10 / step) * step
       return h.label
         .key(channel)
         .attrs({ for: id, "data-color-channel": channel })
@@ -186,6 +193,18 @@ export const ColorPicker = Html.component({
                   return ColorPickerMsg.ChannelChanged({
                     channel,
                     value: Math.max(min, value - step)
+                  })
+                }
+                if (key === "PageUp") {
+                  return ColorPickerMsg.ChannelChanged({
+                    channel,
+                    value: Math.min(max, value + page)
+                  })
+                }
+                if (key === "PageDown") {
+                  return ColorPickerMsg.ChannelChanged({
+                    channel,
+                    value: Math.max(min, value - page)
                   })
                 }
                 if (key === "Home") {

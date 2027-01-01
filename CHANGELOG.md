@@ -4,7 +4,7 @@
 
 ### Breaking changes
 
-- **`ColorPicker` with a `value` that it can't read, such as `tomato` or an empty string:** it still shows blue, but moving a slider with the keyboard no longer stores a color near that blue. The new color is sent when the user presses Enter or leaves the hex field. With a pointer, it is sent on release and not while the slider moves. A readable value works as before.
+- **`ColorPicker` with a `value` that it can't read, such as `tomato` or an empty string:** it still shows blue, but moving a slider with the keyboard no longer stores a color near that blue. The new color is sent when the user presses Enter or leaves the hex field. With a pointer, it is sent on release and not while the slider moves. A new `value` from outside drops a color that wasn't sent yet. A readable value works as before.
 - **`Resizable`:** the handle no longer has the attribute `data-resizable-handle`. Use `data-resize-handle`, which has the same value.
 - **`effect-ui-extra/theme/effect-ui.css`:** the rules for `data-resizable-handle` and for buttons with `data-hovered` are gone. The package sets neither.
 - **Keys with the old name `effect-ui-page`:** `ResolveOverlay` is now `effect-ui-extra/page/ResolveOverlay`, and the subscriptions are `effect-ui-extra/page/overlays-queue`, `effect-ui-extra/page/live-announcer` and `effect-ui-extra/page/preference/KEY`. This matters only to a test that names one, such as with `Steps.subscription`.
