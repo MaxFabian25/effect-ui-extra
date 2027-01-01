@@ -277,7 +277,7 @@ describe("production deploy workflow", () => {
     const evalJobIf = (expr: string, ctx: EventCtx): unknown => {
       // The condition uses only ==, &&, ||, parentheses and strings, which
       // mean the same in JavaScript.
-      const result: unknown = runInNewContext(expr, {
+      const context = {
         github: {
           ref: ctx.ref,
           sha: "main-sha",
@@ -295,7 +295,21 @@ describe("production deploy workflow", () => {
           }
         },
         vars: { PLAYGROUND_DEPLOY_ENABLED: ctx.deployEnabled }
-      })
+      }
+      // JavaScript reads an unknown name as undefined and accepts "...", so
+      // refuse every operand that is neither a '...' string nor a name above.
+      for (const name of expr
+        .replace(/'[^']*'/g, "")
+        .split(/[\s()]+|==|!=|&&|\|\|/)) {
+        if (name === "") continue
+        const value: unknown = /^[\w.]+$/.test(name)
+          ? runInNewContext(name, context)
+          : undefined
+        if (typeof value !== "string") {
+          throw new Error(`Unknown name '${name}' in expression: ${expr}`)
+        }
+      }
+      const result: unknown = runInNewContext(expr, context)
       return result
     }
 
