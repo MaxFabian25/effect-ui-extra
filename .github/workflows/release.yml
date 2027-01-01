@@ -47,21 +47,14 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: bun scripts/check-release-tag.ts "$TAG"
 
-      - name: Pack the tarball
+      # verify packed this tarball, checked it and installed it into a fresh project.
+      - name: Record the tarball's SHA-256
         id: pack
         run: |
-          bun run pack --skip-build
           tarball="$(basename "$(ls artifacts/*.tgz)")"
           (cd artifacts && sha256sum "$tarball" > "$tarball.sha256")
           echo "SHA-256: $(cat "artifacts/$tarball.sha256")"
           echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
-
-      - name: Check the tarball and install it into a fresh project
-        env:
-          TARBALL: artifacts/${{ steps.pack.outputs.tarball }}
-        run: |
-          bun run check:tarball "$TARBALL"
-          bun run check:consumer --tarball "$TARBALL"
           test "$(git rev-parse --verify HEAD)" = "$GITHUB_SHA"
 
       - &require-tested
