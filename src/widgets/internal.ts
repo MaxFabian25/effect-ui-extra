@@ -37,6 +37,10 @@ export const dragEndSubscriptions = <Msg>(
         HtmlSubscription.onWindow("blur", () => end({}))
       ]
 
+/** Hides text from view and keeps it for screen readers. */
+export const srOnlyStyle =
+  "position:fixed;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0"
+
 /**
  * Encodes an arbitrary item value into a valid HTML ID token with no whitespace.
  */

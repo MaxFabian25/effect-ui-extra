@@ -2,7 +2,7 @@ import { UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { dragEndSubscriptions } from "./internal.js"
+import { dragEndSubscriptions, srOnlyStyle } from "./internal.js"
 
 export const CropRectSchema = Schema.Struct({
   /** Normalized `[0, 1]` left offset within the source image. */
@@ -184,9 +184,6 @@ const containerRef = Html.ref("ImageCropperRoot", "div")
 
 const DEFAULT_CROP: CropRect = { x: 0.1, y: 0.1, width: 0.8, height: 0.8 }
 
-const SR_ONLY_STYLE =
-  "position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0"
-
 const constraintsOf = (props: ImageCropperProps): CropConstraints => ({
   minWidth: props.minWidth,
   minHeight: props.minHeight,
@@ -313,7 +310,7 @@ export const ImageCropper = Html.component({
       })
       .children(
         h.span
-          .attrs({ id: instructionsId, style: SR_ONLY_STYLE })
+          .attrs({ id: instructionsId, style: srOnlyStyle })
           .children(
             "Use arrow keys to move crop region, Shift plus arrow keys to resize, plus and minus to zoom, 0 to reset."
           ),

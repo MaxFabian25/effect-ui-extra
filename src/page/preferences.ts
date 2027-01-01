@@ -381,7 +381,7 @@ export const definePreference = <const Value extends string>(
     onChange: (value: Value) => Msg
   ): Subscription.Subscription<Msg, PreferenceStorage> =>
     Subscription.make(
-      `effect-ui-page/preference/${spec.key}`,
+      `effect-ui-extra/page/preference/${spec.key}`,
       Stream.unwrap(
         PreferenceStorage.use((storage) =>
           Effect.sync(() => {

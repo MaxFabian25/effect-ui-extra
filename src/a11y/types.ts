@@ -129,16 +129,16 @@ export interface A11yDriver {
   readonly kind: "testhost" | "dom"
   readonly root: () => NodeLike
   readonly activeElement: () => NodeLike | undefined
-  readonly click: (node: NodeLike) => Effect.Effect<boolean>
-  readonly focus: (node: NodeLike) => Effect.Effect<boolean>
+  readonly click: (node: NodeLike) => Effect.Effect<void>
+  readonly focus: (node: NodeLike) => Effect.Effect<void>
   readonly keydown: (
     node: NodeLike,
     key: string,
     modifiers?: KeyModifiers
-  ) => Effect.Effect<boolean>
+  ) => Effect.Effect<void>
   readonly keyup: (
     node: NodeLike,
     key: string,
     modifiers?: KeyModifiers
-  ) => Effect.Effect<boolean>
+  ) => Effect.Effect<void>
 }

@@ -296,7 +296,6 @@ export const Resizable = Html.component({
               ),
               "aria-controls": paneId,
               "data-resize-handle": String(i),
-              "data-resizable-handle": String(i),
               ...(isDragging ? { "data-dragging": "true" } : {})
             })
             .on(

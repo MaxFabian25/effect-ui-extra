@@ -130,7 +130,7 @@ export const LiveRegion = Html.component({
   init: () => emptyModel,
   subscriptions: () => [
     Subscription.make(
-      "effect-ui-page/live-announcer",
+      "effect-ui-extra/page/live-announcer",
       Stream.unwrap(
         LiveAnnouncer.use((announcer) =>
           Effect.succeed(
