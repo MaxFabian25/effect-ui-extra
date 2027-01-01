@@ -131,9 +131,9 @@ These changes land before the first npm release (0.6.0), so importers of a 0.5.x
 
 - [Registry vs shadcn-effect](docs/adr/registry-vs-shadcn-effect.md) (accepted 2026-12-03): drop the registry's copy-paste components and keep its preset and theme layer, now that `shadcn-labs/shadcn-effect` ports shadcn/ui to the same `effect/ui/kit`. Since 2026-12-28, Fibre UI is the second component source.
 
-## Goal
+## Design principles
 
-[GOALS.md](https://github.com/MaxFabian25/effect-ui-extra/blob/main/GOALS.md) says what success is for this project.
+[The design principles](https://github.com/MaxFabian25/effect-config/blob/main/PRINCIPLES.md) that it shares with effect-config, effect-ui-agent and effect-visual say what it builds and what it gives up for that.
 
 ## License
 
