@@ -1,7 +1,8 @@
 import { UiSchema } from "effect/ui"
-import { Html, HtmlSubscription } from "effect/ui/html"
+import { Html } from "effect/ui/html"
 import * as Schema from "effect/Schema"
 import { projectDistance } from "../motion/kinematics.js"
+import { dragEndSubscriptions } from "./internal.js"
 
 export const ScrollPickerOptionSchema = Schema.Struct({
   value: Schema.String,
@@ -127,17 +128,7 @@ export const ScrollPicker = Html.component({
     dragged: false
   }),
   subscriptions: ($) =>
-    $.model.drag === null
-      ? []
-      : [
-          HtmlSubscription.onDocument("pointerup", ({ pointerId }) =>
-            ScrollPickerMsg.DragEnd({ pointerId })
-          ),
-          HtmlSubscription.onDocument("pointercancel", ({ pointerId }) =>
-            ScrollPickerMsg.DragEnd({ pointerId })
-          ),
-          HtmlSubscription.onWindow("blur", () => ScrollPickerMsg.DragEnd({}))
-        ],
+    dragEndSubscriptions($.model.drag, ScrollPickerMsg.DragEnd),
   update: {
     SelectIndex: ($, { index }) => {
       const opt = $.props.options[index]

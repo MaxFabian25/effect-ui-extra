@@ -1,9 +1,9 @@
 import { UiSchema } from "effect/ui"
-import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import { ListNavigation } from "effect/ui/kit"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { resolveDir } from "./internal.js"
+import { dragEndSubscriptions, resolveDir } from "./internal.js"
 
 export const PaneSpec = Schema.Struct({
   id: Schema.String,
@@ -141,17 +141,7 @@ export const Resizable = Html.component({
 }).make({
   init: () => ({ restoredSizes: {}, drag: null }),
   subscriptions: ($) =>
-    $.model.drag === null
-      ? []
-      : [
-          HtmlSubscription.onDocument("pointerup", ({ pointerId }) =>
-            ResizableMsg.DragEnded({ pointerId })
-          ),
-          HtmlSubscription.onDocument("pointercancel", ({ pointerId }) =>
-            ResizableMsg.DragEnded({ pointerId })
-          ),
-          HtmlSubscription.onWindow("blur", () => ResizableMsg.DragEnded({}))
-        ],
+    dragEndSubscriptions($.model.drag, ResizableMsg.DragEnded),
   update: {
     Adjusted: ($, { delta, handleIndex }) => {
       const next = moveHandle($.props.sizes, $.props.panes, handleIndex, delta)

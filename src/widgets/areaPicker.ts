@@ -1,9 +1,9 @@
 import { UiSchema } from "effect/ui"
-import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { ratioToValue, snapToStep } from "../direct/scale.js"
-import { resolveDir } from "./internal.js"
+import { dragEndSubscriptions, resolveDir } from "./internal.js"
 
 export const AreaPointSchema = Schema.Struct({
   x: Schema.Finite,
@@ -119,17 +119,7 @@ export const AreaPicker = Html.component({
     return { x: pt.x, y: pt.y, drag: null }
   },
   subscriptions: ($) =>
-    $.model.drag === null
-      ? []
-      : [
-          HtmlSubscription.onDocument("pointerup", ({ pointerId }) =>
-            AreaPickerMsg.PointerEnd({ pointerId })
-          ),
-          HtmlSubscription.onDocument("pointercancel", ({ pointerId }) =>
-            AreaPickerMsg.PointerEnd({ pointerId })
-          ),
-          HtmlSubscription.onWindow("blur", () => AreaPickerMsg.PointerEnd({}))
-        ],
+    dragEndSubscriptions($.model.drag, AreaPickerMsg.PointerEnd),
   update: {
     Step: ($, { dx, dy }) => {
       if ($.props.disabled) return $.model

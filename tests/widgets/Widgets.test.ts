@@ -74,6 +74,18 @@ describe("fuzzyMatch, fuzzyFilter, and recoverFocusKey", () => {
     ])
   })
 
+  it("keeps the order of equal matches and skips undefined items", () => {
+    const items = ["b set", "set", undefined, "a set", "c set"]
+    const results = fuzzyFilter(items, "set", (item) => item ?? "set")
+    expect(results.map((r) => r.item)).toEqual([
+      "set",
+      "b set",
+      "a set",
+      "c set"
+    ])
+    expect(new Set(results.slice(1).map((r) => r.match.score)).size).toBe(1)
+  })
+
   it("recovers focus to surviving parent on branch collapse, then next sibling, then previous sibling", () => {
     const parents: Record<string, string | undefined> = {
       src: undefined,

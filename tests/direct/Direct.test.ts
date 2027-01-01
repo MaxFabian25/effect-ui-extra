@@ -116,6 +116,10 @@ describe("CellRange and Lasso selection", () => {
       "a",
       "b"
     ])
+    expect(computeLassoSelection(lasso, items, ["b"], "add")).toEqual([
+      "b",
+      "a"
+    ])
     expect(computeLassoSelection(lasso, items, ["a"], "toggle")).toEqual(["b"])
   })
 })

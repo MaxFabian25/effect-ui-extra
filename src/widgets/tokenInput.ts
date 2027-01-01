@@ -106,7 +106,7 @@ export const TokenInput = Html.component({
     InputChanged: ($, { value }) => {
       // A refused draft keeps its commas, so only a new comma commits.
       const commas = value.split(",").length
-      if (commas > $.model.draft.split(",").length || value.includes("\n")) {
+      if (commas > $.model.draft.split(",").length) {
         const parsed = parseTokenText(value)
         const nextTokens = addTokens($.props.tokens, parsed, {
           allowDuplicates: $.props.allowDuplicates,
