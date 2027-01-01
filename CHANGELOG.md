@@ -79,6 +79,7 @@ These functions now return something else for the same input:
 - **`firstDayOfWeek`:** a tag without a region uses the likely region of its language, so `"pt"` and `"hi"` give Sunday, `"fa"` gives Saturday and `"dv"` gives Friday. Before, most languages gave Monday. `"en-001"` now gives Monday. `DateTimePicker` writes this value to `data-first-day-of-week`.
 - **`firstDayOfWeek`, other tags:** a tag that `Intl.Locale` refuses gives Monday, also when it names a region, so `"en-US-"` and `"pt-br-abnt"` go from Sunday to Monday. `"und"` and `"en-ZZ"` go from Monday to Sunday, and `"ar-001"` from Saturday to Monday.
 - **`stepResizeBox`, `fromCenter` with `bounds`:** a box whose center starts outside the bounds shrinks to its minimum size. Before, it kept at least the part that lay inside the bounds.
+- **`computeLassoSelection`, mode `"add"`:** a key that stands twice in the earlier selection comes back once.
 - **`parsePlainDate`, `isValidPlainDate` and `addDays`:** the years 0 to 99 are valid and stay in their century. Before, `"0050-01-01"` was refused and `addDays` moved the year 50 to 1950. While a user types the year 2027, a browser's date field passes through the years 2 and 20, and `DateTimePicker` now emits `ValueChanged` for those too, as it did already for 202.
 
 #### `effect-ui-extra/motion` and `effect-ui-extra/theme`

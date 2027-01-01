@@ -8,6 +8,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { runInNewContext } from "node:vm"
 import { Effect, Layer, Schema } from "effect"
 import { provideFreshArtifactStore } from "alchemy/Artifacts"
 import { AuthProvidersLive } from "alchemy/Auth/AuthProvider"
@@ -273,78 +274,28 @@ describe("production deploy workflow", () => {
       readonly deployEnabled: string
     }
 
-    const evalJobIf = (expr: string, ctx: EventCtx): boolean => {
-      const lookup: Readonly<Record<string, string>> = {
-        "github.ref": ctx.ref,
-        "github.sha": "main-sha",
-        "github.event_name": ctx.eventName,
-        "github.event.workflow_run.event": ctx.wfRunEvent ?? "",
-        "github.event.workflow_run.conclusion": ctx.wfRunConclusion ?? "",
-        "github.event.workflow_run.path": ctx.wfRunPath ?? "",
-        "github.event.workflow_run.head_branch": ctx.wfRunHeadBranch ?? "",
-        "github.event.workflow_run.head_sha": ctx.wfRunHeadSha ?? "",
-        "github.event.workflow_run.head_repository.full_name":
-          ctx.wfRunHeadRepo ?? "",
-        "github.repository": ctx.repo,
-        "vars.PLAYGROUND_DEPLOY_ENABLED": ctx.deployEnabled
-      }
-      const tokens =
-        expr.match(/&&|\|\||==|!=|\(|\)|'[^']*'|[A-Za-z_][A-Za-z0-9_.]*/g) ?? []
-      let pos = 0
-      const peek = () => tokens[pos]
-      const consume = (expected?: string): string => {
-        const tok = tokens[pos++]
-        if (tok === undefined || (expected !== undefined && tok !== expected)) {
-          throw new Error(
-            `Unexpected token '${tok ?? "<eof>"}' in expression: ${expr}`
-          )
-        }
-        return tok
-      }
-      const parseAtom = (): string => {
-        const tok = consume()
-        if (tok.startsWith("'") && tok.endsWith("'")) return tok.slice(1, -1)
-        if (Object.hasOwn(lookup, tok)) return lookup[tok] ?? ""
-        throw new Error(`Unknown identifier '${tok}' in expression: ${expr}`)
-      }
-      const parsePrimary = (): boolean => {
-        if (peek() === "(") {
-          consume("(")
-          const value = parseOr()
-          consume(")")
-          return value
-        }
-        const left = parseAtom()
-        const op = consume()
-        const right = parseAtom()
-        if (op === "==") return left === right
-        if (op === "!=") return left !== right
-        throw new Error(`Unsupported operator '${op}' in expression: ${expr}`)
-      }
-      const parseAnd = (): boolean => {
-        let value = parsePrimary()
-        while (peek() === "&&") {
-          consume("&&")
-          const rhs = parsePrimary()
-          value = value && rhs
-        }
-        return value
-      }
-      const parseOr = (): boolean => {
-        let value = parseAnd()
-        while (peek() === "||") {
-          consume("||")
-          const rhs = parseAnd()
-          value = value || rhs
-        }
-        return value
-      }
-      const result = parseOr()
-      if (pos !== tokens.length) {
-        throw new Error(
-          `Trailing token '${tokens[pos]}' in expression: ${expr}`
-        )
-      }
+    const evalJobIf = (expr: string, ctx: EventCtx): unknown => {
+      // The condition uses only ==, &&, ||, parentheses and strings, which
+      // mean the same in JavaScript.
+      const result: unknown = runInNewContext(expr, {
+        github: {
+          ref: ctx.ref,
+          sha: "main-sha",
+          event_name: ctx.eventName,
+          repository: ctx.repo,
+          event: {
+            workflow_run: {
+              event: ctx.wfRunEvent ?? "",
+              conclusion: ctx.wfRunConclusion ?? "",
+              path: ctx.wfRunPath ?? "",
+              head_branch: ctx.wfRunHeadBranch ?? "",
+              head_sha: ctx.wfRunHeadSha ?? "",
+              head_repository: { full_name: ctx.wfRunHeadRepo ?? "" }
+            }
+          }
+        },
+        vars: { PLAYGROUND_DEPLOY_ENABLED: ctx.deployEnabled }
+      })
       return result
     }
 

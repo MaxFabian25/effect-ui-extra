@@ -128,105 +128,35 @@ describe("shadcn variable adapter", () => {
     expect(failures).toEqual([])
   })
 
-  it("passes the text shadcn-effect draws with an alpha, as a browser paints it, for every style and code", () => {
-    // Classes at shadcn-effect 3fc495d, registry/new-york/ui. Each is drawn
-    // with Tailwind's color-mix(... N%, transparent) over the named surface
-    // and measured from 8-bit pixels.
-    const fade = (color: string, alpha: number) => {
-      const parsed = parseColor(color)
-      if (parsed === undefined) throw new Error(color)
-      return formatOklch({ ...parsed, alpha })
-    }
-    const pair = (
-      name: string,
-      fg: string,
-      bg: string,
-      bgLayers?: ReadonlyArray<string>
-    ) => ({
-      name,
-      fg,
-      bg,
-      ...(bgLayers !== undefined ? { bgLayers } : {}),
-      minRatio: 4.5,
-      painted: true
-    })
-    const failures = [...STYLES, ...ALL_CODES].flatMap((preset) => {
-      const theme = shadcnTheme(preset)
-      const pairs = (c: ShadcnColors, light: boolean) => [
-        // tabs.ts:60, light mode only (dark uses text-muted-foreground).
-        ...(light
-          ? [
-              pair(
-                "tabs foreground/60 on muted",
-                fade(c.foreground, 0.6),
-                c.muted
-              )
-            ]
-          : []),
-        // sidebar.ts:320 group labels.
-        pair(
-          "sidebar-foreground/70 on sidebar",
-          fade(c["sidebar-foreground"], 0.7),
-          c.sidebar
-        ),
-        // alert.ts:9 destructive descriptions.
-        pair("destructive/90 on card", fade(c.destructive, 0.9), c.card),
-        // attachment.ts:83 error captions.
-        pair(
-          "destructive/80 on background",
-          fade(c.destructive, 0.8),
-          c.background
-        ),
-        pair("destructive/80 on card", fade(c.destructive, 0.8), c.card),
-        // button.ts:11 default hover: text on bg-primary/80 over the page or a card.
-        pair(
-          "primary-foreground on primary/80 over background",
-          c["primary-foreground"],
-          paintLayers([c.background, fade(c.primary, 0.8)]),
-          [c.background, fade(c.primary, 0.8)]
-        ),
-        pair(
-          "primary-foreground on primary/80 over card",
-          c["primary-foreground"],
-          paintLayers([c.card, fade(c.primary, 0.8)]),
-          [c.card, fade(c.primary, 0.8)]
-        )
-      ]
-      return [
-        ...auditThemeContrast(pairs(theme.light, true)).map(
-          (f) => `${preset} light ${f.name} ${f.ratio}`
-        ),
-        ...auditThemeContrast(pairs(theme.dark, false)).map(
-          (f) => `${preset} dark ${f.name} ${f.ratio}`
-        )
-      ]
-    })
-    expect(failures).toEqual([])
-  })
-
-  it("audits the alpha-text pairs in shadcnContrastPairs, light and dark", () => {
+  it("audits the text and fills that shadcn-effect draws with an alpha, light and dark", () => {
     const nova = shadcnTheme("nova")
-    const names = (dark: boolean) =>
-      shadcnContrastPairs(dark ? nova.dark : nova.light, { dark }).map(
-        (p) => p.name
+    const alphas = (dark: boolean) =>
+      shadcnContrastPairs(dark ? nova.dark : nova.light, { dark }).flatMap(
+        ({ bg, bgLayers = [bg], fg, name }) => {
+          const alpha = [fg, ...bgLayers]
+            .map((color) => parseColor(color)?.alpha)
+            .find((value) => value !== undefined && value < 1)
+          return alpha === undefined ? [] : [[name, alpha]]
+        }
       )
-    const alphaPairs = [
-      "foreground/60 on muted",
-      "sidebar-foreground/70 on sidebar",
-      "destructive/90 on card",
-      "destructive/80 on background",
-      "destructive/80 on card",
-      "primary-foreground on primary/80 over background",
-      "primary-foreground on primary/80 over card"
+    // Classes at shadcn-effect 3fc495d, registry/new-york/ui.
+    const inBoth = [
+      ["sidebar-foreground/70 on sidebar", 0.7],
+      ["destructive/90 on card", 0.9],
+      ["destructive/80 on background", 0.8],
+      ["destructive/80 on card", 0.8],
+      ["primary-foreground on primary/80 over background", 0.8],
+      ["primary-foreground on primary/80 over card", 0.8]
     ]
-    expect(names(false).filter((name) => alphaPairs.includes(name))).toEqual(
-      alphaPairs
-    )
-    expect(names(true)).not.toContain("foreground/60 on muted")
-    expect(names(true)).toContain(
-      "primary-foreground on primary/80 over background"
-    )
-    expect(names(true)).toContain("primary-foreground on primary/80 over card")
+    expect(alphas(false)).toEqual([
+      ["foreground/60 on muted", 0.6],
+      ...inBoth,
+      ["destructive on destructive/10", 0.1]
+    ])
+    expect(alphas(true)).toEqual([
+      ...inBoth,
+      ["destructive on destructive/20", 0.2]
+    ])
     const painted = shadcnContrastPairs(nova.light).map((p) => p.painted)
     expect(painted.every((p) => p === true)).toBe(true)
   })
