@@ -5,10 +5,10 @@
     "": {
       "name": "effect-ui-extra",
       "devDependencies": {
-        "@effect/vitest": "4.2.2",
+        "@effect/vitest": "4.2.3",
         "@types/bun": "1.5.0",
-        "effect": "4.2.2",
-        "effect-config": "github:MaxFabian25/effect-config#10f0e19178e5e2aae4ee67873bdd11fb0eda2620",
+        "effect": "4.2.3",
+        "effect-config": "github:MaxFabian25/effect-config#c9092d2db5167a1315ac89b92ba1384397ce2fdc",
         "happy-dom": "21.0.4",
         "playwright": "1.66.1",
         "typescript": "7.1.2",
@@ -24,7 +24,7 @@
         "@tailwindcss/vite": "^4.3.5",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
-        "effect": "4.2.2",
+        "effect": "4.2.3",
         "effect-ui-extra": "workspace:*",
         "shadcn": "^4.24.1",
         "tailwind-merge": "^3.7.3",
@@ -34,8 +34,8 @@
       },
       "devDependencies": {
         "@alchemy.run/cloudflare": "2.0.0-beta.88",
-        "@effect/platform-bun": "4.2.2",
-        "@effect/platform-node": "4.2.2",
+        "@effect/platform-bun": "4.2.3",
+        "@effect/platform-node": "4.2.3",
         "alchemy": "2.0.0-beta.88",
       },
     },
@@ -153,11 +153,11 @@
 
     "@dotenvx/primitives": ["@dotenvx/primitives@0.8.0", "", {}, "sha512-VYJy0uhFm9zTJ1TxBaW/pA8bjbOM/OttaNMwZ1RHG4JKyRG7DhSdiqD1ipQoAyoD22olUtxbP78W9xY3Wd11bg=="],
 
-    "@effect/platform-bun": ["@effect/platform-bun@4.2.2", "", { "dependencies": { "@effect/platform-node-shared": "4.2.2" }, "peerDependencies": { "effect": "^4.2.2" } }, "sha512-J04zPWXD/M5PnWtPervc2QJx+tNgp8Du/atRtqZoudlAi+wsmhK9NKFXfl6gUn+dZnX0bC7m3paOweBJ6Esx6g=="],
+    "@effect/platform-bun": ["@effect/platform-bun@4.2.3", "", { "dependencies": { "@effect/platform-node-shared": "4.2.3" }, "peerDependencies": { "effect": "^4.2.3" } }, "sha512-gWCSOzTlmqm/tXJAf0tNbxxjHsHHE6ZjlzAXl3oAKoGdjsuLKTmJ/Bqya0UvmPMsmcvkqpNpP9cs+f80u6nq9A=="],
 
-    "@effect/platform-node": ["@effect/platform-node@4.2.2", "", { "dependencies": { "@effect/platform-node-shared": "4.2.2", "undici": "^8.14.0" }, "peerDependencies": { "effect": "^4.2.2", "redis": ">=5.1.0 <7.0.0" } }, "sha512-oZq3tVjlIdZrpBq7ZJs1t/HJwCXRqEWb9p3RI1rfNMiWCmiaohq2hSmXmTo3YxmvfFPfBWteCaJccdRuFJ86mQ=="],
+    "@effect/platform-node": ["@effect/platform-node@4.2.3", "", { "dependencies": { "@effect/platform-node-shared": "4.2.3", "undici": "^8.14.0" }, "peerDependencies": { "effect": "^4.2.3", "redis": ">=5.1.0 <7.0.0" } }, "sha512-mxcz+0JjZeK0NMuyRHO8LYeqAhq+F9OnoBxEWgNaDNIYPa3SxJPGFXIZXR9vQBtoVRkQj39zse/S89hPXxFafg=="],
 
-    "@effect/platform-node-shared": ["@effect/platform-node-shared@4.2.2", "", { "dependencies": { "@types/ws": "^8.18.2", "ws": "^8.23.1" }, "peerDependencies": { "effect": "^4.2.2" } }, "sha512-Q61yhwkWlxfDVQnkl32talb9ZXkeE+Y9TL3l/3iOrpeaSyAz+s2m3HBKlcj9dREdtcaXc4C2IXmWpWkXw3HC5A=="],
+    "@effect/platform-node-shared": ["@effect/platform-node-shared@4.2.3", "", { "dependencies": { "@types/ws": "^8.18.2", "ws": "^8.23.1" }, "peerDependencies": { "effect": "^4.2.3" } }, "sha512-fjg+9pUEB6X5c7LkWFNfah+g538nZa7t5dYcVCI4e/DGUn+MhARSEjx49lTtRDKzYn1RtvPZg0PG0vHxF86c+g=="],
 
     "@effect/sql-d1": ["@effect/sql-d1@4.2.1", "", { "dependencies": { "@cloudflare/workers-types": "^5.20261128.1" }, "peerDependencies": { "effect": "^4.2.1" } }, "sha512-zZY9r3Maefehz3ZmauZNrczJyXpHO+hp4/lqhKw5nvEZ3DG0aelVuoFV0vCUna2+DfeKCR1LUWKfbcYqYd3bnw=="],
 
@@ -177,7 +177,7 @@
 
     "@effect/tsgo-win32-x64": ["@effect/tsgo-win32-x64@0.79.0", "", { "os": "win32", "cpu": "x64" }, "sha512-ks/2YurLlS4YiSizksaiqEcEoGzsBTMzubnfIFA0ezZZzEmltncgPRXdUU7mOOGRD3ohCcpKA86xkMaX+0qQDg=="],
 
-    "@effect/vitest": ["@effect/vitest@4.2.2", "", { "peerDependencies": { "effect": "^4.2.2", "vitest": ">=5.0.0 <6.0.0" } }, "sha512-AGtOutaOrjsVsRKEcx+1cn8Q+uySJNGrXS30QlHWEs0RpphJ7oWw6Z8KC0oB2frQk/Te0zwwSBBcr307nvYpzw=="],
+    "@effect/vitest": ["@effect/vitest@4.2.3", "", { "peerDependencies": { "effect": "^4.2.3", "vitest": ">=5.0.0 <6.0.0" } }, "sha512-+CUFXhWGzpPxSqjBW+crPtbHO8DhjcjJJQY98I7wySjGnd/utzj02K2NkyD6aEmjitvtPejDdv0FYTXkFLZ5pw=="],
 
     "@emnapi/runtime": ["@emnapi/runtime@1.11.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA=="],
 
@@ -655,9 +655,9 @@
 
     "dotenv": ["dotenv@17.4.2", "", {}, "sha512-nI4U3TottKAcAD9LLud4Cb7b2QztQMUEfHbvhTH09bqXTxnSie8WnjPALV/WMCrJZ6UV/qHJ6L03OqO3LcdYZw=="],
 
-    "effect": ["effect@4.2.2", "", {}, "sha512-iYBilUlMJY+NaRfUTB9XmljxG4Dm/q7NDTo6CP5qocYvB91+3XzcFtJnVxKHqU09HZ509TxPtQegXad6Uqnrpg=="],
+    "effect": ["effect@4.2.3", "", {}, "sha512-2PnV/2Esh4NoB315HaDO9XCQDoSOkIXjfcUXbdLfM+or8GG0qfKZD34Kk15t10nbotUvYfj1dbz2RgvWFs/XiA=="],
 
-    "effect-config": ["effect-config@github:MaxFabian25/effect-config#10f0e19", { "dependencies": { "@effect/tsgo": "0.79.0", "@oxlint/plugins": "1.98.0", "oxlint": "1.98.0", "oxlint-tsgolint": "7.1.2000", "typescript": "7.1.2" }, "peerDependencies": { "@effect/vitest": "^4.2.2", "effect": "^4.2.2" }, "optionalPeers": ["@effect/vitest"], "hasInstallScript": true, "bin": { "effect-config": "./dist/bin.js", "effect-doctor": "./dist/bin.js", "effect-boundaries": "./dist/module-boundaries-bin.js", "effect-test": "./dist/run-tests.js", "effect-tsgo": "./dist/effect-tsgo.js" } }, "MaxFabian25-effect-config-10f0e19", "sha512-17rlW3zMDDUqb+go2v8zHEx6lNw+wNzGnB/Yhuh/a0nJkenCZl+ClcW+fsJFaVJ2Ky2mHYvipVj6H3KbILX3IA=="],
+    "effect-config": ["effect-config@github:MaxFabian25/effect-config#c9092d2", { "dependencies": { "@effect/tsgo": "0.79.0", "@oxlint/plugins": "1.98.0", "oxlint": "1.98.0", "oxlint-tsgolint": "7.1.2000", "typescript": "7.1.2" }, "peerDependencies": { "@effect/vitest": "^4.2.2", "effect": "^4.2.2" }, "optionalPeers": ["@effect/vitest"], "hasInstallScript": true, "bin": { "effect-config": "./dist/bin.js", "effect-doctor": "./dist/bin.js", "effect-boundaries": "./dist/module-boundaries-bin.js", "effect-test": "./dist/run-tests.js", "effect-tsgo": "./dist/effect-tsgo.js" } }, "MaxFabian25-effect-config-c9092d2", "sha512-2xGHcp6S1pvwBzjuw8a/qUWlW+oXfwIcDuc2A4MBP3PxEHPZXKUCACRUxRfaA0Pzp+ga8oruVaV3sW6BqX9VgQ=="],
 
     "effect-ui-extra": ["effect-ui-extra@root:", {}],
 

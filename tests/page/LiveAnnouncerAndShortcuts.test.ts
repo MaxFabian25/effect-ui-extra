@@ -149,6 +149,7 @@ describe("Shortcut discovery, formatting, aria-keyshortcuts, and conflict detect
             shift: false,
             composing: false,
             repeat: false,
+            pressedElsewhere: false,
             editable: false,
             selectionStart: null,
             selectionEnd: null,
@@ -272,6 +273,7 @@ describe("Shortcut discovery, formatting, aria-keyshortcuts, and conflict detect
             shift: false,
             composing: false,
             repeat: false,
+            pressedElsewhere: false,
             editable: false,
             selectionStart: null,
             selectionEnd: null

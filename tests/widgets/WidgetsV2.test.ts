@@ -885,7 +885,7 @@ describe("TimeInput", () => {
       )
     ))
 
-  it("ends a drag when the window loses focus", () =>
+  it.effect("ends a drag when the window loses focus", () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(TimeInput, {
         label: "Start",
@@ -899,10 +899,9 @@ describe("TimeInput", () => {
       yield* TestHost.settle
       expect(play.root.model()?.drag).toBeNull()
     }).pipe(
-      Effect.provide(Layer.merge(TestHost.layer(), TestGlobalEvents.layer)),
-      Effect.scoped,
-      Effect.runPromise
-    ))
+      Effect.provide(Layer.merge(TestHost.layer(), TestGlobalEvents.layer))
+    )
+  )
 
   it.each([
     [24, "00", "0"],

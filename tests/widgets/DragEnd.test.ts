@@ -88,7 +88,7 @@ describe.each([
   ["ScrollPicker", scrollPicker],
   ["TimeInput", timeInput]
 ] as const)("a drag in %s", (_, start) => {
-  it.each(Object.entries(ends))("ends when %s", (_when, end) =>
+  it.effect.each(Object.entries(ends))("ends when $0", ([, end]) =>
     Effect.gen(function* () {
       const drag = yield* start
       yield* TestHost.settle
@@ -101,9 +101,7 @@ describe.each([
       yield* TestHost.settle
       expect(drag()).toBeNull()
     }).pipe(
-      Effect.provide(Layer.merge(TestHost.layer(), TestGlobalEvents.layer)),
-      Effect.scoped,
-      Effect.runPromise
+      Effect.provide(Layer.merge(TestHost.layer(), TestGlobalEvents.layer))
     )
   )
 })
